@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `mobgap.utils.intervals.map_intervals_to_regions` for full interval containment and
   `mobgap.re_orientation.get_orientation_for_sequences` to select method-specific corrections for walking bouts,
   turns, or other sequences. Partial overlaps with sections requiring correction raise an error.
+- Reorientation methods now provide a static `apply_correction(data, correction)` operation enforced by
+  `BaseReorientationCorrector`. Each method defines its own correction type. `ReorientationMethodDM` replays its
+  existing gravity/PA rotation tuple without re-estimating orientation, including documented unresolved fallbacks.
 
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
   positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
