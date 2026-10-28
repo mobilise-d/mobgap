@@ -103,6 +103,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
   require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
   (https://github.com/mobilise-d/mobgap/pull/286)
+- Consolidate interval matching, counting, conversion, filtering and reduction helpers in `mobgap.utils.intervals`.
+  Existing import paths remain available as re-exports; performance scores remain in the evaluation modules.
+
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
   walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
   results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
