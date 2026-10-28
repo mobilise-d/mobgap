@@ -227,7 +227,7 @@ sphinx_gallery_conf = {
             "../examples/stride_length",
             "../examples/turning",
             "../examples/wba",
-            "../examples/signal_based",
+            "../examples/secondary_outcomes",
             "../examples/aggregation",
             "../examples/re_orientation",
             "../examples/data_transform",
