@@ -99,6 +99,7 @@ def _copy_windows(
     starts: np.ndarray,
     offsets: np.ndarray,
     columns: list[str],
+    *,
     chunk_size: int,
 ) -> None:
     for start in range(0, len(starts), chunk_size):
@@ -146,7 +147,7 @@ def _iter_mixed_batches(
             for pool, count in zip(pools, draws):
                 for signal, starts, target in pool.draw(int(count), rng):
                     end = filled + len(starts)
-                    _copy_windows(windows[filled:end], signal, starts, offsets, columns, window_batch_size)
+                    _copy_windows(windows[filled:end], signal, starts, offsets, columns, chunk_size=window_batch_size)
                     labels[filled:end] = target
                     filled = end
             remaining = np.array([pool.estimated_remaining for pool in pools])
