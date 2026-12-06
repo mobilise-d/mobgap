@@ -93,6 +93,21 @@ def _make_day_pools(
     return [_DayPool(queue, load_day, slots[source]) for source, queue in queues.items()]
 
 
+def _copy_windows(
+    output: np.ndarray,
+    signal: pd.DataFrame,
+    starts: np.ndarray,
+    offsets: np.ndarray,
+    columns: list[str],
+    chunk_size: int,
+) -> None:
+    for start in range(0, len(starts), chunk_size):
+        batch = starts[start : start + chunk_size]
+        positions = (batch[:, None] + offsets).reshape(-1)
+        clips = signal.iloc[positions].loc[:, columns].to_numpy(dtype=np.float32)
+        output[start : start + len(batch)] = clips.reshape(len(batch), len(offsets), len(columns))
+
+
 def _iter_mixed_batches(
     load_recording: Callable[[int], TrainingRecording],
     *,
@@ -102,6 +117,7 @@ def _iter_mixed_batches(
     training_overlap: float,
     pool_size: int,
     batch_size: int,
+    window_batch_size: int,
     rng: np.random.Generator,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Use each eligible window once, with bounded day residency and source-aware batch draws."""
@@ -119,20 +135,21 @@ def _iter_mixed_batches(
 
     pools = _make_day_pools(load_day, sources, estimated_counts, pool_size, rng)
     remaining = np.array([pool.estimated_remaining for pool in pools])
-    while remaining.sum():
-        windows = []
-        labels = []
-        batch_remaining = batch_size
-        while batch_remaining and remaining.sum():
-            draws = rng.multinomial(batch_remaining, remaining / remaining.sum())
+    if not remaining.any():
+        raise ValueError(f"No eligible training windows at training_overlap={training_overlap}.")
+    while remaining.any():
+        windows = np.empty((batch_size, window_size, len(columns)), dtype=np.float32)
+        labels = np.empty(batch_size, dtype=np.int32)
+        filled = 0
+        while filled < batch_size and remaining.any():
+            draws = rng.multinomial(batch_size - filled, remaining / remaining.sum())
             for pool, count in zip(pools, draws):
                 for signal, starts, target in pool.draw(int(count), rng):
-                    positions = (starts[:, None] + offsets).reshape(-1)
-                    clips = signal.iloc[positions].loc[:, columns].to_numpy(dtype=np.float32)
-                    windows.append(clips.reshape(len(starts), window_size, len(columns)))
-                    labels.append(target)
-                    batch_remaining -= len(starts)
+                    end = filled + len(starts)
+                    _copy_windows(windows[filled:end], signal, starts, offsets, columns, window_batch_size)
+                    labels[filled:end] = target
+                    filled = end
             remaining = np.array([pool.estimated_remaining for pool in pools])
-        if labels:
-            order = rng.permutation(batch_size - batch_remaining)
-            yield np.concatenate(windows)[order], np.concatenate(labels)[order]
+        if filled:
+            order = rng.permutation(filled)
+            yield windows[order], labels[order]

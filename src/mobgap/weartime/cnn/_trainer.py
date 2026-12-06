@@ -260,6 +260,10 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         self
             Trainer with the fitted inference detector available as ``algo``.
         """
+        if self.batch_size < 1:
+            raise ValueError("batch_size must be at least one.")
+        if self.training_pool_size < 1:
+            raise ValueError("training_pool_size must be at least one.")
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
         if algo.model.model_config.sampling_rate_hz is not None:
@@ -273,8 +277,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             loss="binary_crossentropy",
             metrics=["accuracy"],
         )
-        if self.training_pool_size < 1:
-            raise ValueError("training_pool_size must be at least one.")
         if self.training_pool_size == 1:
             training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
             batches = self._make_tf_dataset(
@@ -303,7 +305,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             ]
         if isinstance(dataset, SustainWearTimeDataset):
             sources = dataset.index["recording_type"].tolist()
-            dataset = dataset.clone().set_params(recording_cache_size=self.training_pool_size)
 
         training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
         epoch_seeds = np.random.SeedSequence(self.random_seed)
@@ -317,6 +318,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 training_overlap=self.training_overlap,
                 pool_size=self.training_pool_size,
                 batch_size=self.batch_size,
+                window_batch_size=self.algo.model.window_batch_size,
                 rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
             )
 

@@ -40,6 +40,7 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
         training_overlap=0,
         pool_size=4,
         batch_size=6,
+        window_batch_size=2,
         rng=np.random.default_rng(42),
     )
     first_batch = next(batches)
@@ -56,4 +57,6 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
     }
     assert observed == expected
     assert sum(len(labels) for _, labels in batches) == len(expected)
-    assert len({int(w[0, 0]) // 100 for w in first_batch[0]}) > 1
+    first_batch_days = {int(window[0, 0]) // 100 for window in first_batch[0]}
+    assert first_batch_days.intersection({0, 1})
+    assert first_batch_days.intersection({2, 3, 4, 5})
