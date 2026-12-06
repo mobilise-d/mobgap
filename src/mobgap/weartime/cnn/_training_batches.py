@@ -153,4 +153,11 @@ def _iter_mixed_batches(
             remaining = np.array([pool.estimated_remaining for pool in pools])
         if filled:
             order = rng.permutation(filled)
-            yield np.concatenate(windows)[order], np.concatenate(labels)[order]
+            destinations = np.argsort(order)
+            output = np.empty((filled, window_size, len(columns)), dtype=np.float32)
+            offset = 0
+            for chunk in windows:
+                end = offset + len(chunk)
+                output[destinations[offset:end]] = chunk
+                offset = end
+            yield output, np.concatenate(labels)[order]

@@ -56,6 +56,9 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
         if day >= 2 or start not in (2, 4)
     }
     assert observed == expected
+    for windows, _ in batches:
+        expected_windows = np.broadcast_to(windows[:, :1, :1] + np.arange(2)[None, :, None], windows.shape)
+        np.testing.assert_array_equal(windows, expected_windows)
     assert sum(len(labels) for _, labels in batches) == len(expected)
     first_batch_days = {int(window[0, 0]) // 100 for window in first_batch[0]}
     assert first_batch_days.intersection({0, 1})
