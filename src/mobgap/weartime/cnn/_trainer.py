@@ -10,7 +10,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 
-import numpy as np  # noqa: TC002 - tpcp evaluates annotations at runtime.
+import numpy as np
 import tensorflow as tf
 from tpcp import (
     HyperParameter,
@@ -24,6 +24,8 @@ from tpcp import (
 from tpcp.misc import classproperty, set_defaults
 from typing_extensions import Self
 
+from mobgap.data._sustain_weartime_dataset import SustainWearTimeDataset
+from mobgap.data.ax6 import BaseAX6Dataset
 from mobgap.data.base import BaseGaitDataset
 from mobgap.weartime._model_config import WearTimeModelConfig  # noqa: TC001 - tpcp resolves method annotations.
 from mobgap.weartime._optimization_presets import _sustain_weartime_optimization_defaults
@@ -34,8 +36,13 @@ from mobgap.weartime.cnn._model import (
     KerasWeartimeModel,
     _iter_window_batches,
 )
+from mobgap.weartime.cnn._training_batches import _iter_mixed_batches
 from mobgap.weartime.pipeline import WtdEmulationPipeline
-from mobgap.weartime.utils.ml_feature_extraction import labels_from_interval_arrays, reference_weartime_interval_arrays
+from mobgap.weartime.utils.ml_feature_extraction import (
+    labels_from_interval_arrays,
+    reference_weartime_interval_arrays,
+    window_count_from_sample_count,
+)
 
 
 class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitDataset]):
@@ -67,8 +74,10 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         Optional gradient norm limit passed to Adam.
     batch_size, epochs
         Optimizer batch size and number of passes through the recording dataset.
+    training_pool_size
+        Maximum number of active recordings in mixed training. One uses sequential recording reads.
     shuffle_buffer_size
-        Maximum number of raw windows buffered for shuffling. Zero disables shuffling.
+        Maximum number of raw windows buffered for shuffling in sequential training. Zero disables that shuffle.
     random_seed
         Seed for network initialization, dropout and training-window shuffling.
     fit_verbose
@@ -100,6 +109,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     gradient_clipnorm: HyperParameter[Optional[float]]  # noqa: UP045
     batch_size: HyperParameter[int]
     epochs: HyperParameter[int]
+    training_pool_size: HyperParameter[int]
     shuffle_buffer_size: HyperParameter[int]
     random_seed: HyperParameter[int]
     convert_to_body_frame: HyperParameter[bool]
@@ -130,7 +140,8 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             return MappingProxyType(
                 {
                     "algo": WtdMegaritisCNN(**WtdMegaritisCNN.PredefinedParameters.empty_cnn),
-                    "training_overlap": 0.75,
+                    "training_overlap": 0.0,
+                    "training_pool_size": 16,
                     "learning_rate": 0.001,
                     "gradient_clipnorm": None,
                     "batch_size": 1024,
@@ -162,7 +173,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 .joinpath("cnn_sustain_weartime_training_params.json")
                 .open() as file
             ):
-                return MappingProxyType(json.load(file))
+                return MappingProxyType({"training_pool_size": 1, **json.load(file)})
 
         @classproperty
         def sustain_weartime_cnn_lstm(cls) -> MappingProxyType[str, Any]:  # noqa: N805
@@ -172,7 +183,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 .joinpath("cnn_lstm_sustain_weartime_training_params.json")
                 .open() as file
             ):
-                return MappingProxyType(json.load(file))
+                return MappingProxyType({"training_pool_size": 1, **json.load(file)})
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_cnn.items()})
     def __init__(
@@ -180,6 +191,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         algo: WtdMegaritisCNN,
         *,
         training_overlap: float,
+        training_pool_size: int,
         learning_rate: float,
         gradient_clipnorm: float | None,
         batch_size: int,
@@ -191,6 +203,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     ) -> None:
         super().__init__(algo, convert_to_body_frame=convert_to_body_frame)
         self.training_overlap = training_overlap
+        self.training_pool_size = training_pool_size
         self.learning_rate = learning_rate
         self.gradient_clipnorm = gradient_clipnorm
         self.batch_size = batch_size
@@ -260,17 +273,58 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             loss="binary_crossentropy",
             metrics=["accuracy"],
         )
-        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
-        model.fit(
-            self._make_tf_dataset(
+        if self.training_pool_size < 1:
+            raise ValueError("training_pool_size must be at least one.")
+        if self.training_pool_size == 1:
+            training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
+            batches = self._make_tf_dataset(
                 training_data, config=config, batch_size=self.batch_size, window_samples=window_samples
-            ),
+            )
+        else:
+            batches = self._make_mixed_tf_dataset(dataset, config)
+        model.fit(
+            batches,
             epochs=self.epochs,
             shuffle=False,
             verbose=self.fit_verbose,
         )
         self.algo = algo.set_params(model__model=model, model__model_config=config)
         return self
+
+    def _make_mixed_tf_dataset(self, dataset: BaseGaitDataset, config: WearTimeModelConfig) -> tf.data.Dataset:
+        window_size, stride = config.window_parameters(self.training_overlap)
+        recording_count = len(dataset)
+        sources = ["recording"] * recording_count
+        estimated_counts = [1] * recording_count
+        if isinstance(dataset, BaseAX6Dataset):
+            estimated_counts = [
+                window_count_from_sample_count(count, window_size, stride)
+                for count in dataset.estimated_sample_counts()
+            ]
+        if isinstance(dataset, SustainWearTimeDataset):
+            sources = dataset.index["recording_type"].tolist()
+            dataset = dataset.clone().set_params(recording_cache_size=self.training_pool_size)
+
+        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
+        epoch_seeds = np.random.SeedSequence(self.random_seed)
+
+        def batches() -> Iterator[tuple[np.ndarray, np.ndarray]]:
+            yield from _iter_mixed_batches(
+                training_data.load_recording,
+                sources=sources,
+                estimated_counts=estimated_counts,
+                config=config,
+                training_overlap=self.training_overlap,
+                pool_size=self.training_pool_size,
+                batch_size=self.batch_size,
+                rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
+            )
+
+        signature = (
+            tf.TensorSpec((None, window_size, len(config.sensor_cols)), tf.float32),
+            tf.TensorSpec((None,), tf.int32),
+        )
+        return tf.data.Dataset.from_generator(batches, output_signature=signature).prefetch(tf.data.AUTOTUNE)
 
     def _iter_training_window_batches(
         self, training_data: TrainingData, config: WearTimeModelConfig

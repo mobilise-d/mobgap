@@ -1,0 +1,138 @@
+"""Bounded, recording-aware sampling of CNN training windows."""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from mobgap.weartime.utils.ml_feature_extraction import known_window_mask, labels_from_interval_centers
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Sequence
+
+    import pandas as pd
+
+    from mobgap.weartime._model_config import WearTimeModelConfig
+    from mobgap.weartime.base import TrainingRecording
+
+
+@dataclass
+class _ActiveDay:
+    signal: pd.DataFrame
+    starts: np.ndarray
+    labels: np.ndarray
+
+
+class _DayPool:
+    """Load days on admission, draw unused windows, and replace exhausted days."""
+
+    def __init__(
+        self,
+        pending: deque[tuple[int, int]],
+        load_day: Callable[[int], _ActiveDay],
+        capacity: int,
+    ) -> None:
+        self._pending = pending
+        self._load_day = load_day
+        self._capacity = capacity
+        self._active: dict[int, _ActiveDay] = {}
+        self._pending_windows = sum(count for _, count in pending)
+        self._refill()
+
+    @property
+    def estimated_remaining(self) -> int:
+        return self._pending_windows + sum(len(day.starts) for day in self._active.values())
+
+    def _refill(self) -> None:
+        while self._pending and len(self._active) < self._capacity:
+            position, estimated_count = self._pending.popleft()
+            self._pending_windows -= estimated_count
+            day = self._load_day(position)
+            if len(day.starts):
+                self._active[position] = day
+
+    def draw(self, count: int, rng: np.random.Generator) -> Iterator[tuple[pd.DataFrame, np.ndarray, np.ndarray]]:
+        """Yield grouped draws, admitting new days when a draw exhausts the pool."""
+        while count:
+            self._refill()
+            if not self._active:
+                return
+            sizes = [len(day.starts) for day in self._active.values()]
+            draws = rng.multivariate_hypergeometric(sizes, min(count, sum(sizes)))
+            for (position, day), take in zip(tuple(self._active.items()), draws):
+                if take == 0:
+                    continue
+                count -= int(take)
+                starts, labels = day.starts[:take], day.labels[:take]
+                day.starts, day.labels = day.starts[take:], day.labels[take:]
+                if not len(day.starts):
+                    del self._active[position]
+                yield day.signal, starts, labels
+
+
+def _make_day_pools(
+    load_day: Callable[[int], _ActiveDay],
+    sources: Sequence[str],
+    estimated_counts: Sequence[int],
+    pool_size: int,
+    rng: np.random.Generator,
+) -> list[_DayPool]:
+    queues: dict[str, deque[tuple[int, int]]] = {}
+    for position in rng.permutation(len(sources)):
+        queues.setdefault(sources[position], deque()).append((int(position), max(1, estimated_counts[position])))
+
+    if pool_size < len(queues):
+        raise ValueError("The training day pool needs at least one slot per recording type.")
+    slots = dict.fromkeys(queues, 1)
+    for _ in range(len(queues), min(pool_size, len(sources))):
+        source = max(queues, key=lambda source: len(queues[source]) / slots[source])
+        slots[source] += 1
+    return [_DayPool(queue, load_day, slots[source]) for source, queue in queues.items()]
+
+
+def _iter_mixed_batches(
+    load_recording: Callable[[int], TrainingRecording],
+    *,
+    sources: Sequence[str],
+    estimated_counts: Sequence[int],
+    config: WearTimeModelConfig,
+    training_overlap: float,
+    pool_size: int,
+    batch_size: int,
+    rng: np.random.Generator,
+) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    """Use each eligible window once, with bounded day residency and source-aware batch draws."""
+    window_size, stride = config.window_parameters(training_overlap)
+    offsets = np.arange(window_size)
+    columns = list(config.sensor_cols)
+
+    def load_day(position: int) -> _ActiveDay:
+        signal, reference = load_recording(position)
+        starts = np.arange(0, len(signal) - window_size + 1, stride)
+        starts = starts[known_window_mask(starts, starts + window_size, reference)]
+        rng.shuffle(starts)
+        labels = labels_from_interval_centers(starts + window_size // 2, reference)
+        return _ActiveDay(signal, starts, labels)
+
+    pools = _make_day_pools(load_day, sources, estimated_counts, pool_size, rng)
+    remaining = np.array([pool.estimated_remaining for pool in pools])
+    while remaining.sum():
+        windows = []
+        labels = []
+        batch_remaining = batch_size
+        while batch_remaining and remaining.sum():
+            draws = rng.multinomial(batch_remaining, remaining / remaining.sum())
+            for pool, count in zip(pools, draws):
+                for signal, starts, target in pool.draw(int(count), rng):
+                    positions = (starts[:, None] + offsets).reshape(-1)
+                    clips = signal.iloc[positions].loc[:, columns].to_numpy(dtype=np.float32)
+                    windows.append(clips.reshape(len(starts), window_size, len(columns)))
+                    labels.append(target)
+                    batch_remaining -= len(starts)
+            remaining = np.array([pool.estimated_remaining for pool in pools])
+        if labels:
+            order = rng.permutation(batch_size - batch_remaining)
+            yield np.concatenate(windows)[order], np.concatenate(labels)[order]
