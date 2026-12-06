@@ -110,6 +110,21 @@ def _extract_windows(
         yield clips.reshape(len(batch), len(offsets), len(columns))
 
 
+def _shuffle_batch(
+    windows: list[np.ndarray], labels: list[np.ndarray], rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    targets = np.concatenate(labels)
+    order = rng.permutation(len(targets))
+    destinations = np.argsort(order)
+    output = np.empty((len(targets), *windows[0].shape[1:]), dtype=np.float32)
+    offset = 0
+    for chunk in windows:
+        end = offset + len(chunk)
+        output[destinations[offset:end]] = chunk
+        offset = end
+    return output, targets[order]
+
+
 def _iter_mixed_batches(
     load_recording: Callable[[int], TrainingRecording],
     *,
@@ -155,12 +170,4 @@ def _iter_mixed_batches(
                     filled += len(starts)
             remaining = np.array([pool.estimated_remaining for pool in pools])
         if filled:
-            order = rng.permutation(filled)
-            destinations = np.argsort(order)
-            output = np.empty((filled, window_size, len(columns)), dtype=np.float32)
-            offset = 0
-            for chunk in windows:
-                end = offset + len(chunk)
-                output[destinations[offset:end]] = chunk
-                offset = end
-            yield output, np.concatenate(labels)[order]
+            yield _shuffle_batch(windows, labels, rng)
