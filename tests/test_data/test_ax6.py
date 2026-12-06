@@ -558,3 +558,39 @@ def test_default_access_does_not_scan_timing_report(
     assert dataset.cwa_header_["sample_rate_hz"] == 100
     assert dataset.sampling_rate_hz == 100
     assert len(dataset.data_ss) > 0
+
+
+def test_estimated_counts_clip_to_available_file_data() -> None:
+    """Fixed splits may extend beyond the recording."""
+    start = _dataset().index.iloc[0].start_time
+    splits = pd.DataFrame(
+        {
+            "recording": ["all", "outside"],
+            "start_time": [start - pd.Timedelta(days=1), start + pd.Timedelta(days=1)],
+            "end_time": [start + pd.Timedelta(days=1), start + pd.Timedelta(days=2)],
+        }
+    )
+
+    full_estimate, outside_estimate = _dataset(splitter=splits).estimated_sample_counts()
+    assert abs(full_estimate - 72472) <= 1
+    assert outside_estimate == 0
+
+
+def test_recording_cache_retains_two_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Alternating recordings hit the cache until a third recording displaces one."""
+    paths = [tmp_path / f"{name}.cwa" for name in "abc"]
+    for path in paths:
+        copyfile(EXAMPLE_CWA, path)
+    reads = []
+    original_read = cwa_reader_rs.read_cwa_file
+
+    def count_reads(path: str, **kwargs: object) -> pd.DataFrame:
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(cwa_reader_rs, "read_cwa_file", count_reads)
+    dataset = _dataset().set_params(path=paths, recording_cache_size=2)
+    for position in (0, 1, 0, 2, 1):
+        assert len(dataset[position].data_ss) == 72472
+
+    assert reads == [str(paths[position]) for position in (0, 1, 2, 1)]

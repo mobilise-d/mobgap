@@ -292,12 +292,17 @@ class BaseAX6Dataset(BaseGaitDataset):
         For exact counts, use the number of rows of the decoded, resampled data.
         """
         counts = []
+        file_bounds = {}
+        root = self._file_path_root
         for row in self.index.itertuples(index=False):
-            path = Path(row.file_path)
-            if (root := self._file_path_root) is not None:
-                path = root / path
-            rate = _recording_header(path, _file_identity(path))["sample_rate_hz"]
-            counts.append(max(0, round((row.end_time - row.start_time).total_seconds() * rate)))
+            if row.file_path not in file_bounds:
+                path = Path(row.file_path) if root is None else root / row.file_path
+                header = _recording_header(path, _file_identity(path))
+                first, _, end = _recording_bounds(header, tz=self.tz, output_timezone=self.output_timezone)
+                file_bounds[row.file_path] = first, end, header["sample_rate_hz"]
+            first, end, rate = file_bounds[row.file_path]
+            duration = min(row.end_time, end) - max(row.start_time, first)
+            counts.append(max(0, round(duration.total_seconds() * rate)))
         return tuple(counts)
 
     def create_index(self) -> pd.DataFrame:
