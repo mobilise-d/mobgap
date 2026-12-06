@@ -83,3 +83,26 @@ def test_mixed_batches_reject_invalid_window_extraction_size() -> None:
                 rng=np.random.default_rng(42),
             )
         )
+
+
+def test_mixed_batches_explain_why_no_windows_are_available() -> None:
+    """An all-uncertain training recording cannot yield any batch."""
+    config = WearTimeModelConfig(sampling_rate_hz=1, window_sec=2)
+    signal = pd.DataFrame(np.zeros((8, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+    reference = pd.DataFrame({"start": [0], "end": [8], "label": ["uncertain"]})
+    recordings = [(signal, reference)]
+
+    with pytest.raises(ValueError, match="No eligible training windows at training_overlap=0"):
+        next(
+            _iter_mixed_batches(
+                recordings.__getitem__,
+                sources=["human"],
+                estimated_counts=[4],
+                config=config,
+                training_overlap=0,
+                pool_size=4,
+                batch_size=6,
+                window_batch_size=2,
+                rng=np.random.default_rng(42),
+            )
+        )

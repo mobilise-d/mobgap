@@ -93,20 +93,19 @@ def _make_day_pools(
     return [_DayPool(queue, load_day, slots[source]) for source, queue in queues.items()]
 
 
-def _copy_windows(
-    output: np.ndarray,
+def _extract_windows(
     signal: pd.DataFrame,
     starts: np.ndarray,
     offsets: np.ndarray,
     columns: list[str],
     *,
     chunk_size: int,
-) -> None:
+) -> Iterator[np.ndarray]:
     for start in range(0, len(starts), chunk_size):
         batch = starts[start : start + chunk_size]
         positions = (batch[:, None] + offsets).reshape(-1)
         clips = signal.iloc[positions].loc[:, columns].to_numpy(dtype=np.float32)
-        output[start : start + len(batch)] = clips.reshape(len(batch), len(offsets), len(columns))
+        yield clips.reshape(len(batch), len(offsets), len(columns))
 
 
 def _iter_mixed_batches(
@@ -141,18 +140,17 @@ def _iter_mixed_batches(
     if not remaining.any():
         raise ValueError(f"No eligible training windows at training_overlap={training_overlap}.")
     while remaining.any():
-        windows = np.empty((batch_size, window_size, len(columns)), dtype=np.float32)
-        labels = np.empty(batch_size, dtype=np.int32)
+        windows = []
+        labels = []
         filled = 0
         while filled < batch_size and remaining.any():
             draws = rng.multinomial(batch_size - filled, remaining / remaining.sum())
             for pool, count in zip(pools, draws):
                 for signal, starts, target in pool.draw(int(count), rng):
-                    end = filled + len(starts)
-                    _copy_windows(windows[filled:end], signal, starts, offsets, columns, chunk_size=window_batch_size)
-                    labels[filled:end] = target
-                    filled = end
+                    windows.extend(_extract_windows(signal, starts, offsets, columns, chunk_size=window_batch_size))
+                    labels.append(target)
+                    filled += len(starts)
             remaining = np.array([pool.estimated_remaining for pool in pools])
         if filled:
             order = rng.permutation(filled)
-            yield windows[order], labels[order]
+            yield np.concatenate(windows)[order], np.concatenate(labels)[order]
