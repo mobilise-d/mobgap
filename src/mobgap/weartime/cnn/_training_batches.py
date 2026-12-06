@@ -122,6 +122,8 @@ def _iter_mixed_batches(
     rng: np.random.Generator,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Use each eligible window once, with bounded day residency and source-aware batch draws."""
+    if window_batch_size < 1:
+        raise ValueError("window_batch_size must be at least one.")
     window_size, stride = config.window_parameters(training_overlap)
     offsets = np.arange(window_size)
     columns = list(config.sensor_cols)
