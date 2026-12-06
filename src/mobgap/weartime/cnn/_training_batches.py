@@ -53,6 +53,7 @@ class _DayPool:
             day = self._load_day(position)
             if len(day.starts):
                 self._active[position] = day
+            del day
 
     def draw(self, count: int, rng: np.random.Generator) -> Iterator[tuple[pd.DataFrame, np.ndarray, np.ndarray]]:
         """Yield grouped draws, admitting new days when a draw exhausts the pool."""
@@ -71,6 +72,7 @@ class _DayPool:
                 if not len(day.starts):
                     del self._active[position]
                 yield day.signal, starts, labels
+            del day
 
 
 def _make_day_pools(
@@ -148,6 +150,7 @@ def _iter_mixed_batches(
             for pool, count in zip(pools, draws):
                 for signal, starts, target in pool.draw(int(count), rng):
                     windows.extend(_extract_windows(signal, starts, offsets, columns, chunk_size=window_batch_size))
+                    del signal
                     labels.append(target)
                     filled += len(starts)
             remaining = np.array([pool.estimated_remaining for pool in pools])
