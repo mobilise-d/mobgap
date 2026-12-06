@@ -117,26 +117,27 @@ def test_mixed_batches_release_exhausted_days_before_refilling() -> None:
     """The iterator releases an exhausted signal before loading its replacement."""
     config = WearTimeModelConfig(sampling_rate_hz=1, window_sec=2)
     reference = pd.DataFrame(columns=["start", "end", "label"])
+    uncertain = pd.DataFrame({"start": [0], "end": [4], "label": ["uncertain"]})
     loaded = []
 
     def load(day: int) -> tuple[pd.DataFrame, pd.DataFrame]:
         assert sum(previous() is not None for previous in loaded) < 2
         signal = pd.DataFrame(np.full((4, len(BF_SENSOR_COLS)), day), columns=BF_SENSOR_COLS)
         loaded.append(ref(signal))
-        return signal, reference
+        return signal, uncertain if day == 0 else reference
 
     batches = list(
         _iter_mixed_batches(
             load,
-            sources=["human"] * 4,
-            estimated_counts=[2] * 4,
+            sources=["human"] * 5,
+            estimated_counts=[2] * 5,
             config=config,
             training_overlap=0,
             pool_size=2,
-            batch_size=4,
+            batch_size=7,
             window_batch_size=4,
             rng=np.random.default_rng(42),
         )
     )
-    assert len(loaded) == 4
-    assert [len(labels) for _, labels in batches] == [4, 4]
+    assert len(loaded) == 5
+    assert [len(labels) for _, labels in batches] == [7, 1]
