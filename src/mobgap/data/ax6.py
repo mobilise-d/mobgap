@@ -230,6 +230,7 @@ class BaseAX6Dataset(BaseGaitDataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
+        recording_cache_size: int = 1,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -238,6 +239,7 @@ class BaseAX6Dataset(BaseGaitDataset):
         self.additional_sensors_enabled = additional_sensors_enabled
         self.sensor_name = sensor_name
         self.memory = memory
+        self.recording_cache_size = recording_cache_size
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def _get_file_paths(self) -> Sequence[Path]:
@@ -283,6 +285,21 @@ class BaseAX6Dataset(BaseGaitDataset):
         """Nominal sampling rate from the selected CWA file header."""
         return float(self.cwa_header_["sample_rate_hz"])
 
+    def estimated_sample_counts(self) -> tuple[int, ...]:
+        """Estimate resampled sample counts in index row order without loading sensor data.
+
+        This uses the selected time bounds and the CWA header's nominal sampling rate.
+        For exact counts, use the number of rows of the decoded, resampled data.
+        """
+        counts = []
+        for row in self.index.itertuples(index=False):
+            path = Path(row.file_path)
+            if (root := self._file_path_root) is not None:
+                path = root / path
+            rate = _recording_header(path, _file_identity(path))["sample_rate_hz"]
+            counts.append(max(0, round((row.end_time - row.start_time).total_seconds() * rate)))
+        return tuple(counts)
+
     def create_index(self) -> pd.DataFrame:
         """Combine each file's recording windows into one dataset index."""
         paths = tuple(map(Path, self._get_file_paths()))
@@ -321,7 +338,7 @@ class BaseAX6Dataset(BaseGaitDataset):
         if start_time != first_sample or end_time != full_end:
             start_s = (start_time - first_sample).total_seconds()
             end_s = (end_time - first_sample).total_seconds()
-        return hybrid_cache(self.memory, 1)(_load_cwa_data)(
+        return hybrid_cache(self.memory, self.recording_cache_size)(_load_cwa_data)(
             path,
             _file_identity(path),
             start_s,
@@ -374,8 +391,9 @@ class AX6Dataset(BaseAX6Dataset):
     sensor_name
         Key used by ``data`` for this recording.
     memory
-        A joblib cache for loaded CWA data. The most recent recording window
-        also stays in a one-entry memory cache.
+        A joblib cache for loaded CWA data.
+    recording_cache_size
+        Maximum number of decoded recording windows retained in the process-local LRU.
     groupby_cols, subset_index
         Passed to :class:`tpcp.Dataset`.
 
@@ -397,6 +415,7 @@ class AX6Dataset(BaseAX6Dataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
+        recording_cache_size: int = 1,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -410,6 +429,7 @@ class AX6Dataset(BaseAX6Dataset):
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
+            recording_cache_size=recording_cache_size,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

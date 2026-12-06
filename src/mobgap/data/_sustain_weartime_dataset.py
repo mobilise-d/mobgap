@@ -197,6 +197,8 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         :func:`~mobgap.data.split_by_utc_day` or :func:`~mobgap.data.split_by_utc_hour` for UTC calendar splits.
     memory
         A joblib memory object used to cache CWA data and reference file loading.
+    recording_cache_size
+        Maximum number of decoded recording windows retained in the process-local LRU.
     groupby_cols
         Columns to group the data by. See :class:`~tpcp.Dataset` for details.
     subset_index
@@ -250,6 +252,7 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         sensor_name: str = "LowerBack",
         splitter: pd.DataFrame | Callable[[CwaRecordingInfo], pd.DataFrame] | None = cf(_DEFAULT_DAILY_SPLITTER),
         memory: joblib.Memory = joblib.Memory(None),
+        recording_cache_size: int = 1,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -262,6 +265,7 @@ class SustainWearTimeDataset(BaseAX6Dataset):
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
+            recording_cache_size=recording_cache_size,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

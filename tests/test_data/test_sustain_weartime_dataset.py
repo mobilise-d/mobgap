@@ -540,3 +540,16 @@ def test_grouping_preserves_selected_recording_metadata_and_references(tmp_path,
     assert grouped.recording_metadata == datapoint.recording_metadata
     assert_frame_equal(grouped.reference_nonwear_, datapoint.reference_nonwear_)
     assert_frame_equal(grouped.reference_weartime_, datapoint.reference_weartime_)
+
+
+def test_sustain_estimated_sample_counts_do_not_load_signal(tmp_path, monkeypatch):
+    dataset = SustainWearTimeDataset(_create_sustain_layout(tmp_path), splitter=None)
+    exact = [len(day.data_ss) for day in dataset]
+
+    def fail(*args, **kwargs):
+        pytest.fail("Estimating counts loaded sensor data")
+
+    monkeypatch.setattr(ax6_module, "_load_cwa_data", fail)
+    estimates = dataset.estimated_sample_counts()
+    assert len(estimates) == len(exact)
+    assert all(abs(estimate - count) <= 1 for estimate, count in zip(estimates, exact))
