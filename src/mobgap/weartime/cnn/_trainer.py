@@ -58,7 +58,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     ``random_seed`` seeds network initialization, dropout and window shuffling.
 
     ``PredefinedParameters.empty_cnn`` and ``empty_cnn_lstm`` configure fresh algorithms and initial fitting settings.
-    ``PredefinedParameters.sustain_weartime_cnn`` and ``sustain_weartime_cnn_lstm`` restore selected fitting recipes
+    ``PredefinedParameters.sustain_weartime_cnn`` restores the selected fitting recipe
     without loading model structure or weights.
     ``HyperparameterSearchPresets.sustain_weartime`` supplies the search space,
     grouped inner CV and training subsampling.
@@ -172,16 +172,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             with (
                 files("mobgap.weartime.cnn._models")
                 .joinpath("cnn_sustain_weartime_training_params.json")
-                .open() as file
-            ):
-                return MappingProxyType({"training_pool_size": 1, **json.load(file)})
-
-        @classproperty
-        def sustain_weartime_cnn_lstm(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load the CNN-LSTM fitting recipe without model structure or weights."""
-            with (
-                files("mobgap.weartime.cnn._models")
-                .joinpath("cnn_lstm_sustain_weartime_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType({"training_pool_size": 1, **json.load(file)})

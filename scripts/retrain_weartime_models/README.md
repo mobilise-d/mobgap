@@ -65,7 +65,7 @@ artifacts directly into the package's model directories:
 | Algorithm | Destination |
 | --- | --- |
 | XGBoost | `src/mobgap/weartime/xgboost/_models/` |
-| CNN and CNN-LSTM | `src/mobgap/weartime/cnn/_models/` |
+| CNN | `src/mobgap/weartime/cnn/_models/` |
 
 Existing files with matching names are overwritten. Back up any production
 artifacts you need to retain before retraining. Keep the exported files and

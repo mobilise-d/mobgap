@@ -115,7 +115,7 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
     The low-level model passes raw windowed IMU data to the native graph. Built-in Megaritis graphs
     standardize each channel to zero mean and unit variance per window; supplied graphs own their preprocessing.
     Supply a trained low-level model for detection.
-    The independent SUSTAIN CNN and CNN-LSTM presets load their model definitions, native inputs and fitted weights.
+    The SUSTAIN CNN preset loads its model definition, native inputs and fitted weights.
     ``PredefinedParameters.empty_cnn`` and ``empty_cnn_lstm`` create fresh model blueprints
     without loading any packaged artifacts.
 
@@ -127,7 +127,7 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
     model: KerasWeartimeModel
 
     class PredefinedParameters:
-        """Fresh blueprints and independent SUSTAIN model definitions for CNN and CNN-LSTM."""
+        """Fresh CNN and CNN-LSTM blueprints and the fitted SUSTAIN CNN."""
 
         @classproperty
         def empty_cnn(cls) -> MappingProxyType[str, Any]:  # noqa: N805
@@ -143,11 +143,6 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         def sustain_weartime_cnn(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load the fitted CNN and its complete model definition."""
             return _load_cnn_parameters("cnn_sustain_weartime", MegaritisCnnWeartimeModel)
-
-        @classproperty
-        def sustain_weartime_cnn_lstm(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load the fitted CNN-LSTM and its complete model definition."""
-            return _load_cnn_parameters("cnn_lstm_sustain_weartime", MegaritisCnnLstmWeartimeModel)
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_cnn.items()})
     def __init__(

@@ -32,9 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WtdMegaritisXGBoostTrainer` and `WtdMegaritisCNNTrainer` pipelines, imported through
   `mobgap.weartime.xgboost` and `mobgap.weartime.cnn` with their dependencies checked at import time.
   Supplied untrained algorithms own their
-  classifier/network type, structure and inputs; Trainers own fitting settings. Separate CNN and CNN-LSTM model
-  blueprints and SUSTAIN presets have independent artifacts; empty presets configure fresh models and fitting recipes
-  without packaged weights. Training supports uncertain reference regions,
+  classifier/network type, structure and inputs; Trainers own fitting settings. The SUSTAIN CNN preset loads the
+  fitted plain CNN, and empty presets configure fresh CNN and CNN-LSTM blueprints and fitting recipes.
+  Training supports uncertain reference regions,
   independent training/inference overlap, recording feature caches for XGBoost and lazy CNN windows with in-model
   standardization. CNN training defaults to non-overlapping windows sampled across a bounded pool of recordings.
   The SUSTAIN sampler mixes human and simulated recordings throughout the epoch. Built-in CNN inference reuses a traced forward pass across recording chunks while preserving

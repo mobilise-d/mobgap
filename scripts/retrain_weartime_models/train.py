@@ -31,10 +31,6 @@ ARTIFACTS = {
         PROJECT_ROOT / "src/mobgap/weartime/cnn/_models",
         "cnn_sustain_weartime",
     ),
-    "WtdMegaritisCNNLSTM": (
-        PROJECT_ROOT / "src/mobgap/weartime/cnn/_models",
-        "cnn_lstm_sustain_weartime",
-    ),
 }
 
 
@@ -86,14 +82,6 @@ def main() -> None:
         ),
         "WtdMegaritisCNN": WearTimeOptunaSearch(
             WtdMegaritisCNNTrainer(**WtdMegaritisCNNTrainer.PredefinedParameters.empty_cnn),
-            **{
-                **WtdMegaritisCNNTrainer.HyperparameterSearchPresets.sustain_weartime,
-                "n_jobs": cnn_n_jobs,
-                "gpu_ids": gpu_ids,
-            },
-        ),
-        "WtdMegaritisCNNLSTM": WearTimeOptunaSearch(
-            WtdMegaritisCNNTrainer(**WtdMegaritisCNNTrainer.PredefinedParameters.empty_cnn_lstm),
             **{
                 **WtdMegaritisCNNTrainer.HyperparameterSearchPresets.sustain_weartime,
                 "n_jobs": cnn_n_jobs,
