@@ -262,6 +262,38 @@ def test_search_preserves_custom_scorers_for_accuracy():
     assert search.optimize(_AccuracyDataset()).best_score_ == 0.125
 
 
+def test_search_overrides_trainer_parameters_only_for_trial_fits():
+    pytest.importorskip("optuna")
+    from mobgap.weartime.optimization import WearTimeOptunaSearch
+
+    def search_space(trial):
+        trial.suggest_float("algo__total_weartime_during_waking_min", 2.0, 2.0)
+
+    def score(pipeline, datapoint):
+        assert pipeline.convert_to_body_frame is False
+        return pipeline.algo.total_weartime_during_waking_min
+
+    trainer = _AccuracyTrainer(DummyWtd(_intervals([(0, 3)])), convert_to_body_frame=True)
+    search = WearTimeOptunaSearch(
+        trainer,
+        search_space,
+        cv=2,
+        n_trials=1,
+        scoring=score,
+        score_name="score",
+        trial_train_params={"convert_to_body_frame": False, "algo__total_weartime_during_waking_min": 1.0},
+    )
+
+    result = search.clone().optimize(_AccuracyDataset())
+
+    assert result.best_score_ == 1.0
+    assert result.best_params_ == {"algo__total_weartime_during_waking_min": 2.0}
+    assert result.optimized_pipeline_.convert_to_body_frame is True
+    assert result.optimized_pipeline_.algo.total_weartime_during_waking_min == 2.0
+    assert trainer.convert_to_body_frame is True
+    assert trainer.algo.total_weartime_during_waking_min is None
+
+
 def test_wtd_emulation_pipeline_converts_to_body_frame_by_default():
     data = _sensor_frame_data(3)
     datapoint = DummyDatapoint(data=data, reference_weartime=_reference([(0, 3)]), sampling_rate_hz=10.0)
