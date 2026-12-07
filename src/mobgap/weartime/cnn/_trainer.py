@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from collections.abc import Iterator  # noqa: TC003 - tpcp evaluates annotations at runtime.
 from dataclasses import replace
 from importlib.resources import files
@@ -284,12 +285,21 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             )
         else:
             batches = self._make_mixed_tf_dataset(dataset, config)
-        model.fit(
-            batches,
-            epochs=self.epochs,
-            shuffle=False,
-            verbose=self.fit_verbose,
-        )
+        # These finite generators have unknown cardinality. Keras detects the epoch boundary
+        # when the iterator stops after the last batch, then starts a fresh iterator.
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message=r"^Your input ran out of data; interrupting training\.",
+                category=UserWarning,
+                module=r"^keras\.src\.trainers\.epoch_iterator$",
+            )
+            model.fit(
+                batches,
+                epochs=self.epochs,
+                shuffle=False,
+                verbose=self.fit_verbose,
+            )
         self.algo = algo.set_params(model__model=model, model__model_config=config)
         return self
 
