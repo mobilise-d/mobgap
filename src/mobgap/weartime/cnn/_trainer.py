@@ -285,15 +285,16 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             )
         else:
             batches = self._make_mixed_tf_dataset(dataset, config)
-        # These finite generators have unknown cardinality. Keras detects the epoch boundary
-        # when the iterator stops after the last batch, then starts a fresh iterator.
         with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore",
-                message=r"^Your input ran out of data; interrupting training\.",
-                category=UserWarning,
-                module=r"^keras\.src\.trainers\.epoch_iterator$",
-            )
+            if self.training_pool_size > 1:
+                # The mixed sampler raises if there are no eligible windows. Its finite generator
+                # has unknown cardinality, so Keras detects each epoch boundary by exhausting it.
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r"^Your input ran out of data; interrupting training\.",
+                    category=UserWarning,
+                    module=r"^keras\.src\.trainers\.epoch_iterator$",
+                )
             model.fit(
                 batches,
                 epochs=self.epochs,
