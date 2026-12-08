@@ -205,9 +205,10 @@ class TestKerasWeartimeModel:
         actual = MegaritisCnnWeartimeModel(model=native, model_config=config).run(data, sampling_rate_hz=1)
         assert_array_equal(actual.window_probabilities_, reference.window_probabilities_)
 
-    def test_packaged_model_prediction_parity(self) -> None:
+    @pytest.mark.parametrize("preset", ["sustain_weartime_cnn", "sustain_weartime_cnn_lstm"])
+    def test_packaged_model_prediction_parity(self, preset: str) -> None:
         """Keep the saved model's compilation settings, probabilities and decisions."""
-        model = WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn["model"].clone()
+        model = getattr(WtdMegaritisCNN.PredefinedParameters, preset)["model"].clone()
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(2500, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         model.set_params(predict_batch_size=4, window_batch_size=7)
         reference = KerasWeartimeModel(
@@ -387,32 +388,39 @@ np.testing.assert_allclose(actual, np.load(root / 'expected.npy'), rtol=1e-6)
 class TestWtdMegaritisCNN:
     """Test the CNN detector behavior with deterministic model outputs."""
 
+    @pytest.mark.parametrize(
+        ("model_type", "prefix", "preset_name"),
+        [
+            (MegaritisCnnWeartimeModel, "cnn_sustain_weartime", "sustain_weartime_cnn"),
+            (MegaritisCnnLstmWeartimeModel, "cnn_lstm_sustain_weartime", "sustain_weartime_cnn_lstm"),
+        ],
+    )
     def test_sustain_presets_separate_model_and_training_settings(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, model_type, prefix, preset_name, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Load the fitted CNN independently of its fitting recipe."""
+        """Load each fitted model independently of its fitting recipe."""
         pytest.importorskip("tensorflow")
         config = WearTimeModelConfig(1, 20)
-        blueprint = MegaritisCnnWeartimeModel(dropout_rate=0.5, filters=(2, 2, 2), dense_units=2)
+        blueprint = model_type(dropout_rate=0.5, filters=(2, 2, 2), dense_units=2)
         model = blueprint._create_model(config)
         recipe = {"learning_rate": 0.007, "batch_size": 512, "gradient_clipnorm": 1, "epochs": 7}
         writer = WtdMegaritisCNNTrainer(
             WtdMegaritisCNN(model=blueprint.set_params(model=model, model_config=config)), **recipe
         )
-        writer.save_model(tmp_path, prefix="cnn_sustain_weartime")
+        writer.save_model(tmp_path, prefix=prefix)
         monkeypatch.setattr(keras_model_module, "files", lambda _: tmp_path)
         monkeypatch.setattr(cnn_module, "files", lambda _: tmp_path)
         monkeypatch.setattr(trainer_module, "files", lambda _: tmp_path)
         keras_model_module._load_keras_model_resource.cache_clear()
-        parameters = WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn
+        parameters = getattr(WtdMegaritisCNN.PredefinedParameters, preset_name)
         fitted = WtdMegaritisCNN(**parameters).model
-        trainer_params = WtdMegaritisCNNTrainer.PredefinedParameters.sustain_weartime_cnn
-        restored_trainer = WtdMegaritisCNNTrainer(WtdMegaritisCNN(model=MegaritisCnnWeartimeModel()), **trainer_params)
+        trainer_params = getattr(WtdMegaritisCNNTrainer.PredefinedParameters, preset_name)
+        restored_trainer = WtdMegaritisCNNTrainer(WtdMegaritisCNN(model=model_type()), **trainer_params)
         assert restored_trainer.learning_rate == 0.007
         assert restored_trainer.batch_size == 512
         assert restored_trainer.gradient_clipnorm == 1
         assert restored_trainer.epochs == 7
-        assert type(fitted) is MegaritisCnnWeartimeModel
+        assert type(fitted) is model_type
         assert fitted.dropout_rate == 0.5
         assert fitted.model_config == config
         windows = np.random.default_rng(42).normal(size=(2, 20, 6)).astype(np.float32)
