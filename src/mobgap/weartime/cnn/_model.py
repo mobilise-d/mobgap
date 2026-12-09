@@ -66,14 +66,14 @@ def _iter_window_batches(
     config: WearTimeModelConfig,
     *,
     overlap: float,
-    window_batch_size: int,
+    window_chunk_size: int,
     reference: pd.DataFrame | None = None,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     window_samples, step_samples = config.window_parameters(overlap)
     n_windows = window_count_from_sample_count(len(data), window_samples, step_samples)
     window_view = None
-    for batch_start in range(0, n_windows, window_batch_size):
-        starts = np.arange(batch_start, min(batch_start + window_batch_size, n_windows)) * step_samples
+    for batch_start in range(0, n_windows, window_chunk_size):
+        starts = np.arange(batch_start, min(batch_start + window_chunk_size, n_windows)) * step_samples
         known = known_window_mask(starts, starts + window_samples, reference)
         if not known.any():
             continue
@@ -111,7 +111,7 @@ class KerasWeartimeModel(Algorithm):
     predict_batch_size
         Maximum windows per inference minibatch. Passed to Keras ``predict`` on the generic
         prediction path; built-in graphs slice recording chunks into minibatches of this size.
-    window_batch_size
+    window_chunk_size
         Maximum number of raw windows prepared at once. No window cache is used.
 
     Other Parameters
@@ -147,14 +147,14 @@ class KerasWeartimeModel(Algorithm):
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
         predict_batch_size: int = 256,
-        window_batch_size: int = 1024,
+        window_chunk_size: int = 1024,
     ) -> None:
         self.model = model
         self.model_config = model_config
         self.overlap = overlap
         self.prediction_threshold = prediction_threshold
         self.predict_batch_size = predict_batch_size
-        self.window_batch_size = window_batch_size
+        self.window_chunk_size = window_chunk_size
 
     @make_action_safe
     def run(self, data: pd.DataFrame, *, sampling_rate_hz: float) -> Self:
@@ -167,7 +167,7 @@ class KerasWeartimeModel(Algorithm):
         probability_batches = []
         predict = None
         for windows, _ in _iter_window_batches(
-            data, self.model_config, overlap=self.overlap, window_batch_size=self.window_batch_size
+            data, self.model_config, overlap=self.overlap, window_chunk_size=self.window_chunk_size
         ):
             if predict is None:
                 predict = self._make_predict_function()
@@ -203,7 +203,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         Filter counts for three convolution blocks, convolution kernel width and max-pooling size.
     dropout_rate, dense_units
         Dropout probability and dense hidden-layer width.
-    overlap, prediction_threshold, predict_batch_size, window_batch_size
+    overlap, prediction_threshold, predict_batch_size, window_chunk_size
         Inference execution settings; see KerasWeartimeModel.
     """
 
@@ -220,7 +220,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
         predict_batch_size: int = 256,
-        window_batch_size: int = 1024,
+        window_chunk_size: int = 1024,
     ) -> None:
         super().__init__(
             model=model,
@@ -228,7 +228,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
             overlap=overlap,
             prediction_threshold=prediction_threshold,
             predict_batch_size=predict_batch_size,
-            window_batch_size=window_batch_size,
+            window_chunk_size=window_chunk_size,
         )
         self.filters = filters
         self.kernel_size = kernel_size
@@ -310,7 +310,7 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
         Width of the LSTM layer.
     model, model_config, filters, kernel_size, pool_size, dropout_rate, dense_units
         Native network, model inputs and shared structural parameters; see MegaritisCnnWeartimeModel.
-    overlap, prediction_threshold, predict_batch_size, window_batch_size
+    overlap, prediction_threshold, predict_batch_size, window_chunk_size
         Inference execution settings; see KerasWeartimeModel.
     """
 
@@ -328,7 +328,7 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
         predict_batch_size: int = 256,
-        window_batch_size: int = 1024,
+        window_chunk_size: int = 1024,
     ) -> None:
         super().__init__(
             model=model,
@@ -341,7 +341,7 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
             overlap=overlap,
             prediction_threshold=prediction_threshold,
             predict_batch_size=predict_batch_size,
-            window_batch_size=window_batch_size,
+            window_chunk_size=window_chunk_size,
         )
         self.lstm_units = lstm_units
 

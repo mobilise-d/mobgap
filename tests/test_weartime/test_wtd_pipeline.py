@@ -281,7 +281,7 @@ def test_search_overrides_trainer_parameters_only_for_trial_fits():
         n_trials=1,
         scoring=score,
         score_name="score",
-        trial_train_params={"convert_to_body_frame": False, "algo__total_weartime_during_waking_min": 1.0},
+        trial_trainer_overrides={"convert_to_body_frame": False, "algo__total_weartime_during_waking_min": 1.0},
     )
 
     result = search.clone().optimize(_AccuracyDataset())

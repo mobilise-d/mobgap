@@ -111,7 +111,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     algo__model__overlap: PureParameter[float]
     algo__model__prediction_threshold: PureParameter[float]
     algo__model__predict_batch_size: PureParameter[int]
-    algo__model__window_batch_size: PureParameter[int]
+    algo__model__window_chunk_size: PureParameter[int]
     algo__waking_hours: PureParameter[tuple]
     training_overlap: HyperParameter[float]
     learning_rate: HyperParameter[float]
@@ -329,7 +329,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 training_overlap=self.training_overlap,
                 pool_size=self.max_recordings_in_pool,
                 batch_size=self.batch_size,
-                window_batch_size=self.algo.model.window_batch_size,
+                window_chunk_size=self.algo.model.window_chunk_size,
                 rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
             )
 
@@ -349,7 +349,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 data,
                 config,
                 overlap=self.training_overlap,
-                window_batch_size=self.algo.model.window_batch_size,
+                window_chunk_size=self.algo.model.window_chunk_size,
                 reference=reference_weartime,
             ):
                 centers = starts + window_samples // 2

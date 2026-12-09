@@ -126,12 +126,12 @@ def _iter_mixed_batches(
     training_overlap: float,
     pool_size: int,
     batch_size: int,
-    window_batch_size: int,
+    window_chunk_size: int,
     rng: np.random.Generator,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Use each eligible window once, with bounded day residency and source-aware batch draws."""
-    if window_batch_size < 1:
-        raise ValueError("window_batch_size must be at least one.")
+    if window_chunk_size < 1:
+        raise ValueError("window_chunk_size must be at least one.")
     window_size, stride = config.window_parameters(training_overlap)
 
     def load_day(position: int) -> _ActiveDay | None:
@@ -158,8 +158,8 @@ def _iter_mixed_batches(
             for pool, count in zip(pools, draws):
                 for day_windows, starts, target in pool.draw(int(count), rng):
                     windows.extend(
-                        day_windows[starts[start : start + window_batch_size]]
-                        for start in range(0, len(starts), window_batch_size)
+                        day_windows[starts[start : start + window_chunk_size]]
+                        for start in range(0, len(starts), window_chunk_size)
                     )
                     del day_windows
                     labels.append(target)

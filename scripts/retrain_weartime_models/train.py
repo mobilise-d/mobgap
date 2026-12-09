@@ -104,7 +104,7 @@ def main() -> None:
                 **WtdMegaritisCNNTrainer.HyperparameterSearchPresets.sustain_weartime,
                 "n_jobs": cnn_n_jobs,
                 "gpu_ids": gpu_ids,
-                "trial_train_params": {"epochs": 20},
+                "trial_trainer_overrides": {"epochs": 20},
             },
         ),
     }

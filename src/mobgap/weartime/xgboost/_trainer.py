@@ -70,7 +70,7 @@ def _iter_training_recording_feature_batches(
     )
     reference_centers = window_start_end_[:, 0] + feature_kwargs["window_samples"] // 2
     for batch_index, features in enumerate(feature_batches):
-        batch_start = batch_index * feature_kwargs["window_batch_size"]
+        batch_start = batch_index * feature_kwargs["window_chunk_size"]
         labels = labels_from_interval_centers(
             reference_centers[batch_start : batch_start + len(features)], reference_weartime
         )
@@ -149,7 +149,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
     algo__model_config: OptimizableParameter[Optional[WearTimeModelConfig]]  # noqa: UP045
     algo__overlap: PureParameter[float]
     algo__prediction_threshold: PureParameter[float]
-    algo__window_batch_size: PureParameter[int]
+    algo__window_chunk_size: PureParameter[int]
     algo__n_jobs_features: PureParameter[int]
     algo__memory: PureParameter[Memory]
     algo__waking_hours: PureParameter[tuple]
@@ -281,7 +281,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             sampling_rate_hz=sampling_rate_hz,
             window_samples=window_samples,
             step_samples=step_samples,
-            window_batch_size=self.algo.window_batch_size,
+            window_chunk_size=self.algo.window_chunk_size,
             version="lightweight" if set(config.feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             sensor_cols=config.sensor_cols,
             feature_names=config.feature_names,

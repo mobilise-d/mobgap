@@ -129,7 +129,7 @@ class TestWtdMegaritisXGBoost:
             model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("window_start",)),
             clf=clf,
             overlap=0.0,
-            window_batch_size=2,
+            window_chunk_size=2,
             waking_hours=(time(0), time(0, 2)),
         ).detect(_sensor_data(120), sampling_rate_hz=1.0)
 
@@ -301,7 +301,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         algo = WtdMegaritisXGBoost(
             model_config=WearTimeModelConfig(100, 5, sensor_cols=columns, feature_names=names),
             overlap=0,
-            window_batch_size=1,
+            window_chunk_size=1,
             n_jobs_features=1,
             memory=Memory(tmp_path, verbose=0),
         )
@@ -371,7 +371,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         expected = extract_features_batched(data, windows).to_numpy(dtype=np.float32)
         algo = WtdMegaritisXGBoost(
             model_config=WearTimeModelConfig(100.0, 5.0, feature_names=FEATURE_ORDER_90PCT),
-            window_batch_size=2,
+            window_chunk_size=2,
             overlap=1 - step / 500,
             n_jobs_features=1,
         )
@@ -400,7 +400,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         data = pd.DataFrame(np.ones((625, 6), dtype=np.float32), columns=BF_SENSOR_COLS)
         algo = WtdMegaritisXGBoost(
             model_config=WearTimeModelConfig(100.0, 2, feature_names=FEATURE_ORDER_90PCT),
-            window_batch_size=1,
+            window_chunk_size=1,
             n_jobs_features=2,
         )
         with (

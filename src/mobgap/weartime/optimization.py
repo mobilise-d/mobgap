@@ -104,7 +104,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
     cv
         Inner CV splitter or fold count. An integer uses ordinary splitting.
         Supply a grouped splitter for participant separation.
-    trial_train_params
+    trial_trainer_overrides
         Fixed trainer parameter overrides for trial fits, such as ``{"epochs": 30}``.
         They take precedence over trial suggestions with the same name.
         The final refit uses the original trainer settings and the winning trial parameters.
@@ -144,7 +144,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         | Callable[[WearTimeTrainer, BaseGaitDataset], ScoreType] = cf(wtd_score),
         score_name: str = "combined__accuracy",
         cv: BaseDatasetSplitter | int = 3,
-        trial_train_params: dict[str, Any] | None = None,
+        trial_trainer_overrides: dict[str, Any] | None = None,
         train_dataset_transform: Callable[[BaseGaitDataset], BaseGaitDataset] | None = None,
         get_study_params: Callable[[int], StudyParamsDict] = _seeded_study_params,
         n_trials: int = 50,
@@ -163,7 +163,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         self.score_name = score_name
         self.gpu_ids = gpu_ids
         self.cv = cv
-        self.trial_train_params = trial_train_params
+        self.trial_trainer_overrides = trial_trainer_overrides
         self.train_dataset_transform = train_dataset_transform
         super().__init__(
             pipeline,
@@ -198,7 +198,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
             with self._device_scope(worker_id):
                 self.create_search_space(trial)
                 trial_params = self.sanitize_params(trial.params)
-                candidate.set_params(**(trial_params | (self.trial_train_params or {})))
+                candidate.set_params(**(trial_params | (self.trial_trainer_overrides or {})))
                 scores = cross_validate(
                     Optimize(candidate, train_dataset_transform=self.train_dataset_transform),
                     dataset,

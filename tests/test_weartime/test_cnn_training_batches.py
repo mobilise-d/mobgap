@@ -43,7 +43,7 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
         training_overlap=0,
         pool_size=4,
         batch_size=6,
-        window_batch_size=2,
+        window_chunk_size=2,
         rng=np.random.default_rng(42),
     )
     first_batch = next(batches)
@@ -75,7 +75,7 @@ def test_mixed_batches_reject_invalid_window_extraction_size() -> None:
     def unexpected_load(day: int) -> tuple[pd.DataFrame, pd.DataFrame]:
         pytest.fail(f"Loaded day {day} with invalid configuration")
 
-    with pytest.raises(ValueError, match="window_batch_size"):
+    with pytest.raises(ValueError, match="window_chunk_size"):
         next(
             _iter_mixed_batches(
                 unexpected_load,
@@ -85,7 +85,7 @@ def test_mixed_batches_reject_invalid_window_extraction_size() -> None:
                 training_overlap=0,
                 pool_size=4,
                 batch_size=6,
-                window_batch_size=-1,
+                window_chunk_size=-1,
                 rng=np.random.default_rng(42),
             )
         )
@@ -108,7 +108,7 @@ def test_mixed_batches_explain_why_no_windows_are_available() -> None:
                 training_overlap=0,
                 pool_size=4,
                 batch_size=6,
-                window_batch_size=2,
+                window_chunk_size=2,
                 rng=np.random.default_rng(42),
             )
         )
@@ -146,7 +146,7 @@ def test_mixed_batches_release_exhausted_days_before_refilling(monkeypatch: pyte
             training_overlap=0,
             pool_size=2,
             batch_size=7,
-            window_batch_size=4,
+            window_chunk_size=4,
             rng=np.random.default_rng(42),
         )
     )

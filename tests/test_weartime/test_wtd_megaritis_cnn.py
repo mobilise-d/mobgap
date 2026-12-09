@@ -125,14 +125,14 @@ class TestKerasWeartimeModel:
             dense_units=3,
             model_config=config,
             predict_batch_size=batch_size,
-            window_batch_size=11,
+            window_chunk_size=11,
         )
         model.model = model._create_model(config)
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(185, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         # Exercise learned batch-normalization state and dropout's inference behavior.
         model.model(np.ones((4, 20, len(BF_SENSOR_COLS)), dtype=np.float32), training=True)
         reference = KerasWeartimeModel(
-            model=model.model, model_config=config, predict_batch_size=batch_size, window_batch_size=11
+            model=model.model, model_config=config, predict_batch_size=batch_size, window_chunk_size=11
         ).run(data, sampling_rate_hz=1)
         before = custom_hash(model.get_params())
         actual = model.run(data, sampling_rate_hz=1)
@@ -210,9 +210,9 @@ class TestKerasWeartimeModel:
         """Keep the saved model's compilation settings, probabilities and decisions."""
         model = getattr(WtdMegaritisCNN.PredefinedParameters, preset)["model"].clone()
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(2500, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
-        model.set_params(predict_batch_size=4, window_batch_size=7)
+        model.set_params(predict_batch_size=4, window_chunk_size=7)
         reference = KerasWeartimeModel(
-            model=model.model, model_config=model.model_config, predict_batch_size=4, window_batch_size=7
+            model=model.model, model_config=model.model_config, predict_batch_size=4, window_chunk_size=7
         ).run(data, sampling_rate_hz=model.model_config.sampling_rate_hz)
         actual = model.run(data, sampling_rate_hz=model.model_config.sampling_rate_hz)
         np.testing.assert_allclose(actual.window_probabilities_, reference.window_probabilities_, rtol=1e-6, atol=1e-7)
@@ -376,7 +376,7 @@ np.testing.assert_allclose(actual, np.load(root / 'expected.npy'), rtol=1e-6)
             (
                 windows
                 for windows, _ in keras_model_module._iter_window_batches(
-                    data, WearTimeModelConfig(1, 20), overlap=0, window_batch_size=1024
+                    data, WearTimeModelConfig(1, 20), overlap=0, window_chunk_size=1024
                 )
             )
         )
