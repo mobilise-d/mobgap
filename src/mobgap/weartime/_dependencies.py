@@ -17,6 +17,6 @@ def require_dependencies(extra: str, *dependencies: str) -> Iterator[None]:
             raise
         python_hint = " Use Python 3.11 or 3.12 for this extra." if extra == "weartime-nn" else ""
         raise ModuleNotFoundError(
-            f"Wear-time support requires {exc.name}. Install it with `pip install 'mobgap[{extra}]'`.{python_hint}",
+            f"Wear-time support requires {exc.name}. Install it with `uv add 'mobgap[{extra}]'`.{python_hint}",
             name=exc.name,
         ) from exc

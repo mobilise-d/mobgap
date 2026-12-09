@@ -48,28 +48,28 @@ import pytest
             (),
             ("tensorflow", "keras"),
             "try:\n import mobgap.weartime.cnn\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'tensorflow' and 'pip install' in str(exc) and 'mobgap[weartime-nn]' in str(exc)\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'tensorflow' and 'uv add' in str(exc) and 'mobgap[weartime-nn]' in str(exc)\n"
             "else:\n raise AssertionError('CNN import must require TensorFlow')",
         ),
         (
             (),
             ("xgboost",),
             "try:\n import mobgap.weartime.xgboost\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'xgboost' and 'pip install' in str(exc) and 'mobgap[weartime]' in str(exc)\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'xgboost' and 'uv add' in str(exc) and 'mobgap[weartime]' in str(exc)\n"
             "else:\n raise AssertionError('XGBoost import must require XGBoost')",
         ),
         (
             ("tensorflow",),
             ("keras",),
             "try:\n import mobgap.weartime.cnn\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'keras' and 'mobgap[weartime-nn]' in str(exc)\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'keras' and 'uv add' in str(exc) and 'mobgap[weartime-nn]' in str(exc)\n"
             "else:\n raise AssertionError('CNN import must require Keras')",
         ),
         (
             (),
             ("optuna",),
             "try:\n import mobgap.weartime.optimization\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'optuna' and 'mobgap[weartime]' in str(exc)\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'optuna' and 'uv add' in str(exc) and 'mobgap[weartime]' in str(exc)\n"
             "else:\n raise AssertionError('Search import must require Optuna')",
         ),
     ],
