@@ -6,13 +6,16 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING
 
 import numpy as np
-import optuna
 from tpcp import cf
 from tpcp.optimize import Optimize
-from tpcp.optimize.optuna import CustomOptunaOptimize
 from tpcp.validate import cross_validate
 
+from mobgap.weartime._dependencies import require_dependencies
 from mobgap.weartime.evaluation import wtd_score
+
+with require_dependencies("weartime", "optuna"):
+    import optuna
+    from tpcp.optimize.optuna import CustomOptunaOptimize
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -180,7 +183,8 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         if self.gpu_ids is None:
             return nullcontext()
 
-        import tensorflow as tf  # noqa: PLC0415 - Keep CPU/XGBoost searches independent of TensorFlow.
+        with require_dependencies("weartime-nn", "tensorflow"):
+            import tensorflow as tf  # noqa: PLC0415 - Keep CPU/XGBoost searches independent of TensorFlow.
 
         for gpu in tf.config.list_physical_devices("GPU"):
             tf.config.experimental.set_memory_growth(gpu, True)

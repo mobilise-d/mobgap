@@ -31,6 +31,11 @@ import pytest
             "**WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime).clone().create_objective()",
         ),
         (
+            ("tensorflow", "keras"),
+            ("xgboost", "optuna"),
+            "from mobgap.weartime.cnn import WtdMegaritisCNNTrainer\nWtdMegaritisCNNTrainer()",
+        ),
+        (
             ("tensorflow", "optuna"),
             ("xgboost",),
             "from mobgap.weartime.cnn import WtdMegaritisCNNTrainer\n"
@@ -43,18 +48,42 @@ import pytest
             (),
             ("tensorflow", "keras"),
             "try:\n import mobgap.weartime.cnn\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'tensorflow'\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'tensorflow' and 'pip install' in str(exc) and 'mobgap[weartime-nn]' in str(exc)\n"
             "else:\n raise AssertionError('CNN import must require TensorFlow')",
         ),
         (
             (),
             ("xgboost",),
             "try:\n import mobgap.weartime.xgboost\n"
-            "except ModuleNotFoundError as exc:\n assert exc.name == 'xgboost'\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'xgboost' and 'pip install' in str(exc) and 'mobgap[weartime]' in str(exc)\n"
             "else:\n raise AssertionError('XGBoost import must require XGBoost')",
         ),
+        (
+            ("tensorflow",),
+            ("keras",),
+            "try:\n import mobgap.weartime.cnn\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'keras' and 'mobgap[weartime-nn]' in str(exc)\n"
+            "else:\n raise AssertionError('CNN import must require Keras')",
+        ),
+        (
+            (),
+            ("optuna",),
+            "try:\n import mobgap.weartime.optimization\n"
+            "except ModuleNotFoundError as exc:\n assert exc.name == 'optuna' and 'mobgap[weartime]' in str(exc)\n"
+            "else:\n raise AssertionError('Search import must require Optuna')",
+        ),
     ],
-    ids=["core", "optimizer", "xgboost-only", "cnn-only", "missing-tensorflow", "missing-xgboost"],
+    ids=[
+        "core",
+        "optimizer",
+        "xgboost-only",
+        "cnn-only",
+        "cnn-search",
+        "missing-tensorflow",
+        "missing-xgboost",
+        "missing-keras",
+        "missing-optuna",
+    ],
 )
 def test_public_imports_require_only_their_dependencies(required, blocked, code):
     """Unrelated optional dependencies do not prevent imports or optimizer construction."""
@@ -68,5 +97,7 @@ class MissingDependency(importlib.abc.MetaPathFinder):
    raise ModuleNotFoundError(fullname, name=fullname.split('.')[0])
 sys.meta_path.insert(0, MissingDependency())
 """
-    result = subprocess.run([sys.executable, "-c", setup + code], capture_output=True, text=True, timeout=60)
+    result = subprocess.run(
+        [sys.executable, "-c", setup + code], capture_output=True, text=True, timeout=60, check=False
+    )
     assert result.returncode == 0, result.stderr
