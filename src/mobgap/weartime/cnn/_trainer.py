@@ -48,10 +48,7 @@ from mobgap.weartime.utils.ml_feature_extraction import (
 
 def _load_training_params(filename: str) -> MappingProxyType[str, Any]:
     with files("mobgap.weartime.cnn._models").joinpath(filename).open() as file:
-        params = json.load(file)
-    legacy_pool_size = params.pop("training_pool_size", 1)
-    params.setdefault("max_recordings_in_pool", legacy_pool_size)
-    return MappingProxyType(params)
+        return MappingProxyType(json.load(file))
 
 
 class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitDataset]):

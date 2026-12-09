@@ -54,8 +54,6 @@ def _load_cnn_parameters(prefix: str, model_type: type[KerasWeartimeModel]) -> M
         config = WearTimeModelConfig.from_dict(json.load(file))
     with resources.joinpath(f"{prefix}_model_params.json").open() as file:
         model_params = json.load(file)
-    if "window_batch_size" in model_params:
-        model_params.setdefault("window_chunk_size", model_params.pop("window_batch_size"))
     model = clone(_load_keras_model_resource(f"{prefix}_model.keras"))
     return MappingProxyType({"model": model_type(model=model, model_config=config, **model_params)})
 
