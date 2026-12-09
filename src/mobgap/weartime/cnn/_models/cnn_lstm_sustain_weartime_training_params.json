@@ -8,5 +8,5 @@
   "random_seed": 42,
   "shuffle_buffer_size": 8192,
   "training_overlap": 0.0,
-  "training_pool_size": 16
+  "max_recordings_in_pool": 16
 }

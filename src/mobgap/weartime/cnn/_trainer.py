@@ -46,6 +46,14 @@ from mobgap.weartime.utils.ml_feature_extraction import (
 )
 
 
+def _load_training_params(filename: str) -> MappingProxyType[str, Any]:
+    with files("mobgap.weartime.cnn._models").joinpath(filename).open() as file:
+        params = json.load(file)
+    legacy_pool_size = params.pop("training_pool_size", 1)
+    params.setdefault("max_recordings_in_pool", legacy_pool_size)
+    return MappingProxyType(params)
+
+
 class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitDataset]):
     """Build and fit a CNN on dataset recordings, exposing the fitted detector through ``algo``.
 
@@ -75,7 +83,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         Optional gradient norm limit passed to Adam.
     batch_size, epochs
         Optimizer batch size and number of passes through the recording dataset.
-    training_pool_size
+    max_recordings_in_pool
         Maximum number of active recordings in mixed training. One uses sequential recording reads.
     shuffle_buffer_size
         Maximum number of raw windows buffered for shuffling in sequential training. Zero disables that shuffle.
@@ -110,7 +118,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     gradient_clipnorm: HyperParameter[Optional[float]]  # noqa: UP045
     batch_size: HyperParameter[int]
     epochs: HyperParameter[int]
-    training_pool_size: HyperParameter[int]
+    max_recordings_in_pool: HyperParameter[int]
     shuffle_buffer_size: HyperParameter[int]
     random_seed: HyperParameter[int]
     convert_to_body_frame: HyperParameter[bool]
@@ -142,7 +150,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 {
                     "algo": WtdMegaritisCNN(**WtdMegaritisCNN.PredefinedParameters.empty_cnn),
                     "training_overlap": 0.0,
-                    "training_pool_size": 16,
+                    "max_recordings_in_pool": 16,
                     "learning_rate": 0.001,
                     "gradient_clipnorm": None,
                     "batch_size": 1024,
@@ -169,22 +177,12 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         @classproperty
         def sustain_weartime_cnn(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load the CNN fitting recipe without model structure or weights."""
-            with (
-                files("mobgap.weartime.cnn._models")
-                .joinpath("cnn_sustain_weartime_training_params.json")
-                .open() as file
-            ):
-                return MappingProxyType({"training_pool_size": 1, **json.load(file)})
+            return _load_training_params("cnn_sustain_weartime_training_params.json")
 
         @classproperty
         def sustain_weartime_cnn_lstm(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load the CNN-LSTM fitting recipe without model structure or weights."""
-            with (
-                files("mobgap.weartime.cnn._models")
-                .joinpath("cnn_lstm_sustain_weartime_training_params.json")
-                .open() as file
-            ):
-                return MappingProxyType({"training_pool_size": 1, **json.load(file)})
+            return _load_training_params("cnn_lstm_sustain_weartime_training_params.json")
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_cnn.items()})
     def __init__(
@@ -192,7 +190,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         algo: WtdMegaritisCNN,
         *,
         training_overlap: float,
-        training_pool_size: int,
+        max_recordings_in_pool: int,
         learning_rate: float,
         gradient_clipnorm: float | None,
         batch_size: int,
@@ -204,7 +202,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     ) -> None:
         super().__init__(algo, convert_to_body_frame=convert_to_body_frame)
         self.training_overlap = training_overlap
-        self.training_pool_size = training_pool_size
+        self.max_recordings_in_pool = max_recordings_in_pool
         self.learning_rate = learning_rate
         self.gradient_clipnorm = gradient_clipnorm
         self.batch_size = batch_size
@@ -263,8 +261,8 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         """
         if self.batch_size < 1:
             raise ValueError("batch_size must be at least one.")
-        if self.training_pool_size < 1:
-            raise ValueError("training_pool_size must be at least one.")
+        if self.max_recordings_in_pool < 1:
+            raise ValueError("max_recordings_in_pool must be at least one.")
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
         if algo.model.model_config.sampling_rate_hz is not None:
@@ -279,14 +277,14 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             metrics=["accuracy"],
         )
         training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
-        if self.training_pool_size == 1:
+        if self.max_recordings_in_pool == 1:
             batches = self._make_tf_dataset(
                 training_data, config=config, batch_size=self.batch_size, window_samples=window_samples
             )
         else:
             batches = self._make_mixed_tf_dataset(training_data, config)
         with warnings.catch_warnings():
-            if self.training_pool_size > 1:
+            if self.max_recordings_in_pool > 1:
                 # The mixed sampler raises if there are no eligible windows. Its finite generator
                 # has unknown cardinality, so Keras detects each epoch boundary by exhausting it.
                 warnings.filterwarnings(
@@ -329,7 +327,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 estimated_counts=estimated_counts,
                 config=config,
                 training_overlap=self.training_overlap,
-                pool_size=self.training_pool_size,
+                pool_size=self.max_recordings_in_pool,
                 batch_size=self.batch_size,
                 window_batch_size=self.algo.model.window_batch_size,
                 rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
