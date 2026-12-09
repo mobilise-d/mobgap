@@ -97,9 +97,11 @@ def _make_day_pools(
 
 
 def _sensor_array(data: pd.DataFrame, sensor_cols: Sequence[str]) -> np.ndarray:
-    if tuple(data.columns) != tuple(sensor_cols):
-        data = data.loc[:, list(sensor_cols)]
-    return np.ascontiguousarray(data.to_numpy(copy=False), dtype=np.float32)
+    # AX6 channels can occupy separate pandas blocks. Copy directly into the final layout.
+    output = np.empty((len(data), len(sensor_cols)), dtype=np.float32)
+    for index, col in enumerate(sensor_cols):
+        output[:, index] = data[col].to_numpy(copy=False)
+    return output
 
 
 def _shuffle_batch(
@@ -126,12 +128,9 @@ def _iter_mixed_batches(
     training_overlap: float,
     pool_size: int,
     batch_size: int,
-    window_chunk_size: int,
     rng: np.random.Generator,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Use each eligible window once, with bounded day residency and source-aware batch draws."""
-    if window_chunk_size < 1:
-        raise ValueError("window_chunk_size must be at least one.")
     window_size, stride = config.window_parameters(training_overlap)
 
     def load_day(position: int) -> _ActiveDay | None:
@@ -157,13 +156,13 @@ def _iter_mixed_batches(
             draws = rng.multinomial(batch_size - filled, remaining / remaining.sum())
             for pool, count in zip(pools, draws):
                 for day_windows, starts, target in pool.draw(int(count), rng):
-                    windows.extend(
-                        day_windows[starts[start : start + window_chunk_size]]
-                        for start in range(0, len(starts), window_chunk_size)
-                    )
+                    windows.append(day_windows[starts])
                     del day_windows
                     labels.append(target)
                     filled += len(starts)
             remaining = np.array([pool.estimated_remaining for pool in pools])
         if filled:
-            yield _shuffle_batch(windows, labels, rng)
+            batch = _shuffle_batch(windows, labels, rng)
+            del windows, labels
+            yield batch
+            del batch

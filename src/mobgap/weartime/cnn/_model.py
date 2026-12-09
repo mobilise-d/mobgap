@@ -32,10 +32,6 @@ if TYPE_CHECKING:
 _MODEL_STANDARDIZATION_LAYER_NAME = "per_window_standardization"
 
 
-def _as_model_input_sensor_array(sensor_data: np.ndarray) -> np.ndarray:
-    return np.asarray(sensor_data, dtype=np.float32, order="C")
-
-
 @keras.utils.register_keras_serializable(package="mobgap")
 class PerWindowStandardization(layers.Layer):
     """Standardize each input channel independently within a window."""
@@ -69,6 +65,8 @@ def _iter_window_batches(
     window_chunk_size: int,
     reference: pd.DataFrame | None = None,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    if window_chunk_size < 1:
+        raise ValueError("window_chunk_size must be at least one.")
     window_samples, step_samples = config.window_parameters(overlap)
     n_windows = window_count_from_sample_count(len(data), window_samples, step_samples)
     window_view = None

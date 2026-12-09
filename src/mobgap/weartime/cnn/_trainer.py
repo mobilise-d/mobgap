@@ -263,6 +263,8 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             raise ValueError("batch_size must be at least one.")
         if self.max_recordings_in_pool < 1:
             raise ValueError("max_recordings_in_pool must be at least one.")
+        if self.algo.model.window_chunk_size < 1:
+            raise ValueError("window_chunk_size must be at least one.")
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
         if algo.model.model_config.sampling_rate_hz is not None:
@@ -329,7 +331,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 training_overlap=self.training_overlap,
                 pool_size=self.max_recordings_in_pool,
                 batch_size=self.batch_size,
-                window_chunk_size=self.algo.model.window_chunk_size,
                 rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
             )
 

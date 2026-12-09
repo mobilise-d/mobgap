@@ -43,7 +43,6 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
         training_overlap=0,
         pool_size=4,
         batch_size=6,
-        window_chunk_size=2,
         rng=np.random.default_rng(42),
     )
     first_batch = next(batches)
@@ -68,29 +67,6 @@ def test_mixed_batches_refill_days_and_use_each_known_window_once() -> None:
     assert first_batch_days.intersection({2, 3, 4, 5})
 
 
-def test_mixed_batches_reject_invalid_window_extraction_size() -> None:
-    """Reject an invalid limit before trying to decode a recording."""
-    config = WearTimeModelConfig(sampling_rate_hz=1, window_sec=2)
-
-    def unexpected_load(day: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-        pytest.fail(f"Loaded day {day} with invalid configuration")
-
-    with pytest.raises(ValueError, match="window_chunk_size"):
-        next(
-            _iter_mixed_batches(
-                unexpected_load,
-                sources=["human"],
-                estimated_counts=[8],
-                config=config,
-                training_overlap=0,
-                pool_size=4,
-                batch_size=6,
-                window_chunk_size=-1,
-                rng=np.random.default_rng(42),
-            )
-        )
-
-
 def test_mixed_batches_explain_why_no_windows_are_available() -> None:
     """An all-uncertain training recording cannot yield any batch."""
     config = WearTimeModelConfig(sampling_rate_hz=1, window_sec=2)
@@ -108,7 +84,6 @@ def test_mixed_batches_explain_why_no_windows_are_available() -> None:
                 training_overlap=0,
                 pool_size=4,
                 batch_size=6,
-                window_chunk_size=2,
                 rng=np.random.default_rng(42),
             )
         )
@@ -146,7 +121,6 @@ def test_mixed_batches_release_exhausted_days_before_refilling(monkeypatch: pyte
             training_overlap=0,
             pool_size=2,
             batch_size=7,
-            window_chunk_size=4,
             rng=np.random.default_rng(42),
         )
     )

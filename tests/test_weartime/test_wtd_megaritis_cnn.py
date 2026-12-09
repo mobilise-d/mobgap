@@ -113,6 +113,14 @@ class TestMetaKerasWeartimeModel(TestAlgorithmMixin):
 class TestKerasWeartimeModel:
     """Test the low-level Keras model wrapper behavior."""
 
+    @pytest.mark.parametrize("window_chunk_size", [0, -1])
+    def test_run_rejects_nonpositive_window_chunk_size(self, window_chunk_size: int) -> None:
+        """Reject a chunk size that cannot produce inference batches."""
+        model = _keras_window_model([0, 1, 0]).set_params(window_chunk_size=window_chunk_size)
+
+        with pytest.raises(ValueError, match="window_chunk_size must be at least one"):
+            model.run(_sensor_data(60), sampling_rate_hz=1.0)
+
     @pytest.mark.parametrize("model_type", [MegaritisCnnWeartimeModel, MegaritisCnnLstmWeartimeModel])
     @pytest.mark.parametrize("batch_size", [0, 4])
     def test_builtin_inference_matches_keras_prediction(self, model_type: type, batch_size: int) -> None:
