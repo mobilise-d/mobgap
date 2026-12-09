@@ -17,6 +17,7 @@ from typing_extensions import Self
 
 from mobgap.utils.array_handling import sliding_window_view
 from mobgap.weartime._model_config import WearTimeModelConfig
+from mobgap.weartime.cnn._training_batches import _sensor_array
 from mobgap.weartime.utils.ml_feature_extraction import (
     known_window_mask,
     window_count_from_sample_count,
@@ -78,14 +79,8 @@ def _iter_window_batches(
             continue
         # Convert the recording only when the first usable batch is requested.
         if window_view is None:
-            sensor_data = (
-                data.to_numpy(copy=False)
-                if tuple(data.columns) == tuple(config.sensor_cols)
-                else data[list(config.sensor_cols)].to_numpy(copy=False)
-            )
-            sensor_data = _as_model_input_sensor_array(sensor_data)
             window_view = sliding_window_view(
-                sensor_data, window_samples, overlap_samples=window_samples - step_samples
+                _sensor_array(data, config.sensor_cols), window_samples, overlap_samples=window_samples - step_samples
             )
         batch_window_view = window_view[batch_start : batch_start + len(starts)]
         if not known.all():

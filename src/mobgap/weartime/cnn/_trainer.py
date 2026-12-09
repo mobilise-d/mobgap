@@ -278,13 +278,13 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             loss="binary_crossentropy",
             metrics=["accuracy"],
         )
+        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
         if self.training_pool_size == 1:
-            training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
             batches = self._make_tf_dataset(
                 training_data, config=config, batch_size=self.batch_size, window_samples=window_samples
             )
         else:
-            batches = self._make_mixed_tf_dataset(dataset, config)
+            batches = self._make_mixed_tf_dataset(training_data, config)
         with warnings.catch_warnings():
             if self.training_pool_size > 1:
                 # The mixed sampler raises if there are no eligible windows. Its finite generator
@@ -304,7 +304,10 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         self.algo = algo.set_params(model__model=model, model__model_config=config)
         return self
 
-    def _make_mixed_tf_dataset(self, dataset: BaseGaitDataset, config: WearTimeModelConfig) -> tf.data.Dataset:
+    def _make_mixed_tf_dataset(
+        self, training_data: _TrainingDataFromDataset, config: WearTimeModelConfig
+    ) -> tf.data.Dataset:
+        dataset = training_data.dataset
         window_size, stride = config.window_parameters(self.training_overlap)
         recording_count = len(dataset)
         sources = ["recording"] * recording_count
@@ -317,7 +320,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         if isinstance(dataset, SustainWearTimeDataset):
             sources = dataset.index["recording_type"].tolist()
 
-        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
         epoch_seeds = np.random.SeedSequence(self.random_seed)
 
         def batches() -> Iterator[tuple[np.ndarray, np.ndarray]]:

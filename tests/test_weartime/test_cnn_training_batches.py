@@ -11,6 +11,7 @@ from mobgap.weartime._model_config import WearTimeModelConfig
 
 pytest.importorskip("tensorflow")
 
+from mobgap.weartime.cnn import _training_batches
 from mobgap.weartime.cnn._training_batches import _iter_mixed_batches
 
 
@@ -113,15 +114,25 @@ def test_mixed_batches_explain_why_no_windows_are_available() -> None:
         )
 
 
-def test_mixed_batches_release_exhausted_days_before_refilling() -> None:
+def test_mixed_batches_release_exhausted_days_before_refilling(monkeypatch: pytest.MonkeyPatch) -> None:
     """The iterator releases an exhausted signal before loading its replacement."""
     config = WearTimeModelConfig(sampling_rate_hz=1, window_sec=2)
     reference = pd.DataFrame(columns=["start", "end", "label"])
     uncertain = pd.DataFrame({"start": [0], "end": [4], "label": ["uncertain"]})
     loaded = []
+    prepared = []
+    sensor_array = _training_batches._sensor_array
+
+    def track_sensor_array(data, sensor_cols):
+        array = sensor_array(data, sensor_cols)
+        prepared.append(ref(array))
+        return array
+
+    monkeypatch.setattr(_training_batches, "_sensor_array", track_sensor_array)
 
     def load(day: int) -> tuple[pd.DataFrame, pd.DataFrame]:
         assert sum(previous() is not None for previous in loaded) < 2
+        assert sum(previous() is not None for previous in prepared) < 2
         signal = pd.DataFrame(np.full((4, len(BF_SENSOR_COLS)), day), columns=BF_SENSOR_COLS)
         loaded.append(ref(signal))
         return signal, uncertain if day == 0 else reference

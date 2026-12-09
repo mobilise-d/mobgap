@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from mobgap.utils.array_handling import sliding_window_view
 from mobgap.weartime.utils.ml_feature_extraction import known_window_mask, labels_from_interval_centers
 
 if TYPE_CHECKING:
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class _ActiveDay:
-    signal: pd.DataFrame
+    windows: np.ndarray
     starts: np.ndarray
     labels: np.ndarray
 
@@ -32,7 +33,7 @@ class _DayPool:
     def __init__(
         self,
         pending: deque[tuple[int, int]],
-        load_day: Callable[[int], _ActiveDay],
+        load_day: Callable[[int], _ActiveDay | None],
         capacity: int,
     ) -> None:
         self._pending = pending
@@ -51,11 +52,11 @@ class _DayPool:
             position, estimated_count = self._pending.popleft()
             self._pending_windows -= estimated_count
             day = self._load_day(position)
-            if len(day.starts):
+            if day is not None:
                 self._active[position] = day
             del day
 
-    def draw(self, count: int, rng: np.random.Generator) -> Iterator[tuple[pd.DataFrame, np.ndarray, np.ndarray]]:
+    def draw(self, count: int, rng: np.random.Generator) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """Yield grouped draws, admitting new days when a draw exhausts the pool."""
         while count:
             self._refill()
@@ -71,12 +72,12 @@ class _DayPool:
                 day.starts, day.labels = day.starts[take:], day.labels[take:]
                 if not len(day.starts):
                     del self._active[position]
-                yield day.signal, starts, labels
+                yield day.windows, starts, labels
             del day
 
 
 def _make_day_pools(
-    load_day: Callable[[int], _ActiveDay],
+    load_day: Callable[[int], _ActiveDay | None],
     sources: Sequence[str],
     estimated_counts: Sequence[int],
     pool_size: int,
@@ -95,19 +96,10 @@ def _make_day_pools(
     return [_DayPool(queue, load_day, slots[source]) for source, queue in queues.items()]
 
 
-def _extract_windows(
-    signal: pd.DataFrame,
-    starts: np.ndarray,
-    offsets: np.ndarray,
-    columns: list[str],
-    *,
-    chunk_size: int,
-) -> Iterator[np.ndarray]:
-    for start in range(0, len(starts), chunk_size):
-        batch = starts[start : start + chunk_size]
-        positions = (batch[:, None] + offsets).reshape(-1)
-        clips = signal.iloc[positions].loc[:, columns].to_numpy(dtype=np.float32)
-        yield clips.reshape(len(batch), len(offsets), len(columns))
+def _sensor_array(data: pd.DataFrame, sensor_cols: Sequence[str]) -> np.ndarray:
+    if tuple(data.columns) != tuple(sensor_cols):
+        data = data.loc[:, list(sensor_cols)]
+    return np.ascontiguousarray(data.to_numpy(copy=False), dtype=np.float32)
 
 
 def _shuffle_batch(
@@ -141,16 +133,17 @@ def _iter_mixed_batches(
     if window_batch_size < 1:
         raise ValueError("window_batch_size must be at least one.")
     window_size, stride = config.window_parameters(training_overlap)
-    offsets = np.arange(window_size)
-    columns = list(config.sensor_cols)
 
-    def load_day(position: int) -> _ActiveDay:
+    def load_day(position: int) -> _ActiveDay | None:
         signal, reference = load_recording(position)
         starts = np.arange(0, len(signal) - window_size + 1, stride)
         starts = starts[known_window_mask(starts, starts + window_size, reference)]
         rng.shuffle(starts)
+        if not len(starts):
+            return None
         labels = labels_from_interval_centers(starts + window_size // 2, reference)
-        return _ActiveDay(signal, starts, labels)
+        windows = sliding_window_view(_sensor_array(signal, config.sensor_cols), window_size, window_size - 1)
+        return _ActiveDay(windows, starts, labels)
 
     pools = _make_day_pools(load_day, sources, estimated_counts, pool_size, rng)
     remaining = np.array([pool.estimated_remaining for pool in pools])
@@ -163,9 +156,12 @@ def _iter_mixed_batches(
         while filled < batch_size and remaining.any():
             draws = rng.multinomial(batch_size - filled, remaining / remaining.sum())
             for pool, count in zip(pools, draws):
-                for signal, starts, target in pool.draw(int(count), rng):
-                    windows.extend(_extract_windows(signal, starts, offsets, columns, chunk_size=window_batch_size))
-                    del signal
+                for day_windows, starts, target in pool.draw(int(count), rng):
+                    windows.extend(
+                        day_windows[starts[start : start + window_batch_size]]
+                        for start in range(0, len(starts), window_batch_size)
+                    )
+                    del day_windows
                     labels.append(target)
                     filled += len(starts)
             remaining = np.array([pool.estimated_remaining for pool in pools])

@@ -197,8 +197,6 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         :func:`~mobgap.data.split_by_utc_day` or :func:`~mobgap.data.split_by_utc_hour` for UTC calendar splits.
     memory
         A joblib memory object used to cache CWA data and reference file loading.
-    recording_cache_size
-        Maximum number of decoded recording windows retained in the process-local LRU.
     groupby_cols
         Columns to group the data by. See :class:`~tpcp.Dataset` for details.
     subset_index
@@ -252,7 +250,6 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         sensor_name: str = "LowerBack",
         splitter: pd.DataFrame | Callable[[CwaRecordingInfo], pd.DataFrame] | None = cf(_DEFAULT_DAILY_SPLITTER),
         memory: joblib.Memory = joblib.Memory(None),
-        recording_cache_size: int = 1,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -265,7 +262,6 @@ class SustainWearTimeDataset(BaseAX6Dataset):
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
-            recording_cache_size=recording_cache_size,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
@@ -309,12 +305,15 @@ class SustainWearTimeDataset(BaseAX6Dataset):
     @property
     def reference_nonwear_(self) -> pd.DataFrame:
         self.assert_is_single(None, "reference_nonwear_")
-        data = self.data_ss
+        data_index = self.data_ss.index
+        return self._reference_nonwear(data_index, self._reference_uncertain_intervals(data_index))
+
+    def _reference_nonwear(self, data_index: pd.DatetimeIndex, uncertain: pd.DataFrame) -> pd.DataFrame:
         if self.index_as_tuples()[0].recording_type == "simulated_movements":
-            intervals = pd.DataFrame({"start": [0], "end": [len(data)]})
+            intervals = pd.DataFrame({"start": [0], "end": [len(data_index)]})
             return _format_reference_df(
                 intervals,
-                data_index=data.index,
+                data_index=data_index,
                 sampling_rate_hz=self.sampling_rate_hz,
                 index_name="nonwear_id",
             )
@@ -323,21 +322,20 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         intervals = pd.DataFrame(
             {
                 "start": [
-                    _timestamp_to_sample_boundary(timestamp, data.index, fallback=0)
+                    _timestamp_to_sample_boundary(timestamp, data_index, fallback=0)
                     for timestamp in raw_reference["device_off"]
                 ],
                 "end": [
-                    _timestamp_to_sample_boundary(timestamp, data.index, fallback=len(data))
+                    _timestamp_to_sample_boundary(timestamp, data_index, fallback=len(data_index))
                     for timestamp in raw_reference["device_on"]
                 ],
             }
         )
-        uncertain = self._reference_uncertain_intervals()
         if not uncertain.empty:
             intervals[["start", "end"]] = intervals[["start", "end"]].clip(upper=int(uncertain.iloc[0]["start"]))
         return _format_reference_df(
             intervals,
-            data_index=data.index,
+            data_index=data_index,
             sampling_rate_hz=self.sampling_rate_hz,
             index_name="nonwear_id",
         )
@@ -345,13 +343,13 @@ class SustainWearTimeDataset(BaseAX6Dataset):
     @property
     def reference_weartime_(self) -> pd.DataFrame:
         self.assert_is_single(None, "reference_weartime_")
-        data = self.data_ss
-        uncertain = self._reference_uncertain_intervals()
-        labeled_nonwear = pd.concat([self.reference_nonwear_, uncertain]).sort_values("start")
-        intervals = _complement_intervals(labeled_nonwear[["start", "end"]], len(data))
+        data_index = self.data_ss.index
+        uncertain = self._reference_uncertain_intervals(data_index)
+        labeled_nonwear = pd.concat([self._reference_nonwear(data_index, uncertain), uncertain]).sort_values("start")
+        intervals = _complement_intervals(labeled_nonwear[["start", "end"]], len(data_index))
         wear = _format_reference_df(
             intervals,
-            data_index=data.index,
+            data_index=data_index,
             sampling_rate_hz=self.sampling_rate_hz,
             index_name="weartime_id",
         ).assign(label="wear")
@@ -363,17 +361,16 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         reference["label"] = reference["label"].astype(pd.CategoricalDtype(categories=["wear", "uncertain"]))
         return reference.rename_axis("weartime_id")
 
-    def _reference_uncertain_intervals(self) -> pd.DataFrame:
-        data = self.data_ss
+    def _reference_uncertain_intervals(self, data_index: pd.DatetimeIndex) -> pd.DataFrame:
         label = self.index_as_tuples()[0]
         starts = [
-            _timestamp_to_sample_boundary(_reference_timestamp(start), data.index, fallback=len(data))
+            _timestamp_to_sample_boundary(_reference_timestamp(start), data_index, fallback=len(data_index))
             for override_id, start in self.UNCERTAIN_GROUND_TRUTH_OVERRIDES
             if label.recording_type == "human_movement" and override_id == label.participant_id
         ]
         return _format_reference_df(
-            pd.DataFrame({"start": starts, "end": [len(data)] * len(starts)}),
-            data_index=data.index,
+            pd.DataFrame({"start": starts, "end": [len(data_index)] * len(starts)}),
+            data_index=data_index,
             sampling_rate_hz=self.sampling_rate_hz,
             index_name="uncertain_id",
         )

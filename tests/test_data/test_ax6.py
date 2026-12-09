@@ -576,8 +576,8 @@ def test_estimated_counts_clip_to_available_file_data() -> None:
     assert outside_estimate == 0
 
 
-def test_recording_cache_retains_two_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Alternating recordings hit the cache until a third recording displaces one."""
+def test_recording_cache_evicts_the_previous_slice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A different recording displaces the previous cached slice."""
     paths = [tmp_path / f"{name}.cwa" for name in "abc"]
     for path in paths:
         copyfile(EXAMPLE_CWA, path)
@@ -589,8 +589,8 @@ def test_recording_cache_retains_two_reads(tmp_path: Path, monkeypatch: pytest.M
         return original_read(path, **kwargs)
 
     monkeypatch.setattr(cwa_reader_rs, "read_cwa_file", count_reads)
-    dataset = _dataset().set_params(path=paths, recording_cache_size=2)
-    for position in (0, 1, 0, 2, 1):
+    dataset = _dataset().set_params(path=paths)
+    for position in (0, 0, 1, 0):
         assert len(dataset[position].data_ss) == 72472
 
-    assert reads == [str(paths[position]) for position in (0, 1, 2, 1)]
+    assert reads == [str(paths[position]) for position in (0, 1, 0)]
