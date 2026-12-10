@@ -90,17 +90,17 @@ from mobgap.weartime.evaluation import (
 from scipy.stats import t
 
 algorithms = {
-    "WtdMegaritisSignal": ("WtdMegaritisSignal", "default"),
-    "WtdMegaritisSignal__optuna": (
+    "WtdMegaritisSignal__default": ("WtdMegaritisSignal", "default"),
+    "WtdMegaritisSignal__threshold_optimized": (
         "WtdMegaritisSignal",
         "threshold-optimized",
     ),
-    "WtdMegaritisXGBoost": (
+    "WtdMegaritisXGBoost__optimized_and_retrained": (
         "WtdMegaritisXGBoost",
         "optimized and retrained",
     ),
-    "WtdMegaritisCNN": ("WtdMegaritisCNN", "retrained"),
-    "WtdMegaritisCNNLSTM": ("WtdMegaritisCNNLSTM", "retrained"),
+    "WtdMegaritisCNN__retrained": ("WtdMegaritisCNN", "retrained"),
+    "WtdMegaritisCNNLSTM__retrained": ("WtdMegaritisCNNLSTM", "retrained"),
 }
 
 results_base_path = (
