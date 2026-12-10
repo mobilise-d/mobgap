@@ -1,5 +1,5 @@
 """
-.. _pipeline_val_results:
+.. _pipeline_val_cad_results:
 
 Cadence estimation
 ==================

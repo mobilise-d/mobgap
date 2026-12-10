@@ -155,6 +155,15 @@ class MobilisedAggregator(BaseAggregator):
     However, there can be small differences in the second/third decimal place range in the results. This is due to
     different outputs of the quantile function in Python and R.
 
+    When ``groupby`` is set, ``expected_groups`` is required and ``aggregated_data_`` includes the union of all
+    observed groups in ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
+    Groups with zero walking bouts receive ``0`` for all present count and sum parameters (``wb_all_sum``,
+    ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``, and
+    ``walkdur_all_sum``, or their alternative names when ``use_original_names=False``), matching a group whose
+    walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``, while all gait-quality summary
+    metrics remain missing (``NaN`` or ``<NA>`` depending on the input float dtype).
+    Build ``expected_groups`` independently of ``wb_dmos`` from your list of processed, eligible groups (for example,
+    valid wear-time days) so unprocessed or ineligible days are not turned into zero-walking rows.
     """
 
     ALTERNATIVE_NAMES: typing.ClassVar[dict[str, str]] = {
@@ -188,6 +197,7 @@ class MobilisedAggregator(BaseAggregator):
     }
 
     INPUT_COLUMNS: typing.ClassVar[list[str]] = [
+        "duration_s",
         "stride_duration_s",
         "n_raw_initial_contacts",
         "n_turns",
@@ -249,17 +259,22 @@ class MobilisedAggregator(BaseAggregator):
 
     _COUNT_COLUMNS: typing.ClassVar = [
         "wb_10_sum",
+        "wb_1030_sum",
         "wb_30_sum",
         "wb_60_sum",
         "wb_all_sum",
-        "steps_all_sum",
+        "wbsteps_all_sum",
         "turns_all_sum",
+    ]
+
+    _FLOAT_SUM_COLUMNS: typing.ClassVar = [
+        "walkdur_all_sum",
     ]
 
     groupby: typing.Optional[typing.Sequence[str]]
     unique_wb_id_column: str
 
-    wb_dmos_mask: pd.DataFrame
+    wb_dmos_mask: typing.Optional[pd.DataFrame]
 
     filtered_wb_dmos_: pd.DataFrame
 
@@ -297,7 +312,8 @@ class MobilisedAggregator(BaseAggregator):
         self,
         wb_dmos: pd.DataFrame,
         *,
-        wb_dmos_mask: typing.Union[pd.DataFrame, None] = None,
+        wb_dmos_mask: typing.Optional[pd.DataFrame] = None,
+        expected_groups: typing.Optional[pd.Index] = None,
         **_: Unpack[dict[str, typing.Any]],
     ) -> Self:
         """%(aggregate_short)s.
@@ -314,6 +330,7 @@ class MobilisedAggregator(BaseAggregator):
         """
         self.wb_dmos = wb_dmos
         self.wb_dmos_mask = wb_dmos_mask
+        self.expected_groups = expected_groups
         groupby = self.groupby if self.groupby is None else list(self.groupby)
 
         if not any(col in self.wb_dmos.columns for col in self.INPUT_COLUMNS):
@@ -321,6 +338,8 @@ class MobilisedAggregator(BaseAggregator):
 
         if groupby and not all(col in self.wb_dmos.reset_index().columns for col in groupby):
             raise ValueError(f"Not all groupby columns {self.groupby} found in the passed dataframe.")
+
+        expected_index = self._normalize_expected_groups(expected_groups, groupby)
 
         data_correct_index = wb_dmos.reset_index().set_index([*(groupby or []), self.unique_wb_id_column]).sort_index()
 
@@ -373,6 +392,8 @@ class MobilisedAggregator(BaseAggregator):
 
         available_filters_and_aggs = self._select_aggregations(data_correct_index.columns)
         self.aggregated_data_ = self._apply_aggregations(self.filtered_wb_dmos_, groupby, available_filters_and_aggs)
+        if expected_index is not None:
+            self.aggregated_data_ = self._reindex_expected_groups(self.aggregated_data_, expected_index)
         self.aggregated_data_ = self._fillna_count_columns(self.aggregated_data_)
         self.aggregated_data_ = self._convert_units(self.aggregated_data_)
 
@@ -425,14 +446,28 @@ class MobilisedAggregator(BaseAggregator):
         return pd.concat(aggregated_results, axis=1)
 
     def _fillna_count_columns(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Replace "NaN" values with 0.
+        """Replace "NaN" values with 0 for count and sum parameters and normalize output dtypes.
 
-        All "count" parameters are NaN, when no walking bouts of the respective duration are available in a group.
-        We replace them with 0.
+        All count parameters are ``NaN`` when no walking bouts of the respective duration are available in a group,
+        and float sum parameters (such as ``walkdur_all_sum``) are ``NaN`` for zero-walking-bout groups added via
+        ``expected_groups``. We replace them with 0 and ensure consistent numeric dtypes even when ``wb_dmos`` is
+        empty.
         """
         count_columns = [col for col in self._COUNT_COLUMNS if col in data.columns]
-        data.loc[:, count_columns] = data.loc[:, count_columns].fillna(0)
-        return data.astype(dict.fromkeys(count_columns, "Int64"))
+        float_sum_columns = [col for col in self._FLOAT_SUM_COLUMNS if col in data.columns]
+        metric_columns = [col for col in data.columns if col not in count_columns and col not in float_sum_columns]
+
+        for col in count_columns:
+            data[col] = pd.to_numeric(data[col]).fillna(0).astype("Int64")
+        for col in float_sum_columns:
+            if not pd.api.types.is_float_dtype(data[col]):
+                data[col] = pd.to_numeric(data[col]).fillna(0.0).astype("float64")
+            else:
+                data[col] = data[col].fillna(0.0)
+        for col in metric_columns:
+            if not pd.api.types.is_float_dtype(data[col]):
+                data[col] = data[col].astype("float64")
+        return data
 
     def _convert_units(self, data: pd.DataFrame) -> pd.DataFrame:
         """Convert the units of the aggregated data to the desired output units."""

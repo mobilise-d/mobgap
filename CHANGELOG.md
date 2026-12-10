@@ -49,6 +49,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
+  `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
+  `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set
+  (`groupby=None` continues to work with `expected_groups=None`).
+  Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
+  `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
+  using `groupby` (including `MobilisedAggregator.PredefinedParameters.cvs_dmo_data`) must pass `expected_groups`
+  containing all processed, eligible groups (for example, `daily_weartime.index` or
+  `pd.MultiIndex.from_frame(metadata[groupby])`); to reproduce the previous observed-groups-only behavior, pass
+  `expected_groups=wb_dmos.index.droplevel(unique_wb_id_column)` (or `wb_dmos.reset_index().set_index(groupby).index`).
+- Remove the `intervaltree` runtime dependency by replacing its remaining interval overlap and intersection
+  operations in `categorize_intervals_per_sample`, `categorize_intervals`, `GsdIonescu`, and
+  `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
+  require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
+  (https://github.com/mobilise-d/mobgap/pull/286)
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
   walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
   results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
@@ -62,11 +77,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installing this release.
 - **Breaking:** mobgap now requires pandas 3.0 or newer. Users with pandas 2.x pinned must upgrade pandas before
   installing this release.
-- **Breaking:** mobgap now requires Pingouin 0.6.1 or newer. Users with Pingouin 0.5.x or 0.6.0 pinned must upgrade
-  Pingouin before installing this release.
-- **Breaking:** `mobgap.pipeline.icc` now accepts Pingouin's ICC type labels directly. Replace `icc1`, `icc2`, `icc3`,
-  `icc1k`, `icc2k`, and `icc3k` with `ICC(1,1)`, `ICC(A,1)`, `ICC(C,1)`, `ICC(1,k)`, `ICC(A,k)`, and `ICC(C,k)`,
-  respectively. The default remains the same ICC calculation (`ICC(A,1)`).
+- Remove the `pingouin` and `statsmodels` runtime dependencies by replacing `mobgap.pipeline.evaluation.icc`,
+  `mobgap.utils.tables.pairwise_tests` (`StatsFunctions.pairwise_tests`), and Benjamini–Hochberg FDR correction in the
+  TVS comparison scripts with direct NumPy and SciPy implementations. Replacing the DataFrame-based ANOVA path in
+  `icc` with closed-form NumPy mean squares also substantially speeds up ICC calculation and revalidation runs.
+  (https://github.com/mobilise-d/mobgap/pull/288)
+- **Breaking:** `mobgap.pipeline.evaluation.icc` now uses McGraw & Wong ICC type labels directly (`ICC(1,1)`,
+  `ICC(A,1)`, `ICC(C,1)`, `ICC(1,k)`, `ICC(A,k)`, and `ICC(C,k)` instead of `icc1`, `icc2`, `icc3`, `icc1k`, `icc2k`,
+  and `icc3k`; the default is now `ICC(A,1)`, representing the same ICC(2,1) calculation as the previous `icc2`
+  default). Numerical outputs match the previous `pingouin.intraclass_corr` implementation (including 2-decimal
+  `CI95` rounding) within floating-point precision, while invalid `nan_policy` values and inputs with fewer than 5
+  non-missing values now raise `ValueError` instead of `AssertionError`.
+  (https://github.com/mobilise-d/mobgap/pull/288)
+- Upgrade the documentation stack (Sphinx 9, `sphinx-gallery` 0.22, `pydata-sphinx-theme` 0.25, `myst-parser` 5),
+  update `intersphinx` cross-link mappings, fix Sphinx/NumPyDoc build warnings, add HTTP download timeouts for
+  validation-result downloads, and streamline Read the Docs builds (native `uv` install, single-threaded BLAS/OpenMP,
+  and disabling `memory-profiler`-based `show_memory` forks) to eliminate Read the Docs build timeouts.
+  (https://github.com/mobilise-d/mobgap/pull/288)
 - Algorithms now specify and validate only the sensor channels they need. Algorithms that do not use gyroscope or
   accelerometer data can now run when those channels are absent, including on acceleration-only data. Sensor and body
   frame conversion also supports these partial inputs. (https://github.com/mobilise-d/mobgap/issues/172,
@@ -84,6 +111,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix `MobilisedAggregator` count-column normalization for `wb_1030_sum` (`wb_10_30__count`) and `wbsteps_all_sum`
+  (`wb_all__n_raw_initial_contacts__sum`). Groups with zero 10–30 s walking bouts now report `0` (`Int64`) for
+  `wb_1030_sum` / `wb_10_30__count` instead of `NaN` (`float64`), matching the other walking-bout count columns; note
+  that downstream averages across groups now include those zero-count groups (replace `0` with `NaN` prior to
+  averaging to reproduce the previous rollup). `wbsteps_all_sum` / `wb_all__n_raw_initial_contacts__sum` (summed
+  across all included walking bouts) is now consistently normalized to nullable integer (`Int64`) with `0` for
+  zero-bout groups.
+- Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
+  and total walking duration without requiring additional DMO columns.
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
   converting integer data to floats, rebuilding the index, and spreading NaNs across the signal. Equal-rate calls

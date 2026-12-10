@@ -68,7 +68,7 @@ class ValidationResultLoader:
 
     @property
     def _downloader(self) -> pooch.HTTPDownloader:
-        return pooch.HTTPDownloader(headers=self.HTTP_HEADERS, progressbar=True)
+        return pooch.HTTPDownloader(headers=self.HTTP_HEADERS, progressbar=True, timeout=(10, 60))
 
     def load_single_csv_file(
         self, algo_name: str, condition: Literal["free_living", "laboratory"], file_name: str

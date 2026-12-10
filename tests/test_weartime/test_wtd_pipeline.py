@@ -1,11 +1,10 @@
 from datetime import time
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
-from typing_extensions import Self, Unpack
 
 from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime.base import BaseWeartimeDetector, _unify_weartime_df

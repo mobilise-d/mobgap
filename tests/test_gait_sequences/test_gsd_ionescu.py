@@ -36,9 +36,47 @@ class TestIntersect:
         b = np.array([[4, 7], [8, 12]])
         expected = np.array([[4, 5], [6, 7], [8, 10]])
         result = find_intersections(a, b)
-        assert np.array_equal(result[: len(expected)], expected), (
-            "Should return correct intersections for overlapping intervals"
-        )
+        assert np.array_equal(result, expected), "Should return correct intersections for overlapping intervals"
+
+    @pytest.mark.parametrize(
+        ("a", "b"),
+        [
+            (np.empty((0, 2), dtype=np.int32), np.array([[1, 5]], dtype=np.int32)),
+            (np.array([[1, 5]], dtype=np.int32), np.empty((0, 2), dtype=np.int32)),
+            (np.array([]), np.array([[1, 5]])),
+            ([], []),
+        ],
+    )
+    def test_empty_inputs(self, a, b):
+        result = find_intersections(a, b)
+        assert result.size == 0
+
+    def test_touching_intervals_between_sets_do_not_intersect(self):
+        a = np.array([[0, 5], [10, 15]])
+        b = np.array([[5, 10], [15, 20]])
+        result = find_intersections(a, b)
+        assert result.size == 0
+
+    def test_touching_and_overlapping_intervals_within_sets_are_merged(self):
+        a = np.array([[5, 10], [0, 5], [12, 18], [14, 20]], dtype=np.int32)
+        b = np.array([[13, 19], [0, 10]], dtype=np.int32)
+        result = find_intersections(a, b)
+        expected = np.array([[0, 10], [13, 19]], dtype=np.int64)
+        assert np.array_equal(result, expected)
+
+    def test_invalid_interval_bounds_raise(self):
+        with pytest.raises(ValueError, match="start < end"):
+            find_intersections(np.array([[5, 5]]), np.array([[0, 10]]))
+        with pytest.raises(ValueError, match="start < end"):
+            find_intersections(np.array([[0, 10]]), np.array([[8, 4]]))
+
+    def test_non_integer_bounds_raise_type_error(self):
+        valid = np.array([[0, 10]])
+        floats = np.array([[1.0, 5.0]])
+        with pytest.raises(TypeError, match="integers"):
+            find_intersections(floats, valid)
+        with pytest.raises(TypeError, match="integers"):
+            find_intersections(valid, floats)
 
 
 class TestGsdIonescu:

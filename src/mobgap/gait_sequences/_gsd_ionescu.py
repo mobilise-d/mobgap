@@ -3,7 +3,6 @@ from typing import Any, Self, Unpack
 
 import numpy as np
 import pandas as pd
-from intervaltree import IntervalTree
 from numba import njit
 from scipy.signal import find_peaks, hilbert
 
@@ -20,6 +19,7 @@ from mobgap.data_transform import (
     SavgolFilter,
     chain_transformers,
 )
+from mobgap.gait_sequences._intervals import _sweep_interval_states
 from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_docfiller
 from mobgap.utils.array_handling import (
     bool_array_to_start_end_array,
@@ -627,21 +627,18 @@ def find_intersections(intervals_a: np.ndarray, intervals_b: np.ndarray) -> np.n
         Each interval is represented as a list of two integers.
 
     """
-    # Create Interval Trees
-    intervals_a_tree = IntervalTree.from_tuples(intervals_a)
-    intervals_b_tree = IntervalTree.from_tuples(intervals_b)
+    arr_a = np.asarray(intervals_a)
+    arr_b = np.asarray(intervals_b)
+    if arr_a.size == 0 or arr_b.size == 0:
+        return np.array([])
+    if arr_a.ndim != 2 or arr_a.shape[1] != 2 or arr_b.ndim != 2 or arr_b.shape[1] != 2:
+        raise ValueError("`intervals_a` and `intervals_b` must be 2D arrays with shape (n, 2).")
 
-    overlap_intervals = []
-
-    for interval in intervals_b_tree:
-        overlaps = sorted(intervals_a_tree.overlap(interval.begin, interval.end))
-        if overlaps:
-            for overlap in overlaps:
-                start = max(interval.begin, overlap.begin)
-                end = min(interval.end, overlap.end)
-                overlap_intervals.append([start, end])
-
-    return merge_intervals(np.array(overlap_intervals)) if len(overlap_intervals) != 0 else np.array([])
+    starts, ends, states = _sweep_interval_states(arr_a, arr_b)
+    both = states == 3
+    if not np.any(both):
+        return np.array([])
+    return np.column_stack((starts[both], ends[both]))
 
 
 class NoActivePeriodsDetectedError(Exception):
