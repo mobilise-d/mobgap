@@ -391,7 +391,7 @@ class TestMobilisedAggregator:
         ],
     )
     def test_expected_groups_raises_on_mismatched_names(self, example_dmo_data, bad_expected_groups):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="index level names"):
             MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
                 example_dmo_data, expected_groups=bad_expected_groups
             )
@@ -597,3 +597,7 @@ class TestBaseAggregator:
         result = _DummyAggregator(groupby=["day"]).aggregate(wb, expected_groups=expected)
         assert list(result.aggregated_data_.index) == ["2023-01-01", "2023-01-02"]
         assert list(result.aggregated_data_["wb_count"]) == [1, 0]
+
+        # Sequence (e.g., tuple) groupby is also supported by _normalize_expected_groups
+        normalized = BaseAggregator._normalize_expected_groups(expected, ("day",))
+        assert normalized.equals(expected)

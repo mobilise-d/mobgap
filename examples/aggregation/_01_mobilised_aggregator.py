@@ -91,8 +91,8 @@ agg_data
 # -----------------------------------
 # Suppose the same participant also had a second valid worn day (``2023-01-02``) that completed walking-bout detection
 # with zero detected walking bouts.
-# Because that day has no rows in ``data``, omitting ``expected_groups`` would drop it completely and bias downstream
-# weekly averages upward.
+# Because that day has no rows in ``data``, passing only the days present in ``data`` would drop it completely and bias
+# downstream weekly averages upward.
 #
 # Passing a :class:`pandas.MultiIndex` (or :class:`pandas.Index` for a single ``groupby`` column) containing all
 # processed, valid days via ``expected_groups`` retains that day with ``0`` for all walking-bout counts, step/turn

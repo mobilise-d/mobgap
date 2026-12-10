@@ -1,6 +1,7 @@
 """Base class for aggregators."""
 
 import contextlib
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
@@ -122,12 +123,14 @@ class BaseAggregator(Algorithm):
     @staticmethod
     def _normalize_expected_groups(
         expected_groups: Optional[pd.Index],
-        groupby: Optional[list[str]],
+        groupby: Optional[Sequence[str]],
     ) -> Optional[pd.Index]:
         if not groupby:
             if expected_groups is not None:
                 raise ValueError("`expected_groups` can only be used when `groupby` is set.")
             return None
+
+        groupby_list = list(groupby)
 
         if expected_groups is None:
             raise ValueError(
@@ -142,16 +145,16 @@ class BaseAggregator(Algorithm):
                 f"`expected_groups` must be a pandas Index or MultiIndex, got {type(expected_groups).__name__}."
             )
 
-        if len(groupby) == 1 and isinstance(expected_groups, pd.MultiIndex):
+        if len(groupby_list) == 1 and isinstance(expected_groups, pd.MultiIndex):
             raise ValueError(
-                f"`expected_groups` must be a single-level pandas Index when `groupby` has one column ({groupby}), "
-                "got a MultiIndex."
+                f"`expected_groups` must be a single-level pandas Index when `groupby` has one column "
+                f"({groupby_list}), got a MultiIndex."
             )
 
-        if list(expected_groups.names) != groupby:
+        if list(expected_groups.names) != groupby_list:
             raise ValueError(
                 f"`expected_groups` index level names {list(expected_groups.names)} must exactly match `groupby` "
-                f"({groupby})."
+                f"({groupby_list})."
             )
 
         if any(expected_groups.get_level_values(i).isna().any() for i in range(expected_groups.nlevels)):
@@ -160,29 +163,28 @@ class BaseAggregator(Algorithm):
         return expected_groups.unique()
 
     @staticmethod
-    def _align_expected_categorical_levels(observed_index: pd.Index, expected_index: pd.Index) -> pd.Index:
+    def _align_categorical_level(observed_level: pd.Index, expected_level: pd.Index) -> pd.Index:
+        if (
+            isinstance(observed_level.dtype, pd.CategoricalDtype)
+            and not isinstance(expected_level.dtype, pd.CategoricalDtype)
+            and expected_level.isin(observed_level.dtype.categories).all()
+        ):
+            return expected_level.astype(observed_level.dtype)
+        return expected_level
+
+    @classmethod
+    def _align_expected_categorical_levels(cls, observed_index: pd.Index, expected_index: pd.Index) -> pd.Index:
         if observed_index.nlevels == 1:
-            if (
-                isinstance(observed_index.dtype, pd.CategoricalDtype)
-                and not isinstance(expected_index.dtype, pd.CategoricalDtype)
-                and expected_index.isin(observed_index.dtype.categories).all()
-            ):
-                return expected_index.astype(observed_index.dtype)
-            return expected_index
+            return cls._align_categorical_level(observed_index, expected_index)
 
         changed = False
         aligned_levels = []
         for i in range(observed_index.nlevels):
-            obs_lvl = observed_index.get_level_values(i)
             exp_lvl = expected_index.get_level_values(i)
-            if (
-                isinstance(obs_lvl.dtype, pd.CategoricalDtype)
-                and not isinstance(exp_lvl.dtype, pd.CategoricalDtype)
-                and exp_lvl.isin(obs_lvl.dtype.categories).all()
-            ):
-                exp_lvl = exp_lvl.astype(obs_lvl.dtype)
+            aligned_lvl = cls._align_categorical_level(observed_index.get_level_values(i), exp_lvl)
+            if aligned_lvl is not exp_lvl:
                 changed = True
-            aligned_levels.append(exp_lvl)
+            aligned_levels.append(aligned_lvl)
         if not changed:
             return expected_index
         return pd.MultiIndex.from_arrays(aligned_levels, names=expected_index.names)

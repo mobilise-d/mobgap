@@ -62,7 +62,7 @@ if not duplicated_dmos.empty:
 # %%
 # Daily agg
 # ---------
-# We first load the daily weartime reports and pass them via ``expected_groups``.
+# We first load the daily weartime reports and pass their index via ``expected_groups``.
 # Subsequent weartime filtering (``total_worn_during_waking_h > 12``) ensures only valid worn days enter the weekly
 # averages.
 #
