@@ -76,60 +76,47 @@ MIN_WAKING_WEAR_H = 12.0
 MIN_VALID_DAYS_PER_WEEK = 3
 
 # %%
-# Step 1: Run wear-time detection per day
-# ---------------------------------------
-# Convert each day's sensor data to the body frame and call ``detect`` directly
-# on the chosen wear-time detector. Converting the minute totals to hours
-# matches the Mobilise-D aggregation convention (``total_worn_h`` and
-# ``total_worn_during_waking_h``).
+# Step 1: Run wear-time detection and the gait pipeline per day
+# -------------------------------------------------------------
+# Running both inside a single loop avoids loading each day's sensor file from
+# disk twice. For every day, we convert the sensor data to the body frame and
+# call ``detect`` directly on the wear-time detector, converting the minute
+# totals to hours to match Mobilise-D's aggregation convention
+# (``total_worn_h`` and ``total_worn_during_waking_h``).
+#
+# - **Option A (skip invalid days early):** keep the ``if waking_worn_h < ...``
+#   check below so days with insufficient waking wear time skip the more
+#   expensive gait pipeline.
+# - **Option B (run on all days and filter later):** remove those two lines.
+#   Because Step 3 still joins and filters on ``daily_weartime``, both options
+#   produce the exact same valid-day and weekly outcomes.
 weartime_rows = []
+per_day_wb_results = {}
+participant_heights = {}
+participant_cohorts = {}
+
 for day in dataset:
+    label = day.group_label
+    key = (label.participant_id, label.recording_day)
+
     wtd_result = wtd_detector.clone().detect(
         to_body_frame(day.data_ss),
         sampling_rate_hz=day.sampling_rate_hz,
     )
-    label = day.group_label
+    worn_h = wtd_result.total_weartime_min_ / 60.0
+    waking_worn_h = wtd_result.total_weartime_during_waking_min_ / 60.0
     weartime_rows.append(
         {
             "participant_id": label.participant_id,
             "recording_day": label.recording_day,
-            "total_worn_h": wtd_result.total_weartime_min_ / 60.0,
-            "total_worn_during_waking_h": (
-                wtd_result.total_weartime_during_waking_min_ / 60.0
-            ),
+            "total_worn_h": worn_h,
+            "total_worn_during_waking_h": waking_worn_h,
         }
     )
 
-daily_weartime = pd.DataFrame(weartime_rows).set_index(
-    ["participant_id", "recording_day"]
-)
-
-# %%
-# Step 2: Run the gait pipeline (optionally skipping invalid days)
-# ----------------------------------------------------------------
-# **Option A (skip non-compliant days before gait extraction):**
-# Check ``daily_weartime`` before calling ``gait_pipeline.run(day)`` so days
-# with insufficient waking wear time do not consume compute.
-#
-# **Option B (run on all days and filter only during aggregation):**
-# Remove the ``if ... continue`` guard below. Because Step 4 still joins and
-# filters on ``daily_weartime``, both options produce the exact same valid-day
-# and weekly results.
-valid_days = set(
-    daily_weartime.index[
-        daily_weartime["total_worn_during_waking_h"] >= MIN_WAKING_WEAR_H
-    ]
-)
-
-per_day_wb_results = {}
-participant_heights = {}
-participant_cohorts = {}
-for day in dataset:
-    label = day.group_label
-    key = (label.participant_id, label.recording_day)
     # Option A: skip gait extraction on days below the wear-time threshold.
     # Comment out these two lines for Option B (run on all days).
-    if key not in valid_days:
+    if waking_worn_h < MIN_WAKING_WEAR_H:
         continue
 
     gait_result = gait_pipeline.clone().run(day)
@@ -141,13 +128,16 @@ for day in dataset:
         "cohort"
     ]
 
+daily_weartime = pd.DataFrame(weartime_rows).set_index(
+    ["participant_id", "recording_day"]
+)
 wb_dmos = pd.concat(
     per_day_wb_results,
     names=["participant_id", "recording_day", "wb_id"],
 )
 
 # %%
-# Step 3: Threshold check and daily aggregation
+# Step 2: Threshold check and daily aggregation
 # ---------------------------------------------
 # Apply Mobilise-D plausibility thresholds per participant (since thresholds
 # depend on cohort and height) and aggregate walking bouts to one row per day
@@ -178,7 +168,7 @@ daily_dmos = aggregator.aggregate(
 ).aggregated_data_
 
 # %%
-# Step 4: Inject daily wear time and compute weekly outcomes
+# Step 3: Inject daily wear time and compute weekly outcomes
 # ----------------------------------------------------------
 # Merge the daily wear-time table onto the daily aggregated DMOs, keep only
 # compliant days, and average across valid days per participant. Requiring at
