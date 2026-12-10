@@ -83,9 +83,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fix `MobilisedAggregator` count-column zero-filling and nullable integer (`Int64`) casting for `wbsteps_all_sum`
-  (`wb_all__n_raw_initial_contacts__sum`) and `wb_1030_sum` (`wb_10_30__count`), so groups without 10–30 s walking
-  bouts report `0` instead of `NaN`.
+- Fix `MobilisedAggregator` count-column normalization for `wb_1030_sum` (`wb_10_30__count`) and `wbsteps_all_sum`
+  (`wb_all__n_raw_initial_contacts__sum`). Groups with zero 10–30 s walking bouts now report `0` (`Int64`) for
+  `wb_1030_sum` / `wb_10_30__count` instead of `NaN` (`float64`), matching the other walking-bout count columns; note
+  that downstream averages across groups now include those zero-count groups (replace `0` with `NaN` prior to
+  averaging to reproduce the previous rollup). `wbsteps_all_sum` / `wb_all__n_raw_initial_contacts__sum` (summed
+  across all included walking bouts) is now consistently normalized to nullable integer (`Int64`) with `0` for
+  zero-bout groups.
+- Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
+  and total walking duration without requiring additional DMO columns.
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
   converting integer data to floats, rebuilding the index, and spreading NaNs across the signal. Equal-rate calls

@@ -1,3 +1,4 @@
+import contextlib
 import typing
 import warnings
 from types import MappingProxyType
@@ -140,8 +141,12 @@ class MobilisedAggregator(BaseAggregator):
         ``wb_dmos`` (e.g., valid worn days with no detected walking bouts).
         Can be a :class:`pandas.Index` / :class:`pandas.MultiIndex` whose level names match ``groupby``, or a
         :class:`pandas.DataFrame` whose index levels and/or columns contain all ``groupby`` names.
-        Can only be used when ``groupby`` is set.
+        When a ``groupby`` key appears in both the columns and index of a DataFrame, the column takes precedence.
+        Can only be used when ``groupby`` is set, and group keys must not contain missing (``NaN``/``<NA>``) values.
         Duplicate group entries are deduplicated.
+        Only pass groups that completed walking-bout processing and meet your study's validity/eligibility criteria
+        (e.g., valid wear-time days derived independently from recording or wear-time metadata); including unprocessed
+        or invalid days will introduce zero-walking rows into downstream averages.
 
     Attributes
     ----------
@@ -168,7 +173,9 @@ class MobilisedAggregator(BaseAggregator):
     ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``, and
     ``walkdur_all_sum``, or their alternative names when ``use_original_names=False``), matching a group whose
     walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``, while all gait-quality summary
-    metrics remain ``NaN``.
+    metrics remain missing (``NaN`` or ``<NA>`` depending on the input float dtype).
+    Build ``expected_groups`` independently of ``wb_dmos`` from your list of processed, eligible groups (for example,
+    valid wear-time days) so unprocessed or ineligible days are not turned into zero-walking rows.
     """
 
     ALTERNATIVE_NAMES: typing.ClassVar[dict[str, str]] = {
@@ -202,6 +209,7 @@ class MobilisedAggregator(BaseAggregator):
     }
 
     INPUT_COLUMNS: typing.ClassVar[list[str]] = [
+        "duration_s",
         "stride_duration_s",
         "n_raw_initial_contacts",
         "n_turns",
@@ -334,8 +342,10 @@ class MobilisedAggregator(BaseAggregator):
             Optional groups that should always appear in ``aggregated_data_`` even if they have zero walking bouts in
             ``wb_dmos``.
             Accepts a :class:`pandas.Index` / :class:`pandas.MultiIndex` matching ``groupby`` or a
-            :class:`pandas.DataFrame` containing all ``groupby`` names in its index and/or columns.
-            Requires ``groupby`` to be set.
+            :class:`pandas.DataFrame` containing all ``groupby`` names in its index and/or columns (columns take
+            precedence if a name appears in both).
+            Requires ``groupby`` to be set and must not contain missing (``NaN``/``<NA>``) group keys.
+            Supply only processed, eligible groups (e.g., valid wear-time days).
 
         %(aggregate_return)s
         """
@@ -404,12 +414,7 @@ class MobilisedAggregator(BaseAggregator):
         available_filters_and_aggs = self._select_aggregations(data_correct_index.columns)
         self.aggregated_data_ = self._apply_aggregations(self.filtered_wb_dmos_, groupby, available_filters_and_aggs)
         if expected_index is not None:
-            target_index = (
-                expected_index.sort_values()
-                if self.aggregated_data_.empty
-                else self.aggregated_data_.index.union(expected_index)
-            )
-            self.aggregated_data_ = self.aggregated_data_.reindex(target_index)
+            self.aggregated_data_ = self._reindex_expected_groups(self.aggregated_data_, expected_index)
         self.aggregated_data_ = self._fillna_count_columns(self.aggregated_data_)
         self.aggregated_data_ = self._convert_units(self.aggregated_data_)
 
@@ -417,6 +422,19 @@ class MobilisedAggregator(BaseAggregator):
             self.aggregated_data_ = self.aggregated_data_.rename(columns=self.ALTERNATIVE_NAMES, errors="ignore")
 
         return self
+
+    @classmethod
+    def _reindex_expected_groups(cls, aggregated_data: pd.DataFrame, expected_index: pd.Index) -> pd.DataFrame:
+        if aggregated_data.empty:
+            target_index = cls._align_expected_categorical_levels(aggregated_data.index, expected_index)
+            with contextlib.suppress(TypeError):
+                target_index = target_index.sort_values()
+            return aggregated_data.reindex(target_index)
+        if expected_index.empty:
+            return aggregated_data
+        aligned_expected = cls._align_expected_categorical_levels(aggregated_data.index, expected_index)
+        target_index = aggregated_data.index.union(aligned_expected)
+        return aggregated_data.reindex(target_index)
 
     @classmethod
     def _normalize_expected_groups(
@@ -431,13 +449,19 @@ class MobilisedAggregator(BaseAggregator):
             raise ValueError("`expected_groups` can only be used when `groupby` is set.")
 
         if isinstance(expected_groups, pd.Index):
-            return cls._normalize_expected_groups_index(expected_groups, groupby)
-        if isinstance(expected_groups, pd.DataFrame):
-            return cls._normalize_expected_groups_dataframe(expected_groups, groupby)
+            index = cls._normalize_expected_groups_index(expected_groups, groupby)
+        elif isinstance(expected_groups, pd.DataFrame):
+            index = cls._normalize_expected_groups_dataframe(expected_groups, groupby)
+        else:
+            raise TypeError(
+                f"`expected_groups` must be a pandas Index, MultiIndex, or DataFrame, "
+                f"got {type(expected_groups).__name__}."
+            )
 
-        raise TypeError(
-            f"`expected_groups` must be a pandas Index, MultiIndex, or DataFrame, got {type(expected_groups).__name__}."
-        )
+        if any(index.get_level_values(i).isna().any() for i in range(index.nlevels)):
+            raise ValueError("`expected_groups` must not contain missing (NaN/NA) group keys.")
+
+        return index.unique()
 
     @staticmethod
     def _normalize_expected_groups_index(expected_groups: pd.Index, groupby: list[str]) -> pd.Index:
@@ -449,12 +473,10 @@ class MobilisedAggregator(BaseAggregator):
         if len(level_names) != len(groupby) or set(level_names) != set(groupby):
             raise ValueError(f"`expected_groups` index level names {level_names} do not match `groupby` ({groupby}).")
         if len(groupby) == 1:
-            index = (
+            return (
                 expected_groups.get_level_values(0) if isinstance(expected_groups, pd.MultiIndex) else expected_groups
             )
-        else:
-            index = expected_groups.reorder_levels(groupby) if level_names != groupby else expected_groups
-        return index.unique()
+        return expected_groups.reorder_levels(groupby) if level_names != groupby else expected_groups
 
     @staticmethod
     def _normalize_expected_groups_dataframe(expected_groups: pd.DataFrame, groupby: list[str]) -> pd.Index:
@@ -475,12 +497,39 @@ class MobilisedAggregator(BaseAggregator):
                     raise ValueError(f"Index level '{col}' appears multiple times in `expected_groups`.")
                 arrays.append(expected_groups.index.get_level_values(col))
 
-        index = (
+        return (
             pd.Index(arrays[0], name=groupby[0])
             if len(groupby) == 1
             else pd.MultiIndex.from_arrays(arrays, names=groupby)
         )
-        return index.unique()
+
+    @staticmethod
+    def _align_expected_categorical_levels(observed_index: pd.Index, expected_index: pd.Index) -> pd.Index:
+        if observed_index.nlevels == 1:
+            if (
+                isinstance(observed_index.dtype, pd.CategoricalDtype)
+                and not isinstance(expected_index.dtype, pd.CategoricalDtype)
+                and expected_index.isin(observed_index.dtype.categories).all()
+            ):
+                return expected_index.astype(observed_index.dtype)
+            return expected_index
+
+        changed = False
+        aligned_levels = []
+        for i in range(observed_index.nlevels):
+            obs_lvl = observed_index.get_level_values(i)
+            exp_lvl = expected_index.get_level_values(i)
+            if (
+                isinstance(obs_lvl.dtype, pd.CategoricalDtype)
+                and not isinstance(exp_lvl.dtype, pd.CategoricalDtype)
+                and exp_lvl.isin(obs_lvl.dtype.categories).all()
+            ):
+                exp_lvl = exp_lvl.astype(obs_lvl.dtype)
+                changed = True
+            aligned_levels.append(exp_lvl)
+        if not changed:
+            return expected_index
+        return pd.MultiIndex.from_arrays(aligned_levels, names=expected_index.names)
 
     def _select_aggregations(
         self, data_columns: list[str]
@@ -540,7 +589,10 @@ class MobilisedAggregator(BaseAggregator):
         for col in count_columns:
             data[col] = pd.to_numeric(data[col]).fillna(0).astype("Int64")
         for col in float_sum_columns:
-            data[col] = pd.to_numeric(data[col]).fillna(0.0).astype("float64")
+            if not pd.api.types.is_float_dtype(data[col]):
+                data[col] = pd.to_numeric(data[col]).fillna(0.0).astype("float64")
+            else:
+                data[col] = data[col].fillna(0.0)
         for col in metric_columns:
             if not pd.api.types.is_float_dtype(data[col]):
                 data[col] = data[col].astype("float64")

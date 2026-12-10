@@ -413,3 +413,144 @@ class TestMobilisedAggregator:
             MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
                 example_dmo_data, expected_groups=[("T1", "12345", "2023-01-01")]
             )
+
+    @pytest.mark.parametrize(
+        ("groupby", "expected_groups"),
+        [
+            (["measurement_date"], pd.Index(["2023-01-01", None], name="measurement_date")),
+            (
+                ["visit_type", "participant_id", "measurement_date"],
+                pd.MultiIndex.from_tuples(
+                    [("T1", "12345", "2023-01-01"), ("T1", "12345", np.nan)],
+                    names=["visit_type", "participant_id", "measurement_date"],
+                ),
+            ),
+            (
+                ["visit_type", "participant_id", "measurement_date"],
+                pd.DataFrame(
+                    {
+                        "visit_type": ["T1", "T1"],
+                        "participant_id": ["12345", pd.NA],
+                        "measurement_date": ["2023-01-01", "2023-01-02"],
+                    }
+                ),
+            ),
+        ],
+    )
+    def test_expected_groups_raises_on_missing_keys(self, example_dmo_data, groupby, expected_groups):
+        with pytest.raises(ValueError, match="missing"):
+            MobilisedAggregator(groupby=groupby).aggregate(example_dmo_data, expected_groups=expected_groups)
+
+    def test_expected_groups_preserves_ordered_categorical_levels(self):
+        cat_dtype = pd.CategoricalDtype(categories=["T2", "T1"], ordered=True)
+        wb_dmos = pd.DataFrame(
+            {
+                "visit_type": pd.Categorical(["T1"], dtype=cat_dtype),
+                "measurement_date": pd.Series(["2023-01-01"], dtype="string"),
+                "wb_id": [0],
+                "duration_s": [15.0],
+                "walking_speed_mps": [1.1],
+            }
+        )
+        expected = pd.MultiIndex.from_tuples(
+            [("T2", "2023-01-01"), ("T1", "2023-01-01")],
+            names=["visit_type", "measurement_date"],
+        )
+        agg = MobilisedAggregator(groupby=["visit_type", "measurement_date"]).aggregate(
+            wb_dmos, expected_groups=expected
+        )
+        assert agg.aggregated_data_.index.levels[0].dtype == cat_dtype
+        assert list(agg.aggregated_data_.index) == [("T2", "2023-01-01"), ("T1", "2023-01-01")]
+
+        # Also check 1D ordered Categorical index
+        agg_1d = MobilisedAggregator(groupby=["visit_type"]).aggregate(
+            wb_dmos, expected_groups=pd.Index(["T1", "T2"], name="visit_type")
+        )
+        assert agg_1d.aggregated_data_.index.dtype == cat_dtype
+        assert list(agg_1d.aggregated_data_.index) == ["T2", "T1"]
+
+    def test_empty_expected_groups_preserves_observed_index_dtype_and_timezone(self):
+        # Large int64 IDs must not be coerced to float64 by an empty float64 expected_groups index
+        large_id = (1 << 53) + 1
+        wb_int = pd.DataFrame(
+            {
+                "participant_id": pd.Series([large_id], dtype="int64"),
+                "wb_id": [0],
+                "duration_s": [15.0],
+                "walking_speed_mps": [1.1],
+            }
+        )
+        empty_float_expected = pd.Index([], dtype="float64", name="participant_id")
+        agg_int = MobilisedAggregator(groupby=["participant_id"]).aggregate(
+            wb_int, expected_groups=empty_float_expected
+        )
+        assert agg_int.aggregated_data_.index.dtype == "int64"
+        assert agg_int.aggregated_data_.index[0] == large_id
+
+        # Timezone-aware DatetimeIndex must not lose its timezone when expected_groups is empty tz-naive
+        ts = pd.Timestamp("2023-01-01 00:00:00", tz="Europe/Berlin")
+        wb_tz = pd.DataFrame(
+            {
+                "measurement_date": pd.DatetimeIndex([ts]),
+                "wb_id": [0],
+                "duration_s": [15.0],
+                "walking_speed_mps": [1.1],
+            }
+        )
+        empty_naive_expected = pd.DatetimeIndex([], name="measurement_date")
+        agg_tz = MobilisedAggregator(groupby=["measurement_date"]).aggregate(
+            wb_tz, expected_groups=empty_naive_expected
+        )
+        assert agg_tz.aggregated_data_.index.tz == ts.tz
+        assert agg_tz.aggregated_data_.index[0] == ts
+
+    def test_expected_groups_mixed_incomparable_labels_on_empty_wb_dmos(self):
+        empty_wb = pd.DataFrame(columns=["participant_id", "wb_id", "duration_s", "walking_speed_mps"])
+        expected = pd.Index([2, "b", 1, "a"], dtype="object", name="participant_id")
+        agg = MobilisedAggregator(groupby=["participant_id"]).aggregate(empty_wb, expected_groups=expected)
+        assert list(agg.aggregated_data_.index) == [2, "b", 1, "a"]
+        assert (agg.aggregated_data_["wb_all__count"] == 0).all()
+
+    def test_expected_groups_duration_only_empty_wb_dmos(self):
+        empty_dur_only = pd.DataFrame(columns=["participant_id", "wb_id", "duration_s"])
+        expected = pd.Index(["p1", "p2"], dtype="string", name="participant_id")
+        agg = MobilisedAggregator(groupby=["participant_id"], use_original_names=True).aggregate(
+            empty_dur_only, expected_groups=expected
+        )
+        assert agg.aggregated_data_.index.equals(expected)
+        for col in ["wb_all_sum", "wb_1030_sum", "wb_10_sum", "wb_30_sum", "wb_60_sum"]:
+            assert (agg.aggregated_data_[col] == 0).all()
+            assert agg.aggregated_data_[col].dtype == "Int64"
+        assert (agg.aggregated_data_["walkdur_all_sum"] == 0.0).all()
+        assert agg.aggregated_data_["walkdur_all_sum"].dtype == "float64"
+        for col in ["wbdur_all_avg", "wbdur_all_p90", "wbdur_all_var"]:
+            assert agg.aggregated_data_[col].isna().all()
+            assert agg.aggregated_data_[col].dtype == "float64"
+
+    @pytest.mark.parametrize("float_dtype", ["float32", "Float32", "Float64"])
+    def test_float_dtypes_preserved_with_and_without_expected_groups(self, float_dtype):
+        wb_dmos = pd.DataFrame(
+            {
+                "measurement_date": pd.Series(["2023-01-01", "2023-01-01"], dtype="string"),
+                "wb_id": [0, 1],
+                "duration_s": pd.Series([15.0, 35.0], dtype=float_dtype),
+                "walking_speed_mps": pd.Series([1.1, 1.2], dtype=float_dtype),
+            }
+        ).set_index(["measurement_date", "wb_id"])
+        mask = wb_dmos.notna()
+        mask["duration_s"] = False
+
+        # Populated without expected_groups preserves float dtype
+        agg_pop = MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos)
+        assert agg_pop.aggregated_data_["total_walking_duration_min"].dtype == float_dtype
+        assert agg_pop.aggregated_data_["wb_30__walking_speed_mps__avg"].dtype == float_dtype
+
+        # Expected-only zero-WB group matches masked-day dtypes and values
+        masked_row = (
+            MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos, wb_dmos_mask=mask).aggregated_data_
+        )
+        expected = pd.Index(["2023-01-01", "2023-01-02"], dtype="string", name="measurement_date")
+        agg_exp = MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos, expected_groups=expected)
+        expected_zero = masked_row.copy()
+        expected_zero.index = pd.Index(["2023-01-02"], dtype="string", name="measurement_date")
+        assert_frame_equal(agg_exp.aggregated_data_.loc[["2023-01-02"]], expected_zero)
