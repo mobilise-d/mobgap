@@ -62,11 +62,16 @@ if not duplicated_dmos.empty:
 # %%
 # Daily agg
 # ---------
-# We first load the daily weartime reports so we can pass all recorded days via ``expected_groups``.
-# This ensures that processed valid worn days with zero detected walking bouts receive ``0`` for counts and walking
-# duration instead of being dropped before weekly averaging.
+# We first load the daily weartime reports and pass them via ``expected_groups``.
 # Subsequent weartime filtering (``total_worn_during_waking_h > 12``) ensures only valid worn days enter the weekly
 # averages.
+#
+# .. note::
+#    ``ds.weartime_daily`` is aligned to ``ds.index`` (which is derived from the CVS walking-bout DMO file) and
+#    therefore only contains days already present in the DMO export.
+#    If you have an independent processed-day / wear-time table that also lists valid worn days with zero detected
+#    walking bouts, pass that full table as ``expected_groups`` (and merge against it below) so those zero-bout days
+#    are retained with ``0`` counts and ``0.0`` walking duration through daily and weekly aggregation.
 #
 # .. note::
 #    The initial loading of the weartime data will take some time.
