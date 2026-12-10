@@ -192,10 +192,11 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
     -----
     Paper under submission.
 
-    The algorithm parameters were selected by hyperparameter tuning on a single lower-back dataset. They may need
-    adjustment for other sensor systems, placements, sampling rates or applications. The 50 Hz minimum gives a 25 Hz
-    Nyquist frequency, above both default gyroscope centroid thresholds (16 Hz and 18 Hz). This is a technical minimum,
-    not a validation of performance at 50 Hz. Validate or re-tune the thresholds when using a different sampling rate.
+    The default algorithm parameters were originally optimized by hyperparameter tuning on the SUSTAIN wear-time
+    lower-back dataset. They may need adjustment for other sensor systems, placements, sampling rates or applications.
+    The 50 Hz minimum gives a 25 Hz Nyquist frequency, above both default gyroscope centroid thresholds (16 Hz and
+    18 Hz). This is a technical minimum, not a validation of performance at 50 Hz. Validate or re-tune the thresholds
+    when using a different sampling rate.
 
     **Algorithm Workflow**
 

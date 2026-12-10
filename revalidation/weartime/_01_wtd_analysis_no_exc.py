@@ -32,9 +32,9 @@ hyperparameters previously selected on the full SUSTAIN dataset in
       assume an unbiased performance in the neighborhood of 90% accuracy on this
       specific dataset.
     - **``WtdMegaritisSignal`` (default) — double-dipping / overhyping:**
-      Evaluated with its shipped fixed defaults without per-fold re-tuning; its
-      features, heuristic structure and default thresholds were originally
-      developed and tuned on SUSTAIN.
+      Evaluated with its shipped fixed defaults without per-fold re-tuning; the
+      default parameters (along with its three features and heuristic structure)
+      were originally optimized on the SUSTAIN wear-time dataset.
     - **``WtdMegaritisSignal`` (Optuna) and ``WtdMegaritisXGBoost`` —
       multistep-pipeline / feature-selection leak:** Although Signal's decision
       thresholds and XGBoost's hyperparameters and trees are tuned inside each

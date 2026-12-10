@@ -43,8 +43,9 @@ selected on the full SUSTAIN dataset in
       dataset.
     - **``WtdMegaritisSignal`` (default parameters) — double-dipping /
       overhyping:** Evaluated with its shipped fixed defaults without per-fold
-      re-tuning; its features, heuristic structure and default thresholds were
-      originally developed and tuned on SUSTAIN.
+      re-tuning; the default parameters (along with its three features and
+      heuristic structure) were originally optimized on the SUSTAIN wear-time
+      dataset.
     - **``WtdMegaritisSignal__optuna`` and ``WtdMegaritisXGBoost`` —
       multistep-pipeline / feature-selection leak:** Although Signal's decision
       thresholds and XGBoost's hyperparameters and trees are tuned inside each
@@ -159,10 +160,13 @@ dataset_sustain_weartime = SustainWearTimeDataset(
     additional_sensors_enabled=(),
     memory=Memory(cache_dir),
 )
-# Signal and XGBoost tune parameters per outer fold, but their feature sets were
-# originally developed/selected on the full SUSTAIN cohort. CNN and CNN-LSTM
-# intentionally skip nested hyperparameter tuning and reuse the full-SUSTAIN
-# hyperparameters from train.py (hyperparameter train-test leak / overhyping).
+# WtdMegaritisSignal evaluates the shipped default parameters, which were
+# originally optimized on the SUSTAIN wear-time dataset (double-dipping /
+# overhyping). WtdMegaritisSignal__optuna and WtdMegaritisXGBoost tune
+# parameters per outer fold, but their feature sets were originally
+# developed/selected on the full SUSTAIN cohort. CNN and CNN-LSTM intentionally
+# skip nested hyperparameter tuning and reuse the full-SUSTAIN hyperparameters
+# from train.py (hyperparameter train-test leak / overhyping).
 optimizers = {
     "WtdMegaritisSignal": DummyOptimize(
         WtdEmulationPipeline(
