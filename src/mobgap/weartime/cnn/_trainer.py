@@ -26,7 +26,6 @@ from tpcp.misc import classproperty, set_defaults
 from typing_extensions import Self
 
 from mobgap.data._sustain_weartime_dataset import SustainWearTimeDataset
-from mobgap.data.ax6 import BaseAX6Dataset
 from mobgap.data.base import BaseGaitDataset
 from mobgap.weartime._model_config import WearTimeModelConfig  # noqa: TC001 - tpcp resolves method annotations.
 from mobgap.weartime._optimization_presets import _sustain_weartime_optimization_defaults
@@ -42,7 +41,6 @@ from mobgap.weartime.pipeline import WtdEmulationPipeline
 from mobgap.weartime.utils.ml_feature_extraction import (
     labels_from_interval_arrays,
     reference_weartime_interval_arrays,
-    window_count_from_sample_count,
 )
 
 
@@ -305,25 +303,20 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         self, training_data: _TrainingDataFromDataset, config: WearTimeModelConfig
     ) -> tf.data.Dataset:
         dataset = training_data.dataset
-        window_size, stride = config.window_parameters(self.training_overlap)
-        recording_count = len(dataset)
-        sources = ["recording"] * recording_count
-        estimated_counts = [1] * recording_count
-        if isinstance(dataset, BaseAX6Dataset):
-            estimated_counts = [
-                window_count_from_sample_count(count, window_size, stride)
-                for count in dataset.estimated_sample_counts()
-            ]
-        if isinstance(dataset, SustainWearTimeDataset):
-            sources = dataset.index["recording_type"].tolist()
-
+        window_size, _ = config.window_parameters(self.training_overlap)
+        sources = (
+            dataset.index["recording_type"].tolist()
+            if isinstance(dataset, SustainWearTimeDataset)
+            else ["recording"] * len(dataset)
+        )
+        known_counts: dict[int, int] = {}
         epoch_seeds = np.random.SeedSequence(self.random_seed)
 
         def batches() -> Iterator[tuple[np.ndarray, np.ndarray]]:
             yield from _iter_mixed_batches(
                 training_data.load_recording,
                 sources=sources,
-                estimated_counts=estimated_counts,
+                known_counts=known_counts,
                 config=config,
                 training_overlap=self.training_overlap,
                 pool_size=self.max_recordings_in_pool,

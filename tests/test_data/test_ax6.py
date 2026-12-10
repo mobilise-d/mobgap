@@ -560,22 +560,6 @@ def test_default_access_does_not_scan_timing_report(
     assert len(dataset.data_ss) > 0
 
 
-def test_estimated_counts_clip_to_available_file_data() -> None:
-    """Fixed splits may extend beyond the recording."""
-    start = _dataset().index.iloc[0].start_time
-    splits = pd.DataFrame(
-        {
-            "recording": ["all", "outside"],
-            "start_time": [start - pd.Timedelta(days=1), start + pd.Timedelta(days=1)],
-            "end_time": [start + pd.Timedelta(days=1), start + pd.Timedelta(days=2)],
-        }
-    )
-
-    full_estimate, outside_estimate = _dataset(splitter=splits).estimated_sample_counts()
-    assert abs(full_estimate - 72472) <= 1
-    assert outside_estimate == 0
-
-
 def test_recording_cache_evicts_the_previous_slice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A different recording displaces the previous cached slice."""
     paths = [tmp_path / f"{name}.cwa" for name in "abc"]

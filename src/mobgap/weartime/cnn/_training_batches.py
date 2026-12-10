@@ -32,28 +32,44 @@ class _DayPool:
 
     def __init__(
         self,
-        pending: deque[tuple[int, int]],
+        pending: deque[int],
         load_day: Callable[[int], _ActiveDay | None],
+        known_counts: dict[int, int],
         capacity: int,
     ) -> None:
         self._pending = pending
         self._load_day = load_day
+        self._known_counts = known_counts
         self._capacity = capacity
         self._active: dict[int, _ActiveDay] = {}
-        self._pending_windows = sum(count for _, count in pending)
+        self._loaded_days = 0
+        self._loaded_windows = 0
         self._refill()
 
     @property
-    def estimated_remaining(self) -> int:
-        return self._pending_windows + sum(len(day.starts) for day in self._active.values())
+    def estimated_remaining(self) -> float:
+        remaining = float(sum(len(day.starts) for day in self._active.values()))
+        unknown = 0
+        for position in self._pending:
+            count = self._known_counts.get(position)
+            if count is None:
+                unknown += 1
+            else:
+                remaining += count
+        if unknown:
+            remaining += unknown * (self._loaded_windows / self._loaded_days)
+        return remaining
 
     def _refill(self) -> None:
         while self._pending and len(self._active) < self._capacity:
-            position, estimated_count = self._pending.popleft()
-            self._pending_windows -= estimated_count
+            position = self._pending.popleft()
+            if self._known_counts.get(position) == 0:
+                continue
             day = self._load_day(position)
             if day is not None:
                 self._active[position] = day
+                self._loaded_days += 1
+                self._loaded_windows += len(day.starts)
             del day
 
     def draw(self, count: int, rng: np.random.Generator) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
@@ -79,13 +95,13 @@ class _DayPool:
 def _make_day_pools(
     load_day: Callable[[int], _ActiveDay | None],
     sources: Sequence[str],
-    estimated_counts: Sequence[int],
+    known_counts: dict[int, int],
     pool_size: int,
     rng: np.random.Generator,
 ) -> list[_DayPool]:
-    queues: dict[str, deque[tuple[int, int]]] = {}
+    queues: dict[str, deque[int]] = {}
     for position in rng.permutation(len(sources)):
-        queues.setdefault(sources[position], deque()).append((int(position), max(1, estimated_counts[position])))
+        queues.setdefault(sources[position], deque()).append(int(position))
 
     if pool_size < len(queues):
         raise ValueError("The training day pool needs at least one slot per recording type.")
@@ -93,7 +109,7 @@ def _make_day_pools(
     for _ in range(len(queues), min(pool_size, len(sources))):
         source = max(queues, key=lambda source: len(queues[source]) / slots[source])
         slots[source] += 1
-    return [_DayPool(queue, load_day, slots[source]) for source, queue in queues.items()]
+    return [_DayPool(queue, load_day, known_counts, slots[source]) for source, queue in queues.items()]
 
 
 def _sensor_array(data: pd.DataFrame, sensor_cols: Sequence[str]) -> np.ndarray:
@@ -123,20 +139,23 @@ def _iter_mixed_batches(
     load_recording: Callable[[int], TrainingRecording],
     *,
     sources: Sequence[str],
-    estimated_counts: Sequence[int],
     config: WearTimeModelConfig,
     training_overlap: float,
     pool_size: int,
     batch_size: int,
     rng: np.random.Generator,
+    known_counts: dict[int, int] | None = None,
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Use each eligible window once, with bounded day residency and source-aware batch draws."""
     window_size, stride = config.window_parameters(training_overlap)
+    if known_counts is None:
+        known_counts = {}
 
     def load_day(position: int) -> _ActiveDay | None:
         signal, reference = load_recording(position)
         starts = np.arange(0, len(signal) - window_size + 1, stride)
         starts = starts[known_window_mask(starts, starts + window_size, reference)]
+        known_counts[position] = len(starts)
         rng.shuffle(starts)
         if not len(starts):
             return None
@@ -144,8 +163,8 @@ def _iter_mixed_batches(
         windows = sliding_window_view(_sensor_array(signal, config.sensor_cols), window_size, window_size - 1)
         return _ActiveDay(windows, starts, labels)
 
-    pools = _make_day_pools(load_day, sources, estimated_counts, pool_size, rng)
-    remaining = np.array([pool.estimated_remaining for pool in pools])
+    pools = _make_day_pools(load_day, sources, known_counts, pool_size, rng)
+    remaining = np.array([pool.estimated_remaining for pool in pools], dtype=float)
     if not remaining.any():
         raise ValueError(f"No eligible training windows at training_overlap={training_overlap}.")
     while remaining.any():
@@ -160,7 +179,7 @@ def _iter_mixed_batches(
                     del day_windows
                     labels.append(target)
                     filled += len(starts)
-            remaining = np.array([pool.estimated_remaining for pool in pools])
+            remaining = np.array([pool.estimated_remaining for pool in pools], dtype=float)
         if filled:
             batch = _shuffle_batch(windows, labels, rng)
             del windows, labels

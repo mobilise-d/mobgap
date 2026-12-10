@@ -283,26 +283,6 @@ class BaseAX6Dataset(BaseGaitDataset):
         """Nominal sampling rate from the selected CWA file header."""
         return float(self.cwa_header_["sample_rate_hz"])
 
-    def estimated_sample_counts(self) -> tuple[int, ...]:
-        """Estimate resampled sample counts in index row order without loading sensor data.
-
-        This uses the selected time bounds and the CWA header's nominal sampling rate.
-        For exact counts, use the number of rows of the decoded, resampled data.
-        """
-        counts = []
-        file_bounds = {}
-        root = self._file_path_root
-        for row in self.index.itertuples(index=False):
-            if row.file_path not in file_bounds:
-                path = Path(row.file_path) if root is None else root / row.file_path
-                header = _recording_header(path, _file_identity(path))
-                first, _, end = _recording_bounds(header, tz=self.tz, output_timezone=self.output_timezone)
-                file_bounds[row.file_path] = first, end, header["sample_rate_hz"]
-            first, end, rate = file_bounds[row.file_path]
-            duration = min(row.end_time, end) - max(row.start_time, first)
-            counts.append(max(0, round(duration.total_seconds() * rate)))
-        return tuple(counts)
-
     def create_index(self) -> pd.DataFrame:
         """Combine each file's recording windows into one dataset index."""
         paths = tuple(map(Path, self._get_file_paths()))
