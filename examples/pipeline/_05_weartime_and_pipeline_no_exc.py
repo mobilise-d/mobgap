@@ -39,7 +39,7 @@ from mobgap.aggregation import (
     get_mobilised_dmo_thresholds,
 )
 from mobgap.pipeline import MobilisedPipelineHealthy
-from mobgap.weartime.pipeline import WtdEmulationPipeline
+from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 # %%
@@ -62,16 +62,12 @@ dataset = ...  # BaseGaitDataset with daily datapoints
 #       **WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn
 #   )
 waking_hours = (time(7, 0), time(22, 0))
-wtd_pipeline = WtdEmulationPipeline(
-    WtdMegaritisXGBoost(
-        **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
-        waking_hours=waking_hours,
-    )
+wtd_detector = WtdMegaritisXGBoost(
+    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
+    waking_hours=waking_hours,
 )
 # Or without ML extras:
-# wtd_pipeline = WtdEmulationPipeline(
-#     WtdMegaritisSignal(waking_hours=waking_hours)
-# )
+# wtd_detector = WtdMegaritisSignal(waking_hours=waking_hours)
 
 # Set ``retain_intermediate_results=False`` to keep memory bounded across days.
 gait_pipeline = MobilisedPipelineHealthy(retain_intermediate_results=False)
@@ -82,12 +78,16 @@ MIN_VALID_DAYS_PER_WEEK = 3
 # %%
 # Step 1: Run wear-time detection per day
 # ---------------------------------------
-# Each daily datapoint yields total wear time and waking-hours wear time in
-# minutes. Converting to hours matches the convention used in Mobilise-D
-# aggregation (``total_worn_h`` and ``total_worn_during_waking_h``).
+# Convert each day's sensor data to the body frame and call ``detect`` directly
+# on the chosen wear-time detector. Converting the minute totals to hours
+# matches the Mobilise-D aggregation convention (``total_worn_h`` and
+# ``total_worn_during_waking_h``).
 weartime_rows = []
 for day in dataset:
-    wtd_result = wtd_pipeline.clone().run(day)
+    wtd_result = wtd_detector.clone().detect(
+        to_body_frame(day.data_ss),
+        sampling_rate_hz=day.sampling_rate_hz,
+    )
     label = day.group_label
     weartime_rows.append(
         {
