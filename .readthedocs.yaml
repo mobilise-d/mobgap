@@ -18,6 +18,7 @@ python:
       extras:
         - ax6
         - weartime
+        - weartime-nn
 
 build:
   os: "ubuntu-24.04"

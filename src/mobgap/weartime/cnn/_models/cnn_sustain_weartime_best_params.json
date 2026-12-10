@@ -1,0 +1,5 @@
+{
+  "algo__model__dropout_rate": 0.3,
+  "training_batch_size": 256,
+  "learning_rate": 0.007042638679679633
+}

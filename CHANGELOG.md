@@ -26,12 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling per-gait-sequence automatic
   reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
-- Wear-time detection as a new algorithm category, including `mobgap.weartime.base.BaseWeartimeDetector` and
-  the signal-based `WtdMegaritisSignal` algorithm. Vote aggregation uses macro-window boundaries and expands
-  sample votes only when diagnostics are requested. Local timestamps are gathered only for interval endpoints.
+- Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
+  the signal-based `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
+  wear-time scoring and evaluation helpers (`wtd_score`).
   (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
-- `WtdEmulationPipeline` for running wear-time algorithms on datasets, with scoring and evaluation helpers.
-  (https://github.com/mobilise-d/mobgap/pull/253)
+- Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
+  for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
+  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+  Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
+  Keras; Python 3.11–3.12) extras.
+  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
 - Direct loading and splitting of raw AX6 files using our custom loader library (https://github.com/mobilise-d/cwa_reader_rs)
   This allows loading AX6 files fully or in intervals/sections (e.g. per day, or test segments) without processing the full file.
   This is multiple order of magnitude faster, then converting and resampling the files with the previous mobilise-d tools and
@@ -88,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accelerometer data can now run when those channels are absent, including on acceleration-only data. Sensor and body
   frame conversion also supports these partial inputs. (https://github.com/mobilise-d/mobgap/issues/172,
   https://github.com/mobilise-d/mobgap/issues/46)
-- The minimum supported `tpcp` version is now 3.3.0. Environments pinned to an older version must upgrade `tpcp`
+- The minimum supported `tpcp` version is now 3.4.0. Environments pinned to an older version must upgrade `tpcp`
   before updating mobgap. This does not change mobgap's public APIs, but warnings and exceptions produced during tpcp
   validation and optimization can now include structured fold, parameter, and datapoint context. Bounded hybrid
   caches now evict before loading a replacement by default; a failed load does not restore the old entry.

@@ -26,6 +26,25 @@ def _validate_waking_hours(waking_hours: tuple[time, time]) -> tuple[time, time]
     return waking_hours
 
 
+def _with_local_datetimes(intervals: pd.DataFrame, data: pd.DataFrame, sampling_rate_hz: float) -> pd.DataFrame:
+    if not isinstance(data.index, pd.DatetimeIndex) or data.index.tz is None:
+        return intervals
+    positions = intervals[["start", "end"]].to_numpy().ravel()
+    boundaries = data.index
+    if len(data):
+        # Gather only the requested endpoints before appending the final boundary. Appending also retains pandas'
+        # datetime resolution promotion when the sampling period needs a finer unit than the original index.
+        boundaries = boundaries.take(np.minimum(positions, len(data) - 1))
+        # The final exclusive sample boundary is one sampling period after the last sample.
+        boundaries = boundaries.append(pd.DatetimeIndex([data.index[-1] + pd.Timedelta(seconds=1 / sampling_rate_hz)]))
+        positions = np.where(positions == len(data), len(positions), np.arange(len(positions)))
+    timestamps = boundaries.take(positions)
+    return intervals.assign(
+        local_datetime_start=timestamps[::2],
+        local_datetime_end=timestamps[1::2],
+    )
+
+
 def _timestamp_to_sample_boundary(timestamp: pd.Timestamp, data_index: pd.DatetimeIndex) -> int:
     return int(data_index.searchsorted(timestamp, side="left"))
 

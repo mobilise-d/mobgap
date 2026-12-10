@@ -558,3 +558,23 @@ def test_default_access_does_not_scan_timing_report(
     assert dataset.cwa_header_["sample_rate_hz"] == 100
     assert dataset.sampling_rate_hz == 100
     assert len(dataset.data_ss) > 0
+
+
+def test_recording_cache_evicts_the_previous_slice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A different recording displaces the previous cached slice."""
+    paths = [tmp_path / f"{name}.cwa" for name in "abc"]
+    for path in paths:
+        copyfile(EXAMPLE_CWA, path)
+    reads = []
+    original_read = cwa_reader_rs.read_cwa_file
+
+    def count_reads(path: str, **kwargs: object) -> pd.DataFrame:
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(cwa_reader_rs, "read_cwa_file", count_reads)
+    dataset = _dataset().set_params(path=paths)
+    for position in (0, 0, 1, 0):
+        assert len(dataset[position].data_ss) == 72472
+
+    assert reads == [str(paths[position]) for position in (0, 1, 0)]
