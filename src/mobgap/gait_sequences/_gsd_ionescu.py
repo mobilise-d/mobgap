@@ -19,8 +19,8 @@ from mobgap.data_transform import (
     SavgolFilter,
     chain_transformers,
 )
-from mobgap.gait_sequences._intervals import _sweep_interval_states
 from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_docfiller
+from mobgap.utils._intervals import _sweep_interval_states
 from mobgap.utils.array_handling import (
     bool_array_to_start_end_array,
     merge_intervals,

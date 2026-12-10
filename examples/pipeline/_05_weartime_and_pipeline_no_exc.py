@@ -1,0 +1,211 @@
+r"""
+.. _example_weartime_and_pipeline:
+
+Combining wear-time detection with the full Mobilise-D pipeline
+===============================================================
+
+.. note::
+    This example is not executed during documentation builds because it targets
+    multi-day free-living recordings (typically 7 days per participant), which
+    are not bundled with MobGap.
+
+Wear-time detection (:mod:`mobgap.weartime`) is intentionally decoupled from the
+main gait pipelines (:class:`~mobgap.pipeline.MobilisedPipelineHealthy` and
+:class:`~mobgap.pipeline.MobilisedPipelineImpaired`). In a multi-day analysis,
+you can run wear-time detection either:
+
+1. **Before the gait pipeline** — compute daily waking wear time first and skip
+   the more expensive gait pipeline on days that do not meet your minimum wear
+   threshold (e.g. ``< 12 h`` during waking hours).
+2. **After (or independently of) the gait pipeline** — run both pipelines on
+   every day, then join daily wear-time totals onto the daily aggregated DMOs
+   before filtering valid days and computing weekly outcomes. This keeps raw
+   per-day gait results for all days so you can adjust compliance thresholds
+   later without rerunning gait extraction.
+
+Both workflows converge at the same daily-to-weekly aggregation step shown
+below. For a standalone comparison of all wear-time detectors, see
+:ref:`example_weartime_detection`; for the full CVS aggregation script using
+external wear-time reports, see
+:ref:`examples-aggregation`.
+"""
+
+from datetime import time
+
+import pandas as pd
+from mobgap.aggregation import (
+    MobilisedAggregator,
+    apply_thresholds,
+    get_mobilised_dmo_thresholds,
+)
+from mobgap.pipeline import MobilisedPipelineHealthy
+from mobgap.utils.conversions import to_body_frame
+from mobgap.weartime.xgboost import WtdMegaritisXGBoost
+
+# %%
+# Setup: multi-day dataset and pipelines
+# --------------------------------------
+# Assume ``dataset`` is a daily-split ``BaseGaitDataset`` (for example, an AX6
+# dataset split with :func:`~mobgap.data.ax6.split_by_local_days`) whose index
+# identifies ``(participant_id, recording_day)`` and whose ``data_ss`` carries a
+# localized ``DatetimeIndex`` so waking hours can be evaluated in local time.
+#
+# Replace ``dataset = ...`` with your own dataset instance.
+dataset = ...  # BaseGaitDataset with daily datapoints
+
+# Choose any wear-time detector — all share the same interface:
+# - WtdMegaritisSignal()
+# - WtdMegaritisXGBoost(
+#       **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
+#   )
+# - WtdMegaritisCNN(
+#       **WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn
+#   )
+waking_hours = (time(7, 0), time(22, 0))
+wtd_detector = WtdMegaritisXGBoost(
+    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
+    waking_hours=waking_hours,
+)
+# Or without ML extras:
+# wtd_detector = WtdMegaritisSignal(waking_hours=waking_hours)
+
+# Set ``retain_intermediate_results=False`` to keep memory bounded across days.
+gait_pipeline = MobilisedPipelineHealthy(retain_intermediate_results=False)
+
+MIN_WAKING_WEAR_H = 12.0
+MIN_VALID_DAYS_PER_WEEK = 3
+
+# %%
+# Step 1: Run wear-time detection and the gait pipeline per day
+# -------------------------------------------------------------
+# Running both inside a single loop avoids loading each day's sensor file from
+# disk twice. For every day, we convert the sensor data to the body frame and
+# call ``detect`` directly on the wear-time detector, converting the minute
+# totals to hours to match Mobilise-D's aggregation convention
+# (``total_worn_h`` and ``total_worn_during_waking_h``).
+#
+# - **Option A (skip invalid days early):** keep the ``if waking_worn_h < ...``
+#   check below so days with insufficient waking wear time skip the more
+#   expensive gait pipeline.
+# - **Option B (run on all days and filter later):** remove those two lines.
+#   Because Step 3 still joins and filters on ``daily_weartime``, both options
+#   produce the exact same valid-day and weekly outcomes.
+weartime_rows = []
+per_day_wb_results = {}
+participant_heights = {}
+participant_cohorts = {}
+
+for day in dataset:
+    label = day.group_label
+    key = (label.participant_id, label.recording_day)
+
+    wtd_result = wtd_detector.clone().detect(
+        to_body_frame(day.data_ss),
+        sampling_rate_hz=day.sampling_rate_hz,
+    )
+    worn_h = wtd_result.total_weartime_min_ / 60.0
+    waking_worn_h = wtd_result.total_weartime_during_waking_min_ / 60.0
+    weartime_rows.append(
+        {
+            "participant_id": label.participant_id,
+            "recording_day": label.recording_day,
+            "total_worn_h": worn_h,
+            "total_worn_during_waking_h": waking_worn_h,
+        }
+    )
+
+    # Option A: skip gait extraction on days below the wear-time threshold.
+    # Comment out these two lines for Option B (run on all days).
+    if waking_worn_h < MIN_WAKING_WEAR_H:
+        continue
+
+    gait_result = gait_pipeline.clone().run(day)
+    per_day_wb_results[key] = gait_result.per_wb_parameters_
+    participant_heights[label.participant_id] = day.participant_metadata[
+        "height_m"
+    ]
+    participant_cohorts[label.participant_id] = day.participant_metadata[
+        "cohort"
+    ]
+
+daily_weartime = pd.DataFrame(weartime_rows).set_index(
+    ["participant_id", "recording_day"]
+)
+wb_dmos = pd.concat(
+    per_day_wb_results,
+    names=["participant_id", "recording_day", "wb_id"],
+)
+
+# %%
+# Step 2: Threshold check and daily aggregation
+# ---------------------------------------------
+# Apply Mobilise-D plausibility thresholds per participant (since thresholds
+# depend on cohort and height) and aggregate walking bouts to one row per day
+# with :class:`~mobgap.aggregation.MobilisedAggregator`. Passing
+# ``expected_groups=processed_days`` ensures processed days with zero detected
+# walking bouts are retained with ``0`` counts/duration and ``NaN`` gait-quality
+# metrics.
+thresholds = get_mobilised_dmo_thresholds()
+data_mask = pd.concat(
+    {
+        participant_id: apply_thresholds(
+            group.droplevel("participant_id"),
+            thresholds,
+            cohort=participant_cohorts[participant_id],
+            height_m=participant_heights[participant_id],
+            measurement_condition="free_living",
+        )
+        for participant_id, group in wb_dmos.groupby(level="participant_id")
+    },
+    names=["participant_id"],
+)
+
+processed_days = pd.MultiIndex.from_tuples(
+    per_day_wb_results.keys(),
+    names=["participant_id", "recording_day"],
+)
+aggregator = MobilisedAggregator(
+    **(
+        MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+        | {"groupby": ["participant_id", "recording_day"]}
+    )
+)
+daily_dmos = aggregator.aggregate(
+    wb_dmos,
+    wb_dmos_mask=data_mask,
+    expected_groups=processed_days,
+).aggregated_data_
+
+# %%
+# Step 3: Inject daily wear time and compute weekly outcomes
+# ----------------------------------------------------------
+# Merge the daily wear-time table onto the daily aggregated DMOs, keep only
+# compliant days, and average across valid days per participant. Requiring at
+# least ``MIN_VALID_DAYS_PER_WEEK`` valid days follows the Mobilise-D weekly
+# reporting convention.
+daily_with_weartime = daily_dmos.join(daily_weartime, how="inner")
+
+valid_daily_dmos = daily_with_weartime.loc[
+    daily_with_weartime["total_worn_during_waking_h"] >= MIN_WAKING_WEAR_H
+]
+
+weekly_dmos = (
+    valid_daily_dmos.drop(
+        columns=["total_worn_h", "total_worn_during_waking_h"]
+    )
+    .groupby("participant_id")
+    .mean(numeric_only=True)
+    .assign(
+        n_valid_days=valid_daily_dmos.groupby("participant_id").size(),
+        mean_worn_h=valid_daily_dmos.groupby("participant_id")[
+            "total_worn_h"
+        ].mean(),
+        mean_worn_during_waking_h=valid_daily_dmos.groupby("participant_id")[
+            "total_worn_during_waking_h"
+        ].mean(),
+    )
+)
+
+weekly_dmos_valid = weekly_dmos.loc[
+    weekly_dmos["n_valid_days"] >= MIN_VALID_DAYS_PER_WEEK
+]

@@ -93,11 +93,18 @@ def main() -> None:
             },
         ),
         "WtdMegaritisCNNLSTM": WearTimeOptunaSearch(
-            WtdMegaritisCNNTrainer(**WtdMegaritisCNNTrainer.PredefinedParameters.empty_cnn_lstm),
+            WtdMegaritisCNNTrainer(
+                **{
+                    **WtdMegaritisCNNTrainer.PredefinedParameters.empty_cnn_lstm,
+                    "epochs": 60,
+                    "gradient_clipnorm": None,
+                }
+            ),
             **{
                 **WtdMegaritisCNNTrainer.HyperparameterSearchPresets.sustain_weartime,
                 "n_jobs": cnn_n_jobs,
                 "gpu_ids": gpu_ids,
+                "trial_trainer_overrides": {"epochs": 20},
             },
         ),
     }

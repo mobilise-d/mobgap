@@ -10,31 +10,44 @@ from tpcp.validate import FloatAggregator, Scorer, no_agg
 
 from mobgap.data.base import BaseGaitDataset
 from mobgap.gait_sequences.evaluation import calculate_matched_gsd_performance_metrics
+from mobgap.utils._intervals import _sweep_interval_states
 from mobgap.weartime.pipeline import WtdEmulationPipeline
 from mobgap.weartime.utils import clip_intervals_to_waking_hours
 from mobgap.weartime.utils._intervals import _only_start_end
+
+_MATCH_TYPE_LABELS = np.array(["tn", "fp", "fn", "tp"])
+
+
+def _clip_intervals(intervals: pd.DataFrame, n_samples: int) -> np.ndarray:
+    clipped = [
+        (start, end)
+        for interval_start, interval_end in intervals[["start", "end"]].itertuples(index=False, name=None)
+        for start, end, _ in (slice(interval_start, interval_end).indices(n_samples),)
+        if end > start
+    ]
+    return np.asarray(clipped, dtype=np.int64).reshape(-1, 2)
 
 
 def _categorize_weartime_samples(
     detected: pd.DataFrame, reference: pd.DataFrame, n_samples: int, uncertain: pd.DataFrame
 ) -> pd.DataFrame:
     """Categorize samples and return half-open runs of equal classification."""
-    labels = np.zeros(n_samples, dtype=np.uint8)
-    for start, end in detected[["start", "end"]].itertuples(index=False):
-        labels[start:end] |= 1
-    for start, end in reference[["start", "end"]].itertuples(index=False):
-        labels[start:end] |= 2
-    for start, end in uncertain[["start", "end"]].itertuples(index=False):
-        labels[start:end] |= 4
-
     if n_samples == 0:
         return pd.DataFrame(columns=["start", "end", "match_type"])
-    boundaries = np.r_[0, np.flatnonzero(labels[1:] != labels[:-1]) + 1, n_samples]
-    match_types = np.array(["tn", "fp", "fn", "tp", "uncertain", "uncertain", "uncertain", "uncertain"])[
-        labels[boundaries[:-1]]
-    ]
-    return pd.DataFrame({"start": boundaries[:-1], "end": boundaries[1:], "match_type": match_types}).query(
-        "match_type != 'uncertain'"
+
+    starts, ends, states = _sweep_interval_states(
+        _clip_intervals(detected, n_samples),
+        _clip_intervals(reference, n_samples),
+        _clip_intervals(uncertain, n_samples),
+        np.array([[0, n_samples]], dtype=np.int64),
+    )
+    known = (states & 4) == 0
+    return pd.DataFrame(
+        {
+            "start": starts[known],
+            "end": ends[known],
+            "match_type": _MATCH_TYPE_LABELS[states[known] & 3],
+        }
     )
 
 

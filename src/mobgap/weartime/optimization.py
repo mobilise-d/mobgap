@@ -6,16 +6,20 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING
 
 import numpy as np
-import optuna
 from tpcp import cf
 from tpcp.optimize import Optimize
-from tpcp.optimize.optuna import CustomOptunaOptimize
 from tpcp.validate import cross_validate
 
+from mobgap.weartime._dependencies import require_dependencies
 from mobgap.weartime.evaluation import wtd_score
+
+with require_dependencies("weartime", "optuna"):
+    import optuna
+    from tpcp.optimize.optuna import CustomOptunaOptimize
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from typing import Any
 
     from optuna import Study, Trial
     from optuna.trial import FrozenTrial
@@ -97,6 +101,10 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
     cv
         Inner CV splitter or fold count. An integer uses ordinary splitting.
         Supply a grouped splitter for participant separation.
+    trial_trainer_overrides
+        Fixed trainer parameter overrides for trial fits, such as ``{"epochs": 30}``.
+        They take precedence over trial suggestions with the same name.
+        The final refit uses the original trainer settings and the winning trial parameters.
     train_dataset_transform
         Optional transform of each inner training subset before fitting. ``None`` keeps it unchanged.
         Validation subsets and the final complete-data refit are unaffected.
@@ -133,6 +141,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         | Callable[[WearTimeTrainer, BaseGaitDataset], ScoreType] = cf(wtd_score),
         score_name: str = "combined__accuracy",
         cv: BaseDatasetSplitter | int = 3,
+        trial_trainer_overrides: dict[str, Any] | None = None,
         train_dataset_transform: Callable[[BaseGaitDataset], BaseGaitDataset] | None = None,
         get_study_params: Callable[[int], StudyParamsDict] = _seeded_study_params,
         n_trials: int = 50,
@@ -151,6 +160,7 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         self.score_name = score_name
         self.gpu_ids = gpu_ids
         self.cv = cv
+        self.trial_trainer_overrides = trial_trainer_overrides
         self.train_dataset_transform = train_dataset_transform
         super().__init__(
             pipeline,
@@ -170,7 +180,8 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         if self.gpu_ids is None:
             return nullcontext()
 
-        import tensorflow as tf  # noqa: PLC0415 - Keep CPU/XGBoost searches independent of TensorFlow.
+        with require_dependencies("weartime-nn", "tensorflow"):
+            import tensorflow as tf  # noqa: PLC0415 - Keep CPU/XGBoost searches independent of TensorFlow.
 
         for gpu in tf.config.list_physical_devices("GPU"):
             tf.config.experimental.set_memory_growth(gpu, True)
@@ -178,15 +189,17 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
 
     def create_objective(self) -> Callable[..., float]:
         """Rank candidates using the configured inner CV objective."""
+        scoring = self.scoring
 
         def objective(trial: Trial, candidate: WearTimeTrainer, dataset: BaseGaitDataset, *, worker_id: int) -> float:
             with self._device_scope(worker_id):
                 self.create_search_space(trial)
-                candidate.set_params(**self.sanitize_params(trial.params))
+                trial_params = self.sanitize_params(trial.params)
+                candidate.set_params(**(trial_params | (self.trial_trainer_overrides or {})))
                 scores = cross_validate(
                     Optimize(candidate, train_dataset_transform=self.train_dataset_transform),
                     dataset,
-                    scoring=self.scoring,
+                    scoring=scoring,
                     cv=self.cv,
                     n_jobs=1,
                     return_train_score=False,

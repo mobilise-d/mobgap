@@ -1,6 +1,6 @@
 {
   "dense_units": 64,
-  "dropout_rate": 0.5,
+  "dropout_rate": 0.2,
   "filters": [
     32,
     64,
@@ -12,5 +12,5 @@
   "pool_size": 2,
   "predict_batch_size": 256,
   "prediction_threshold": 0.5,
-  "window_batch_size": 1024
+  "window_chunk_size": 1024
 }

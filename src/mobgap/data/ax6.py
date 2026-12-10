@@ -374,8 +374,7 @@ class AX6Dataset(BaseAX6Dataset):
     sensor_name
         Key used by ``data`` for this recording.
     memory
-        A joblib cache for loaded CWA data. The most recent recording window
-        also stays in a one-entry memory cache.
+        A joblib cache for loaded CWA data.
     groupby_cols, subset_index
         Passed to :class:`tpcp.Dataset`.
 

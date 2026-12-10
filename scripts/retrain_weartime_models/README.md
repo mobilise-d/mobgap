@@ -1,10 +1,11 @@
 # Wear-time revalidation and retraining
 
-Run these commands from the repository root. Use a Python environment supported
-by TensorFlow and install the wear-time dependencies:
+Run these commands from the repository root with Python 3.11 or 3.12.
+The `weartime` extra installs Optuna, XGBoost, and the AX6 reader.
+The `weartime-nn` extra installs TensorFlow and Keras for the CNN models.
 
 ```bash
-uv sync --extra weartime
+uv sync --extra weartime --extra weartime-nn
 ```
 
 ## Local setup

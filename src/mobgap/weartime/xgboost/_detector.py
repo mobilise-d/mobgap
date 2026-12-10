@@ -72,7 +72,7 @@ class _FeatureExtractionKwargs(TypedDict):
     sampling_rate_hz: float
     window_samples: int
     step_samples: int
-    window_batch_size: int
+    window_chunk_size: int
     version: Literal["full", "lightweight"]
     sensor_cols: tuple[str, ...]
     feature_names: tuple[str, ...]
@@ -84,7 +84,7 @@ def _extract_recording_feature_batches(
     sampling_rate_hz: float,
     window_samples: int,
     step_samples: int,
-    window_batch_size: int,
+    window_chunk_size: int,
     version: Literal["full", "lightweight"],
     sensor_cols: tuple[str, ...],
     feature_names: tuple[str, ...],
@@ -117,8 +117,8 @@ def _extract_recording_feature_batches(
         ).to_numpy(dtype=np.float32, copy=False)
 
     return Parallel()(
-        delayed(extract_batch)(window_start_end_[start : start + window_batch_size])
-        for start in range(0, len(window_start_end_), window_batch_size)
+        delayed(extract_batch)(window_start_end_[start : start + window_chunk_size])
+        for start in range(0, len(window_start_end_), window_chunk_size)
     )
 
 
@@ -156,7 +156,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         Fractional overlap of inference windows. Training overlap is configured on the trainer.
     prediction_threshold
         Wear probabilities greater than or equal to this value become wear predictions.
-    window_batch_size
+    window_chunk_size
         Number of feature windows processed in one batch.
     n_jobs_features
         Number of joblib threads over feature batches within a recording.
@@ -213,7 +213,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                     "model_config": WearTimeModelConfig(feature_names=tuple(FEATURE_ORDER_90PCT)),
                     "overlap": 0.75,
                     "prediction_threshold": 0.5,
-                    "window_batch_size": 4096,
+                    "window_chunk_size": 4096,
                     "n_jobs_features": 4,
                     "memory": Memory(None),
                     "waking_hours": (time(7), time(22)),
@@ -241,7 +241,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         model_config: WearTimeModelConfig,
         overlap: float,
         prediction_threshold: float,
-        window_batch_size: int,
+        window_chunk_size: int,
         n_jobs_features: int,
         memory: Memory,
         waking_hours: tuple[time, time],
@@ -250,7 +250,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.model_config = model_config
         self.overlap = overlap
         self.prediction_threshold = prediction_threshold
-        self.window_batch_size = window_batch_size
+        self.window_chunk_size = window_chunk_size
         self.n_jobs_features = n_jobs_features
         self.memory = memory
         self.waking_hours = waking_hours
@@ -361,8 +361,8 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
     ) -> Iterator[pd.DataFrame]:
         if len(window_start_end_) == 0:
             return
-        if self.window_batch_size <= 0:
-            raise ValueError("`window_batch_size` must be a positive integer.")
+        if self.window_chunk_size <= 0:
+            raise ValueError("`window_chunk_size` must be a positive integer.")
 
         window_samples, step_samples = self._window_parameters(sampling_rate_hz)
         feature_kwargs: _FeatureExtractionKwargs = {
@@ -371,7 +371,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             else sampling_rate_hz,
             "window_samples": window_samples,
             "step_samples": step_samples,
-            "window_batch_size": self.window_batch_size,
+            "window_chunk_size": self.window_chunk_size,
             "version": "lightweight" if set(feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             "sensor_cols": self.model_config.sensor_cols,
             "feature_names": tuple(feature_names),
