@@ -3,15 +3,32 @@
 import numpy as np
 
 
+def _ensure_integer_intervals(intervals: np.ndarray) -> np.ndarray:
+    """Validate that non-empty interval endpoints are integers (rejecting floats and booleans)."""
+    if len(intervals) == 0:
+        return intervals
+    if np.issubdtype(intervals.dtype, np.integer):
+        return intervals
+    if intervals.dtype == object and all(
+        isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in intervals.flat
+    ):
+        int64_info = np.iinfo(np.int64)
+        vals = [int(v) for v in intervals.flat]
+        if min(vals) >= int64_info.min and max(vals) <= int64_info.max:
+            return np.array(vals, dtype=np.int64).reshape(intervals.shape)
+        return np.array(vals, dtype=object).reshape(intervals.shape)
+    raise TypeError("Interval `start` and `end` values must be integers.")
+
+
 def _coerce_common_interval_dtype(
     intervals_a: np.ndarray,
     intervals_b: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Avoid silent float64 promotion when combining signed and unsigned integer intervals."""
+    """Ensure two non-empty integer interval arrays share an exact integer dtype (never float64)."""
     if len(intervals_a) == 0 or len(intervals_b) == 0:
         return intervals_a, intervals_b
-    if not (np.issubdtype(intervals_a.dtype, np.integer) and np.issubdtype(intervals_b.dtype, np.integer)):
-        return intervals_a, intervals_b
+    if object in {intervals_a.dtype, intervals_b.dtype}:
+        return intervals_a.astype(object), intervals_b.astype(object)
     if np.issubdtype(np.result_type(intervals_a.dtype, intervals_b.dtype), np.integer):
         return intervals_a, intervals_b
 
@@ -28,7 +45,7 @@ def _sweep_interval_states(
     *,
     merge_adjacent: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sweep two sets of half-open ``[start, end)`` intervals into state segments.
+    """Sweep two sets of integer half-open ``[start, end)`` intervals into state segments.
 
     Returns ``(starts, ends, states)`` where each segment ``[starts[i], ends[i])``
     satisfies ``starts[i] < ends[i]`` and ``states[i]`` is a bitmask:
@@ -40,6 +57,9 @@ def _sweep_interval_states(
 
     When ``merge_adjacent`` is True, adjacent segments with the same state are merged.
     """
+    intervals_a = _ensure_integer_intervals(intervals_a)
+    intervals_b = _ensure_integer_intervals(intervals_b)
+
     n_a = len(intervals_a)
     n_b = len(intervals_b)
     if n_a == 0 and n_b == 0:

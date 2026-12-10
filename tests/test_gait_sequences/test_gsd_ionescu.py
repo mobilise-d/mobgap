@@ -78,6 +78,23 @@ class TestIntersect:
         with pytest.raises(ValueError, match="start < end"):
             find_intersections(np.array([[0, 10]]), np.array([[8, 4]]))
 
+    @pytest.mark.parametrize(
+        "bad_intervals",
+        [
+            np.array([[1.0, 5.0]], dtype=np.float32),
+            np.array([[1.0, 5.0]], dtype=np.float64),
+            np.array([[False, True]], dtype=bool),
+        ],
+    )
+    def test_non_integer_bounds_raise_type_error(self, bad_intervals):
+        valid = np.array([[0, 10]])
+        with pytest.raises(TypeError, match="integers"):
+            find_intersections(bad_intervals, valid)
+        with pytest.raises(TypeError, match="integers"):
+            find_intersections(valid, bad_intervals)
+        with pytest.raises(TypeError, match="integers"):
+            find_intersections(bad_intervals, np.array([]))
+
 
 class TestGsdIonescu:
     """Tests for GsdAdaptiveIonescu.

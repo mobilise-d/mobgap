@@ -14,7 +14,11 @@ from mobgap.gait_sequences._evaluation_scorer import (
     gsd_per_datapoint_score,
     gsd_score,
 )
-from mobgap.gait_sequences._intervals import _coerce_common_interval_dtype, _sweep_interval_states
+from mobgap.gait_sequences._intervals import (
+    _coerce_common_interval_dtype,
+    _ensure_integer_intervals,
+    _sweep_interval_states,
+)
 from mobgap.utils.evaluation import (
     accuracy_score,
     combine_detected_and_reference_metrics,
@@ -293,8 +297,8 @@ def categorize_intervals_per_sample(
     """
     detected, reference = _check_input_sanity(gsd_list_detected, gsd_list_reference)
 
-    det = detected.to_numpy()
-    ref = reference.to_numpy()
+    det = _ensure_integer_intervals(detected.to_numpy())
+    ref = _ensure_integer_intervals(reference.to_numpy())
     _validate_n_overall_samples(det, ref, n_overall_samples)
 
     seg_starts, seg_ends, seg_states = _sweep_interval_states(det, ref, merge_adjacent=False)
@@ -304,7 +308,7 @@ def categorize_intervals_per_sample(
             return pd.DataFrame([[0, n_overall_samples - 1, "tn"]], columns=["start", "end", "match_type"])
         return pd.DataFrame(columns=["start", "end", "match_type"])
 
-    seg_starts, seg_ends = _promote_bounds_for_counts(seg_starts, seg_ends, n_overall_samples)
+    seg_starts, seg_ends = _promote_integer_bounds(seg_starts, seg_ends, n_overall_samples)
 
     if n_overall_samples is None:
         mask = seg_states != 0
@@ -346,6 +350,8 @@ _MATCH_TYPE_LABELS = np.array(["tn", "fn", "fp", "tp"])
 def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samples: Optional[int]) -> None:
     if n_overall_samples is None:
         return
+    if not isinstance(n_overall_samples, (int, np.integer)) or isinstance(n_overall_samples, bool):
+        raise TypeError("`n_overall_samples` must be an integer or None.")
     if n_overall_samples < 0:
         raise ValueError("`n_overall_samples` must be non-negative.")
     max_ends = [arr[:, 1].max() for arr in (det, ref) if len(arr) > 0]
@@ -356,17 +362,13 @@ def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samp
         )
 
 
-def _promote_bounds_for_counts(
+def _promote_integer_bounds(
     starts: np.ndarray,
     ends: np.ndarray,
     n_overall_samples: Optional[int],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Promote narrow numeric bounds so TN boundaries and ``end - start + 1`` do not lose precision."""
-    if np.issubdtype(starts.dtype, np.floating):
-        if starts.dtype.itemsize < 8:
-            return starts.astype(np.float64), ends.astype(np.float64)
-        return starts, ends
-    if not np.issubdtype(starts.dtype, np.integer):
+    """Promote narrow or unsigned integer bounds so ``end - start + 1`` cannot wrap."""
+    if starts.dtype == object:
         return starts, ends
     int64_max = np.iinfo(np.int64).max
     max_val = int(ends.max())
@@ -624,12 +626,6 @@ def _compute_overlap_valid(
     overlap_threshold: float,
 ) -> np.ndarray:
     """Return boolean mask of candidate pairs meeting the mutual relative overlap threshold."""
-    if np.issubdtype(d_s.dtype, np.floating) or np.issubdtype(r_s.dtype, np.floating):
-        d_s = d_s.astype(np.float64, copy=False)
-        d_e = d_e.astype(np.float64, copy=False)
-        r_s = r_s.astype(np.float64, copy=False)
-        r_e = r_e.astype(np.float64, copy=False)
-
     ov_start = np.maximum(d_s, r_s)
     ov_end = np.minimum(d_e, r_e)
     has_overlap = ov_end > ov_start
@@ -700,6 +696,8 @@ def _match_intervals_by_overlap(
     ref: np.ndarray,
     overlap_threshold: float,
 ) -> tuple[np.ndarray, np.ndarray]:
+    det = _ensure_integer_intervals(det)
+    ref = _ensure_integer_intervals(ref)
     _check_valid_intervals(det)
     if len(det) == 0 or len(ref) == 0:
         empty = np.empty(0, dtype=np.intp)

@@ -251,17 +251,35 @@ class TestCategorizeIntervalsPerSample:
         for start, end in result[["start", "end"]].itertuples(index=False):
             _ = series.iloc[start:end]
 
-    def test_float32_bounds_preserve_large_tn_endpoint_precision(self):
-        intervals = pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"])
-        result = categorize_intervals_per_sample(
-            gsd_list_detected=intervals,
-            gsd_list_reference=intervals,
-            n_overall_samples=16_777_218,
-        )
-        tn = result.query("match_type == 'tn'")
-        assert len(tn) == 1
-        assert tn["end"].iloc[0] == 16_777_217.0
-        assert result["end"].dtype == np.float64
+    @pytest.mark.parametrize(
+        "bad_intervals",
+        [
+            pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"]),
+            pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float64), columns=["start", "end"]),
+            pd.DataFrame([[False, True]], columns=["start", "end"]),
+            pd.DataFrame([[0, 10.0]], columns=["start", "end"], dtype=object),
+        ],
+    )
+    def test_non_integer_bounds_raise_type_error(self, bad_intervals):
+        valid = pd.DataFrame([[0, 10]], columns=["start", "end"])
+        with pytest.raises(TypeError, match="integers"):
+            categorize_intervals_per_sample(gsd_list_detected=bad_intervals, gsd_list_reference=valid)
+        with pytest.raises(TypeError, match="integers"):
+            categorize_intervals_per_sample(gsd_list_detected=valid, gsd_list_reference=bad_intervals)
+
+    @pytest.mark.parametrize("bad_n_samples", [10.5, True])
+    def test_non_integer_n_overall_samples_raises_type_error(self, bad_n_samples):
+        valid = pd.DataFrame([[0, 10]], columns=["start", "end"])
+        with pytest.raises(TypeError, match="integer"):
+            categorize_intervals_per_sample(
+                gsd_list_detected=valid, gsd_list_reference=valid, n_overall_samples=bad_n_samples
+            )
+
+    def test_nullable_int64_bounds_are_accepted(self):
+        intervals = pd.DataFrame({"start": pd.array([0, 5], dtype="Int64"), "end": pd.array([3, 10], dtype="Int64")})
+        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
+        assert result["match_type"].tolist() == ["tp", "tp"]
+        assert result["start"].dtype == np.int64
 
     @pytest.mark.parametrize(
         ("detected", "reference"),
@@ -690,19 +708,20 @@ class TestCategorizeIntervals:
         assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [0]
         assert sorted(matches.query("match_type == 'fn'")["gs_id_reference"].tolist()) == ["empty", "inverted"]
 
-    def test_float32_overlap_threshold_uses_float64_precision(self):
-        detected = pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float32), columns=["start", "end"])
-        reference = pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"])
-
-        just_below = categorize_intervals(
-            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.79999999
-        )
-        assert just_below["match_type"].tolist() == ["tp"]
-
-        just_above = categorize_intervals(
-            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.80000001
-        )
-        assert sorted(just_above["match_type"].tolist()) == ["fn", "fp"]
+    @pytest.mark.parametrize(
+        "bad_intervals",
+        [
+            pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float32), columns=["start", "end"]),
+            pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float64), columns=["start", "end"]),
+            pd.DataFrame([[False, True]], columns=["start", "end"]),
+        ],
+    )
+    def test_non_integer_bounds_raise_type_error(self, bad_intervals):
+        valid = self._to_interval_df([[0, 10]])
+        with pytest.raises(TypeError, match="integers"):
+            categorize_intervals(gsd_list_detected=bad_intervals, gsd_list_reference=valid)
+        with pytest.raises(TypeError, match="integers"):
+            categorize_intervals(gsd_list_detected=valid, gsd_list_reference=bad_intervals)
 
     @pytest.mark.parametrize(
         ("detected", "reference"),
