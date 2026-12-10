@@ -25,8 +25,8 @@ selected on the full SUSTAIN dataset in
 
 .. warning::
     **Biased evaluation — development-evaluation data leaks (overhyping /
-    double-dipping):** These results are **heavily biased** and **must not** be
-    used to define final benchmark or real-world deployment performance metrics.
+    double-dipping):** These results are biased and should not be used to define
+    final benchmark or deployment performance metrics.
 
     - **Neural networks (``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM``) —
       hyperparameter train-test leak (overhyping):** Nested hyperparameter
@@ -34,9 +34,13 @@ selected on the full SUSTAIN dataset in
       outer fold re-trains weights from scratch using the fixed hyperparameters
       (``learning_rate``, ``dropout_rate``, ``training_batch_size``, ``epochs``,
       ``gradient_clipnorm``) previously tuned on the full SUSTAIN cohort. This
-      violates development-evaluation independence and is **not** how a clean
+      violates development-evaluation independence and is not how a clean
       unbiased evaluation should be performed; it is an explicit compromise due
-      to compute and dataset limitations to provide rough ballpark numbers only.
+      to compute and dataset limitations to provide ballpark numbers. Based on
+      the hyperparameter searches during training, sensitivity to these
+      hyperparameters was surprisingly low, so we pessimistically assume an
+      unbiased performance in the neighborhood of 90% accuracy on this specific
+      dataset.
     - **``WtdMegaritisSignal`` (default parameters) — double-dipping /
       overhyping:** Evaluated with its shipped fixed defaults without per-fold
       re-tuning; its features, heuristic structure and default thresholds were
@@ -47,11 +51,18 @@ selected on the full SUSTAIN dataset in
       outer LOSO fold, their underlying feature sets (Signal's three features
       and heuristic structure; XGBoost's frozen 79-feature SHAP list) were
       originally developed and selected on the entire SUSTAIN dataset.
-    - **Independent re-evaluation required:** Wear-time detection depends
-      heavily on study- and deployment-specific factors (sensor hardware and
-      mounting, target population, sleep and sedentary behavior, and non-wear
-      movement artifacts). Always perform an independent re-evaluation on a
-      custom dataset matching your use case before deploying any detector.
+    - **Independent revalidation strictly required:** In general, wear-time
+      datasets and algorithm performance can depend heavily on how exactly the
+      sensor is attached, as well as sensor hardware, target population, sleep
+      and sedentary behavior, and non-wear movement artifacts. Independent
+      revalidation on a custom dataset matching your use case is therefore
+      strictly required before relying on any detector.
+
+.. note::
+    Properly annotated wear-time datasets are rare. To strengthen these
+    wear-time algorithms, we would highly appreciate it if anyone with existing
+    annotated wear-time datasets contacts us so that we can perform proper
+    independent dataset evaluations.
 
 Per-day and per-fold metrics and raw interval matches are saved locally. The
 analysis summarizes labeled-sample confusion counts with day, participant and
