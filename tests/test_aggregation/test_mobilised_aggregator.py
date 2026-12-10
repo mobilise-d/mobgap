@@ -93,16 +93,31 @@ class TestMobilisedAggregator:
         assert_frame_equal(output[self.uncertain_columns], reference[self.uncertain_columns], atol=0.05)
 
     def test_reference_data_with_duration_mask(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
-        dummy_dmo_data_mask = dummy_dmo_data_mask.copy()
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        dummy_dmo_data_mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
         # If all durations are false, all data should be dropped
         dummy_dmo_data_mask.loc[:, "duration_s"] = False
         agg = MobilisedAggregator(
             **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        ).aggregate(example_dmo_data, wb_dmos_mask=dummy_dmo_data_mask)
-        assert (agg.aggregated_data_["wb_all_sum"] == 0).all()
-        # Check for some columns that they are all none
-        for col in ["wbdur_all_avg", "wbdur_all_var", "strdur_30_avg", "ws_30_var"]:
-            assert agg.aggregated_data_[col].isna().all()
+        ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask)
+        count_cols = [
+            "wb_all_sum",
+            "wb_10_sum",
+            "wb_1030_sum",
+            "wb_30_sum",
+            "wb_60_sum",
+            "wbsteps_all_sum",
+            "turns_all_sum",
+        ]
+        for col in count_cols:
+            assert (agg.aggregated_data_[col] == 0).all(), col
+            assert agg.aggregated_data_[col].dtype == "Int64", col
+        assert (agg.aggregated_data_["walkdur_all_sum"] == 0.0).all()
+        assert agg.aggregated_data_["walkdur_all_sum"].dtype == "float64"
+        # Check for all non-count/non-sum columns that they are all NaN
+        metric_cols = [c for c in agg.aggregated_data_.columns if c not in [*count_cols, "walkdur_all_sum"]]
+        for col in metric_cols:
+            assert agg.aggregated_data_[col].isna().all(), col
 
     def test_raise_error_on_wrong_data(self):
         with pytest.raises(ValueError):

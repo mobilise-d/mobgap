@@ -3,7 +3,8 @@
         "fields":[
             {
                 "name":"index",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"wb_all__count",
@@ -49,7 +50,8 @@
             },
             {
                 "name":"wb_10_30__count",
-                "type":"integer"
+                "type":"integer",
+                "extDtype":"Int64"
             },
             {
                 "name":"wb_10_30__walking_speed_mps__avg",

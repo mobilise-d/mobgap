@@ -249,10 +249,11 @@ class MobilisedAggregator(BaseAggregator):
 
     _COUNT_COLUMNS: typing.ClassVar = [
         "wb_10_sum",
+        "wb_1030_sum",
         "wb_30_sum",
         "wb_60_sum",
         "wb_all_sum",
-        "steps_all_sum",
+        "wbsteps_all_sum",
         "turns_all_sum",
     ]
 
