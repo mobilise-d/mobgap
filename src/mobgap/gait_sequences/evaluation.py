@@ -6,7 +6,6 @@ from typing import Any, Literal, Optional, Union, Unpack
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from intervaltree import IntervalTree
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
@@ -544,29 +543,11 @@ def categorize_intervals(
     if overlap_threshold > 1:
         raise ValueError("overlap_threshold must be less than 1.Otherwise no matches can be returned.")
 
-    tree = IntervalTree.from_tuples(
-        detected.reset_index(drop=True)
-        .rename_axis("range_index")
-        .reset_index()[["start", "end", "range_index"]]
-        .to_numpy()
+    detected_index, reference_index = _match_intervals_by_overlap(
+        detected.to_numpy(),
+        reference.to_numpy(),
+        overlap_threshold,
     )
-    detected_index = []
-    reference_index = []
-
-    for ref_id, interval in reference.reset_index()[["start", "end"]].iterrows():
-        matches = tree[interval["start"] : interval["end"]]
-        if len(matches) > 0:
-            for match in matches:
-                det_idx = list(match)[2]
-                # First calculate the absolute overlap
-                absolute_overlap = match.overlap_size(interval["start"], interval["end"])
-                # Then calculate the relative overlap
-                relative_overlap_interval = absolute_overlap / (interval["end"] - interval["start"])
-                relative_overlap_match = absolute_overlap / (match[1] - match[0])
-                if relative_overlap_interval >= overlap_threshold and relative_overlap_match >= overlap_threshold:
-                    detected_index.append(det_idx)
-                    reference_index.append(ref_id)
-                    break
 
     detected_index_name = "gs_id_detected"
     reference_index_name = "gs_id_reference"
@@ -604,6 +585,102 @@ def categorize_intervals(
     matches.loc[matches[detected_index_name].isna(), "match_type"] = "fn"
 
     return matches
+
+
+def _check_valid_intervals(intervals: np.ndarray) -> None:
+    if len(intervals) > 0 and not np.all(intervals[:, 0] < intervals[:, 1]):
+        raise ValueError("All intervals must satisfy `start < end`.")
+
+
+def _match_single_candidates(
+    *,
+    counts: np.ndarray,
+    left: np.ndarray,
+    det_order: np.ndarray,
+    sorted_det: np.ndarray,
+    ref: np.ndarray,
+    overlap_threshold: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    single_ref = np.flatnonzero(counts == 1)
+    if len(single_ref) == 0:
+        empty = np.empty(0, dtype=np.intp)
+        return empty, empty
+
+    det_pos = left[single_ref]
+    r_s, r_e = ref[single_ref, 0], ref[single_ref, 1]
+    d_s, d_e = sorted_det[det_pos, 0], sorted_det[det_pos, 1]
+    overlap = np.minimum(d_e, r_e) - np.maximum(d_s, r_s)
+    valid = (overlap / (r_e - r_s) >= overlap_threshold) & (overlap / (d_e - d_s) >= overlap_threshold)
+    return det_order[det_pos[valid]], single_ref[valid]
+
+
+def _match_multi_candidates(
+    *,
+    multi_ref: np.ndarray,
+    left: np.ndarray,
+    right: np.ndarray,
+    det_order: np.ndarray,
+    sorted_det: np.ndarray,
+    ref: np.ndarray,
+    overlap_threshold: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    matched_det: list[int] = []
+    matched_ref: list[int] = []
+    for ref_idx in multi_ref:
+        l_idx = left[ref_idx]
+        r_idx = right[ref_idx]
+        r_s, r_e = ref[ref_idx, 0], ref[ref_idx, 1]
+        cand_s, cand_e = sorted_det[l_idx:r_idx, 0], sorted_det[l_idx:r_idx, 1]
+        overlaps = np.minimum(cand_e, r_e) - np.maximum(cand_s, r_s)
+        valid = (overlaps / (r_e - r_s) >= overlap_threshold) & (overlaps / (cand_e - cand_s) >= overlap_threshold)
+        if np.any(valid):
+            match_pos = l_idx + int(np.argmax(valid))
+            matched_det.append(int(det_order[match_pos]))
+            matched_ref.append(int(ref_idx))
+    return np.asarray(matched_det, dtype=np.intp), np.asarray(matched_ref, dtype=np.intp)
+
+
+def _match_intervals_by_overlap(
+    det: np.ndarray,
+    ref: np.ndarray,
+    overlap_threshold: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    _check_valid_intervals(det)
+    _check_valid_intervals(ref)
+    if len(det) == 0 or len(ref) == 0:
+        empty = np.empty(0, dtype=np.intp)
+        return empty, empty
+
+    det_order = np.argsort(det[:, 0], kind="mergesort")
+    sorted_det = det[det_order]
+    prefix_max_ends = np.maximum.accumulate(sorted_det[:, 1])
+
+    left = np.searchsorted(prefix_max_ends, ref[:, 0], side="right")
+    right = np.searchsorted(sorted_det[:, 0], ref[:, 1], side="left")
+    counts = right - left
+
+    matched_det, matched_ref = _match_single_candidates(
+        counts=counts,
+        left=left,
+        det_order=det_order,
+        sorted_det=sorted_det,
+        ref=ref,
+        overlap_threshold=overlap_threshold,
+    )
+    multi_ref = np.flatnonzero(counts > 1)
+    if len(multi_ref) == 0:
+        return matched_det, matched_ref
+
+    extra_det, extra_ref = _match_multi_candidates(
+        multi_ref=multi_ref,
+        left=left,
+        right=right,
+        det_order=det_order,
+        sorted_det=sorted_det,
+        ref=ref,
+        overlap_threshold=overlap_threshold,
+    )
+    return np.concatenate((matched_det, extra_det)), np.concatenate((matched_ref, extra_ref))
 
 
 def get_matching_intervals(

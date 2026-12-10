@@ -585,6 +585,115 @@ class TestCategorizeIntervals:
         assert_array_equal(matches.query("match_type == 'tp'")["gs_id_reference"].to_numpy(), [0, 1])
         assert_array_equal(matches.query("match_type == 'tp'")["gs_id_detected"].to_numpy(), [0, 1])
 
+    def test_unsorted_inputs_with_custom_indices(self):
+        detected = pd.DataFrame([[20, 30], [0, 10], [40, 50]], columns=["start", "end"], index=["d2", "d0", "d4"])
+        reference = pd.DataFrame([[40, 50], [0, 10], [60, 70]], columns=["start", "end"], index=["r4", "r0", "r6"])
+
+        matches = categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.8)
+        expected = pd.DataFrame(
+            {
+                "gs_id_detected": ["d0", "d2", "d4", np.nan],
+                "gs_id_reference": ["r0", np.nan, "r4", "r6"],
+                "match_type": ["tp", "fp", "tp", "fn"],
+            },
+            index=pd.RangeIndex(4, name="match_id"),
+        )
+        assert_frame_equal(matches, expected, check_dtype=False)
+
+    def test_asymmetric_overlap_threshold_enforced_both_ways(self):
+        # Overlap is [2, 10) = 8; det length = 8 (100% overlap), ref length = 10 (80% overlap).
+        detected = self._to_interval_df([[2, 10]])
+        reference = self._to_interval_df([[0, 10]])
+
+        at_threshold = categorize_intervals(
+            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.8
+        )
+        assert at_threshold["match_type"].tolist() == ["tp"]
+
+        above_threshold = categorize_intervals(
+            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.81
+        )
+        assert sorted(above_threshold["match_type"].tolist()) == ["fn", "fp"]
+
+        # Swapped: det length = 10 (80% overlap), ref length = 8 (100% overlap).
+        swapped_above = categorize_intervals(
+            gsd_list_detected=reference, gsd_list_reference=detected, overlap_threshold=0.81
+        )
+        assert sorted(swapped_above["match_type"].tolist()) == ["fn", "fp"]
+
+    def test_overlapping_detected_intervals_find_enclosing_match(self):
+        # Longer interval [0, 100) precedes shorter nested [10, 20); prefix max end must retain [0, 100).
+        detected = self._to_interval_df([[0, 100], [10, 20]])
+        reference = self._to_interval_df([[5, 95]])
+
+        matches = categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.85)
+        tp = matches.query("match_type == 'tp'")
+        assert tp["gs_id_detected"].tolist() == [0]
+        assert tp["gs_id_reference"].tolist() == [0]
+        assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [1]
+
+    @pytest.mark.parametrize(
+        ("detected", "reference"),
+        [
+            ([[5, 5]], [[0, 10]]),
+            ([[6, 4]], []),
+            ([], [[3, 3]]),
+        ],
+    )
+    def test_invalid_interval_bounds_raise(self, detected, reference):
+        with pytest.raises(ValueError, match="start < end"):
+            categorize_intervals(
+                gsd_list_detected=self._to_interval_df(detected),
+                gsd_list_reference=self._to_interval_df(reference),
+            )
+
+    @pytest.mark.parametrize("overlap_threshold", [0.51, 0.8, 1.0])
+    def test_randomized_parity_against_bruteforce_oracle(self, overlap_threshold):
+        rng = np.random.default_rng(54321)
+
+        def make_disjoint(n):
+            if n == 0:
+                return np.empty((0, 2), dtype=np.int64)
+            lens = rng.integers(1, 30, size=n)
+            gaps = rng.integers(0, 20, size=n)
+            starts = np.cumsum(gaps + np.r_[0, lens[:-1]])
+            arr = np.column_stack((starts, starts + lens))
+            return arr[rng.permutation(n)]
+
+        for _ in range(25):
+            det_arr = make_disjoint(int(rng.integers(0, 15)))
+            ref_arr = make_disjoint(int(rng.integers(0, 15)))
+            det_df = pd.DataFrame(det_arr, columns=["start", "end"])
+            ref_df = pd.DataFrame(ref_arr, columns=["start", "end"])
+
+            actual = categorize_intervals(
+                gsd_list_detected=det_df,
+                gsd_list_reference=ref_df,
+                overlap_threshold=overlap_threshold,
+            )
+
+            expected_tp = set()
+            for r_idx, (rs, re) in enumerate(ref_arr):
+                for d_idx, (ds, de) in enumerate(det_arr):
+                    ov = min(de, re) - max(ds, rs)
+                    if ov > 0 and ov / (re - rs) >= overlap_threshold and ov / (de - ds) >= overlap_threshold:
+                        expected_tp.add((d_idx, r_idx))
+                        break
+
+            actual_tp = set(
+                zip(
+                    actual.query("match_type == 'tp'")["gs_id_detected"].astype(int),
+                    actual.query("match_type == 'tp'")["gs_id_reference"].astype(int),
+                )
+            )
+            assert actual_tp == expected_tp
+            assert set(actual.query("match_type == 'fp'")["gs_id_detected"].astype(int)) == set(range(len(det_arr))) - {
+                d for d, _ in expected_tp
+            }
+            assert set(actual.query("match_type == 'fn'")["gs_id_reference"].astype(int)) == set(
+                range(len(ref_arr))
+            ) - {r for _, r in expected_tp}
+
     @staticmethod
     def _to_interval_df(array):
         return pd.DataFrame(array, columns=["start", "end"])
