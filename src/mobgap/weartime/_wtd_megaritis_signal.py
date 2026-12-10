@@ -17,7 +17,10 @@ from typing import Any, Self, Union, Unpack
 
 import numpy as np
 import pandas as pd
+from joblib import Memory
 from scipy.signal import welch
+from tpcp import cf
+from tpcp.caching import hybrid_cache
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.utils.array_handling import bool_array_to_start_end_array
@@ -69,6 +72,60 @@ def _spectral_centroid_batched(
     return centroid
 
 
+def _extract_micro_window_features(
+    data: pd.DataFrame,
+    *,
+    starts: np.ndarray,
+    window_samples: int,
+    sampling_rate_hz: float,
+    feature_batch_size: int = 4096,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute per-micro-window acceleration std and gyroscope spectral centroids."""
+    acc_pa = data["acc_pa"].to_numpy(copy=False)
+    gyr_ml = data["gyr_ml"].to_numpy(copy=False)
+    gyr_is = data["gyr_is"].to_numpy(copy=False)
+    offsets = np.arange(window_samples, dtype=np.int64)
+
+    acc_pa_std = np.empty(len(starts), dtype=np.float64)
+    gyr_ml_centroid = np.empty(len(starts), dtype=np.float64)
+    gyr_is_centroid = np.empty(len(starts), dtype=np.float64)
+
+    for batch_start in range(0, len(starts), feature_batch_size):
+        batch = starts[batch_start : batch_start + feature_batch_size]
+        batch_end = batch_start + len(batch)
+        batch_offsets = batch[:, None] + offsets
+        acc_pa_std[batch_start:batch_end] = np.std(acc_pa[batch_offsets], axis=1, ddof=1, dtype=np.float64)
+        gyr_ml_centroid[batch_start:batch_end] = _spectral_centroid_batched(
+            gyr_ml, batch, offsets, sampling_rate_hz=sampling_rate_hz
+        )
+        gyr_is_centroid[batch_start:batch_end] = _spectral_centroid_batched(
+            gyr_is, batch, offsets, sampling_rate_hz=sampling_rate_hz
+        )
+
+    return acc_pa_std, gyr_ml_centroid, gyr_is_centroid
+
+
+def _cached_micro_window_features(
+    data: pd.DataFrame,
+    *,
+    starts: np.ndarray,
+    window_samples: int,
+    sampling_rate_hz: float,
+    feature_batch_size: int,
+    memory: Memory,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    extract = _extract_micro_window_features
+    if memory.location is not None:
+        extract = hybrid_cache(memory, False, fast_inaccurate_hashing=True)(extract)
+    return extract(
+        data,
+        starts=starts,
+        window_samples=window_samples,
+        sampling_rate_hz=sampling_rate_hz,
+        feature_batch_size=feature_batch_size,
+    )
+
+
 @base_weartime_docfiller
 class WtdMegaritisSignal(BaseWeartimeDetector):
     """
@@ -112,6 +169,10 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
     store_sample_votes : bool
         Store per-sample vote counts in ``diagnostics_["sample_votes"]``. Disabled by default. Enable only when the
         individual votes are needed, as the DataFrame uses substantial memory for full-day recordings.
+    memory : joblib.Memory, optional
+        Optional joblib cache for extracted micro-window features (acceleration standard deviation and gyroscope
+        spectral centroids). Caching speeds up repeated runs with different thresholds on the same recordings.
+        Defaults to ``Memory(None)`` (no caching).
 
     Other Parameters
     ----------------
@@ -192,6 +253,7 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         waking_hours: tuple[time, time] = (time(7), time(22)),
         feature_batch_size: int = 4096,
         store_sample_votes: bool = False,
+        memory: Memory = cf(Memory(None)),
     ) -> None:
         self.macro_win_size_min = macro_win_size_min
         self.macro_win_step_min = macro_win_step_min
@@ -206,6 +268,7 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         self.waking_hours = waking_hours
         self.feature_batch_size = feature_batch_size
         self.store_sample_votes = store_sample_votes
+        self.memory = memory
 
     @timed_action_method
     @base_weartime_docfiller
@@ -447,30 +510,24 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         window_samples: int,
         sampling_rate_hz: float,
     ) -> np.ndarray:
-        wear_flags = np.empty(len(starts), dtype=bool)
         if len(starts) == 0:
-            return wear_flags
+            return np.empty(0, dtype=bool)
         if window_samples == 1:
             return np.zeros(len(starts), dtype=bool)
 
-        acc_pa = data["acc_pa"].to_numpy(copy=False)
-        gyr_ml = data["gyr_ml"].to_numpy(copy=False)
-        gyr_is = data["gyr_is"].to_numpy(copy=False)
-        offsets = np.arange(window_samples, dtype=np.int64)
-
-        for batch_start in range(0, len(starts), self.feature_batch_size):
-            batch = starts[batch_start : batch_start + self.feature_batch_size]
-            batch_offsets = batch[:, None] + offsets
-            acc_pa_std = np.std(acc_pa[batch_offsets], axis=1, ddof=1, dtype=np.float64)
-            gyr_ml_centroid = _spectral_centroid_batched(gyr_ml, batch, offsets, sampling_rate_hz=sampling_rate_hz)
-            gyr_is_centroid = _spectral_centroid_batched(gyr_is, batch, offsets, sampling_rate_hz=sampling_rate_hz)
-            wear_flags[batch_start : batch_start + len(batch)] = self._classify_feature_arrays(
-                acc_pa_std=acc_pa_std,
-                gyr_ml_centroid=gyr_ml_centroid,
-                gyr_is_centroid=gyr_is_centroid,
-            )
-
-        return wear_flags
+        acc_pa_std, gyr_ml_centroid, gyr_is_centroid = _cached_micro_window_features(
+            data,
+            starts=starts,
+            window_samples=window_samples,
+            sampling_rate_hz=sampling_rate_hz,
+            feature_batch_size=self.feature_batch_size,
+            memory=self.memory,
+        )
+        return self._classify_feature_arrays(
+            acc_pa_std=acc_pa_std,
+            gyr_ml_centroid=gyr_ml_centroid,
+            gyr_is_centroid=gyr_is_centroid,
+        )
 
     def _classify_feature_arrays(
         self,

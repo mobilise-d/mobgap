@@ -3,6 +3,7 @@ from datetime import time
 import numpy as np
 import pandas as pd
 import pytest
+from joblib import Memory
 from pandas._testing import assert_frame_equal
 from tpcp.testing import TestAlgorithmMixin
 
@@ -10,6 +11,7 @@ from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS, GRAV_MS2
 from mobgap.data import LabExampleDataset
 from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime import WtdMegaritisSignal
+from mobgap.weartime import _wtd_megaritis_signal as signal_module
 
 
 def _empty_weartime_list() -> pd.DataFrame:
@@ -313,3 +315,51 @@ class TestWtdMegaritisSignal:
         assert not hasattr(result, "total_weartime_minutes_")
         assert not hasattr(result, "total_weartime_hours_")
         assert not hasattr(result, "total_weartime_hours_during_waking_")
+
+    def test_memory_caches_micro_window_features_across_threshold_changes(self, tmp_path, monkeypatch):
+        data = _semi_simulated_wear_nonwear_data()
+        memory = Memory(tmp_path, verbose=0)
+        calls = 0
+        original_extract = signal_module._extract_micro_window_features
+
+        def counted_extract(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return original_extract(*args, **kwargs)
+
+        monkeypatch.setattr(signal_module, "_extract_micro_window_features", counted_extract)
+
+        base_kwargs = {
+            "macro_win_size_min": 1,
+            "macro_win_step_min": 0.25,
+            "micro_win_size_s": 5,
+            "waking_hours": (time(0), time(0, 1)),
+        }
+        uncached = WtdMegaritisSignal(**base_kwargs).detect(data, sampling_rate_hz=100.0)
+        calls_uncached = calls
+
+        calls = 0
+        cached_default = WtdMegaritisSignal(**base_kwargs, memory=memory).detect(data, sampling_rate_hz=100.0)
+        assert calls == calls_uncached
+        assert_frame_equal(cached_default.weartime_list_, uncached.weartime_list_)
+        assert_frame_equal(cached_default.diagnostics_["macro"], uncached.diagnostics_["macro"])
+
+        cached_rethresholded = WtdMegaritisSignal(
+            **base_kwargs,
+            gyr_ml_centroid_thresh_hz=24.0,
+            gyr_is_centroid_thresh_hz=24.0,
+            acc_pa_std_thresh_ms2=0.05,
+            macro_nonwear_thresh=0.6,
+            memory=memory,
+        ).detect(data, sampling_rate_hz=100.0)
+        assert calls == calls_uncached
+
+        uncached_rethresholded = WtdMegaritisSignal(
+            **base_kwargs,
+            gyr_ml_centroid_thresh_hz=24.0,
+            gyr_is_centroid_thresh_hz=24.0,
+            acc_pa_std_thresh_ms2=0.05,
+            macro_nonwear_thresh=0.6,
+        ).detect(data, sampling_rate_hz=100.0)
+        assert_frame_equal(cached_rethresholded.weartime_list_, uncached_rethresholded.weartime_list_)
+        assert_frame_equal(cached_rethresholded.diagnostics_["macro"], uncached_rethresholded.diagnostics_["macro"])

@@ -4,15 +4,54 @@
 Revalidation of the wear-time detection algorithms
 ==================================================
 
-This script evaluates signal, XGBoost and CNN detectors on SUSTAIN human
-recordings
-with participant LOSO. Each held-out participant contributes daily datapoints
-with at least eight hours of recorded data. Simulated non-wear source recordings
-use a fixed, seeded train/test split, repeated in every human fold.
-All evaluated days from one simulated recording remain in the same half.
-The signal detector uses ``DummyOptimize``. XGBoost and CNN use the SUSTAIN
-Optuna presets to tune on human-only inner validation and refit each outer
-training fold.
+This script evaluates ``WtdMegaritisSignal`` (default parameters),
+``WtdMegaritisSignal__optuna`` (per-fold Optuna threshold tuning),
+``WtdMegaritisXGBoost``, ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` on
+SUSTAIN human recordings with participant LOSO. Each held-out participant
+contributes daily datapoints with at least eight hours of recorded data.
+Simulated non-wear source recordings use a fixed, seeded train/test split,
+repeated in every human fold. All evaluated days from one simulated recording
+remain in the same half.
+
+``WtdMegaritisSignal`` evaluates the shipped fixed defaults with
+``DummyOptimize``. ``WtdMegaritisSignal__optuna`` tunes its decision thresholds
+per outer training fold with ``OptunaSearch``. ``WtdMegaritisXGBoost`` uses the
+SUSTAIN Optuna preset to tune hyperparameters on human-only inner validation
+and refit each outer training fold. ``WtdMegaritisCNN`` and
+``WtdMegaritisCNNLSTM`` re-fit freshly initialized weights on each outer
+training fold using ``Optimize`` with the fixed hyperparameters previously
+selected on the full SUSTAIN dataset in
+``scripts/retrain_weartime_models/train.py``.
+
+.. warning::
+    **Biased evaluation — development-evaluation data leaks (overhyping /
+    double-dipping):** These results are **heavily biased** and **must not** be
+    used to define final benchmark or real-world deployment performance metrics.
+
+    - **Neural networks (``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM``) —
+      hyperparameter train-test leak (overhyping):** Nested hyperparameter
+      optimization inside LOSO is computationally infeasible here. Instead, each
+      outer fold re-trains weights from scratch using the fixed hyperparameters
+      (``learning_rate``, ``dropout_rate``, ``training_batch_size``, ``epochs``,
+      ``gradient_clipnorm``) previously tuned on the full SUSTAIN cohort. This
+      violates development-evaluation independence and is **not** how a clean
+      unbiased evaluation should be performed; it is an explicit compromise due
+      to compute and dataset limitations to provide rough ballpark numbers only.
+    - **``WtdMegaritisSignal`` (default parameters) — double-dipping /
+      overhyping:** Evaluated with its shipped fixed defaults without per-fold
+      re-tuning; its features, heuristic structure and default thresholds were
+      originally developed and tuned on SUSTAIN.
+    - **``WtdMegaritisSignal__optuna`` and ``WtdMegaritisXGBoost`` —
+      multistep-pipeline / feature-selection leak:** Although Signal's decision
+      thresholds and XGBoost's hyperparameters and trees are tuned inside each
+      outer LOSO fold, their underlying feature sets (Signal's three features
+      and heuristic structure; XGBoost's frozen 79-feature SHAP list) were
+      originally developed and selected on the entire SUSTAIN dataset.
+    - **Independent re-evaluation required:** Wear-time detection depends
+      heavily on study- and deployment-specific factors (sensor hardware and
+      mounting, target population, sleep and sedentary behavior, and non-wear
+      movement artifacts). Always perform an independent re-evaluation on a
+      custom dataset matching your use case before deploying any detector.
 
 Per-day and per-fold metrics and raw interval matches are saved locally. The
 analysis summarizes labeled-sample confusion counts with day, participant and
@@ -29,10 +68,12 @@ Undefined daily metrics are NaN.
 """
 
 # %%
-# Configure the signal detector and the daily dataset
-# --------------------------------------------------
+# Configure the detectors and the daily dataset
+# ---------------------------------------------
+from dataclasses import replace
 from pathlib import Path
 
+import optuna
 import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
@@ -40,7 +81,7 @@ from mobgap.data import SustainWearTimeDataset
 from mobgap.utils.evaluation import EvaluationCV, save_evaluation_results
 from mobgap.utils.misc import get_env_var
 from mobgap.weartime import WtdMegaritisSignal
-from mobgap.weartime.cnn import WtdMegaritisCNNTrainer
+from mobgap.weartime.cnn import WtdMegaritisCNN, WtdMegaritisCNNTrainer
 from mobgap.weartime.evaluation import wtd_score
 from mobgap.weartime.optimization import WearTimeOptunaSearch
 from mobgap.weartime.pipeline import WtdEmulationPipeline
@@ -49,7 +90,8 @@ from mobgap.weartime.xgboost import (
     WtdMegaritisXGBoostTrainer,
 )
 from sklearn.model_selection import LeaveOneGroupOut
-from tpcp.optimize import DummyOptimize
+from tpcp.optimize import DummyOptimize, Optimize
+from tpcp.optimize.optuna import OptunaSearch
 from tpcp.validate import (
     CombinedSplitter,
     DatasetSplitter,
@@ -71,18 +113,62 @@ condition_name = "sustain_weartime"
 n_jobs = int(get_env_var("MOBGAP_N_JOBS", 1))
 SEED = 42
 
+
+def _signal_study_params(seed: int) -> dict:
+    return {
+        "direction": "maximize",
+        "sampler": optuna.samplers.TPESampler(seed=seed),
+    }
+
+
+def _create_signal_search_space(trial: optuna.Trial) -> None:
+    trial.suggest_float("algo__gyr_ml_centroid_thresh_hz", 10.0, 25.0)
+    trial.suggest_float("algo__gyr_is_centroid_thresh_hz", 10.0, 25.0)
+    trial.suggest_float("algo__acc_pa_std_thresh_ms2", 0.05, 0.50)
+    trial.suggest_float("algo__macro_nonwear_thresh", 0.20, 0.70)
+
+
+def _untrained_sustain_cnn(preset_name: str) -> WtdMegaritisCNN:
+    # Reuse the architecture and tuned dropout_rate from the packaged model
+    # without carrying fitted weights into outer LOSO training folds.
+    detector = WtdMegaritisCNN(
+        **getattr(WtdMegaritisCNN.PredefinedParameters, preset_name)
+    )
+    return detector.set_params(
+        model__model=None,
+        model__model_config=replace(
+            detector.model.model_config, sampling_rate_hz=None
+        ),
+    )
+
+
 dataset_sustain_weartime = SustainWearTimeDataset(
     Path(get_env_var("MOBGAP_SUSTAIN_WEARTIME_DATASET_PATH")).expanduser(),
     tz="Europe/London",
     additional_sensors_enabled=(),
     memory=Memory(cache_dir),
 )
-# The frozen lightweight XGBoost feature list was selected using this cohort;
-# revalidation does not provide an independent feature-selection assessment.
+# Signal and XGBoost tune parameters per outer fold, but their feature sets were
+# originally developed/selected on the full SUSTAIN cohort. CNN and CNN-LSTM
+# intentionally skip nested hyperparameter tuning and reuse the full-SUSTAIN
+# hyperparameters from train.py (hyperparameter train-test leak / overhyping).
 optimizers = {
     "WtdMegaritisSignal": DummyOptimize(
-        WtdEmulationPipeline(WtdMegaritisSignal()),
+        WtdEmulationPipeline(
+            WtdMegaritisSignal(memory=Memory(cache_dir, verbose=0))
+        ),
         ignore_potential_user_error_warning=True,
+    ),
+    "WtdMegaritisSignal__optuna": OptunaSearch(
+        WtdEmulationPipeline(
+            WtdMegaritisSignal(memory=Memory(cache_dir, verbose=0))
+        ),
+        get_study_params=_signal_study_params,
+        create_search_space=_create_signal_search_space,
+        scoring=wtd_score,
+        score_name="combined__accuracy",
+        n_trials=50,
+        random_seed=SEED,
     ),
     "WtdMegaritisXGBoost": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
@@ -92,11 +178,17 @@ optimizers = {
         ),
         **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
     ),
-    "WtdMegaritisCNN": WearTimeOptunaSearch(
+    "WtdMegaritisCNN": Optimize(
         WtdMegaritisCNNTrainer(
-            **WtdMegaritisCNNTrainer.PredefinedParameters.empty_cnn
-        ),
-        **WtdMegaritisCNNTrainer.HyperparameterSearchPresets.sustain_weartime,
+            algo=_untrained_sustain_cnn("sustain_weartime_cnn"),
+            **WtdMegaritisCNNTrainer.PredefinedParameters.sustain_weartime_cnn,
+        )
+    ),
+    "WtdMegaritisCNNLSTM": Optimize(
+        WtdMegaritisCNNTrainer(
+            algo=_untrained_sustain_cnn("sustain_weartime_cnn_lstm"),
+            **WtdMegaritisCNNTrainer.PredefinedParameters.sustain_weartime_cnn_lstm,
+        )
     ),
 }
 

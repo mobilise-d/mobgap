@@ -6,13 +6,44 @@ Performance of the wear-time detection algorithms on the SUSTAIN dataset
 
 This script analyses unpublished participant-LOSO results on SUSTAIN human
 recordings and a fixed held-out half of simulated non-wear source recordings.
-Each evaluated day contains at least eight hours of recorded data. The signal
-detector has no learned parameters; LOSO does not undo historical
-tuning of its fixed settings. CNN and XGBoost are fitted and tuned within each
-outer training fold. The lightweight XGBoost feature list was selected using
-SHAP results pooled across the historical SUSTAIN LOSO folds. These results
-revalidate that frozen method on the same cohort; feature selection is not
-independently validated.
+Each evaluated day contains at least eight hours of recorded data.
+``WtdMegaritisSignal`` (default) evaluates the shipped fixed defaults without
+per-fold tuning, ``WtdMegaritisSignal`` (Optuna) tunes its decision thresholds
+per outer training fold with ``OptunaSearch``, and ``WtdMegaritisXGBoost`` is
+fitted and tuned within each outer training fold. ``WtdMegaritisCNN`` and
+``WtdMegaritisCNNLSTM`` fit fresh weights per outer fold using the fixed
+hyperparameters previously selected on the full SUSTAIN dataset in
+``scripts/retrain_weartime_models/train.py``.
+
+.. warning::
+    **Biased evaluation — development-evaluation data leaks (overhyping /
+    double-dipping):** These results are **heavily biased** and **must not** be
+    used to define final benchmark or real-world deployment performance metrics.
+
+    - **``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` — hyperparameter
+      train-test leak (overhyping):** Nested hyperparameter search inside LOSO
+      is computationally infeasible here, so each outer fold reuses the fixed
+      hyperparameters tuned on the full SUSTAIN cohort and only re-trains
+      network weights. This violates development-evaluation independence and is
+      **not** how a proper unbiased evaluation should be performed; it is an
+      explicit compromise due to compute and dataset limitations to obtain rough
+      ballpark numbers only.
+    - **``WtdMegaritisSignal`` (default) — double-dipping / overhyping:**
+      Evaluated with its shipped fixed defaults without per-fold re-tuning; its
+      features, heuristic structure and default thresholds were originally
+      developed and tuned on SUSTAIN.
+    - **``WtdMegaritisSignal`` (Optuna) and ``WtdMegaritisXGBoost`` —
+      multistep-pipeline / feature-selection leak:** Although Signal's decision
+      thresholds and XGBoost's hyperparameters and trees are tuned inside each
+      outer fold, their feature sets (Signal's three features and heuristic
+      structure; XGBoost's frozen 79-feature SHAP list) were originally
+      developed and selected on the entire SUSTAIN dataset.
+    - **Always re-evaluate independently:** Wear-time performance depends
+      heavily on study- and use-case-specific factors (sensor hardware and
+      mounting, target population, sleep and sedentary behavior, and non-wear
+      movement artifacts). Independent re-evaluation on a custom dataset that
+      fits your use case should always be performed before relying on any of
+      these detectors.
 
 Classification summaries compare equal weights for days, participants and folds.
 Within each participant, rates use either pooled labeled-sample confusion counts
@@ -33,7 +64,8 @@ remain point estimates.
 # %%
 # Compared algorithms
 # -------------------
-# Compare the three detectors configured in the shared result-generation script.
+# Compare the five detector configurations in the shared result-generation
+# script.
 from functools import partial
 from pathlib import Path
 
@@ -49,9 +81,11 @@ from mobgap.weartime.evaluation import (
 from scipy.stats import t
 
 algorithms = {
-    "WtdMegaritisSignal": ("WtdMegaritisSignal", "MobGap"),
+    "WtdMegaritisSignal": ("WtdMegaritisSignal", "MobGap (default)"),
+    "WtdMegaritisSignal__optuna": ("WtdMegaritisSignal", "MobGap (Optuna)"),
     "WtdMegaritisXGBoost": ("WtdMegaritisXGBoost", "MobGap"),
     "WtdMegaritisCNN": ("WtdMegaritisCNN", "MobGap"),
+    "WtdMegaritisCNNLSTM": ("WtdMegaritisCNNLSTM", "MobGap"),
 }
 
 results_base_path = (
