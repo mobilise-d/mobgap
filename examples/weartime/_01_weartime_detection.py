@@ -1,27 +1,35 @@
 r"""
 .. _example_weartime_detection:
 
-Wear-time detection with signal and ML detectors
-================================================
+Wear-Time Detection
+===================
 
-MobGap provides three wear-time detector families that share the same
-:class:`~mobgap.weartime.base.BaseWeartimeDetector` interface and can be used
-interchangeably with :class:`~mobgap.weartime.pipeline.WtdEmulationPipeline`:
+In real-world mobility studies, participants do not wear the sensor around the
+clock. Before aggregating daily gait metrics, we need to know *when* the sensor
+was actually worn and *how long* it was worn each day.
 
-- :class:`~mobgap.weartime.WtdMegaritisSignal`: signal-based detector (no extra
-  ML dependencies required).
-- :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost`: XGBoost detector
-  (requires the ``weartime`` extra) with a packaged pretrained SUSTAIN model.
-- :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`: 1D CNN and CNN-LSTM detectors
-  (requires the ``weartime-nn`` extra on Python 3.11 or 3.12) with packaged
-  pretrained SUSTAIN models.
+MobGap includes three wear-time detection approaches that all implement the same
+:class:`~mobgap.weartime.base.BaseWeartimeDetector` interface, so you can swap
+them freely inside :class:`~mobgap.weartime.pipeline.WtdEmulationPipeline`:
 
-This example builds a ~2.5-hour demonstration recording by repeating a worn lab
-trial around an injected 45-minute synthetic stationary non-wear segment, runs
-all packaged detectors through the same pipeline, and compares their detected
-wear intervals side by side. The packaged models and default parameters were
-tuned on the SUSTAIN lower-back AX6 dataset and may need retraining or
-adjustment for other sensor placements, hardware, or populations.
+- :class:`~mobgap.weartime.WtdMegaritisSignal`: a signal-processing detector
+  that works out of the box with no extra ML dependencies.
+- :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost`: an XGBoost classifier
+  (install with ``uv add 'mobgap[weartime]'``) shipped with a pretrained model.
+- :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`: 1D CNN and CNN-LSTM models
+  (install with ``uv add 'mobgap[weartime-nn]'`` on Python 3.11 or 3.12)
+  shipped with pretrained weights.
+
+Below, we run all four packaged detectors on the same recording and compare
+their outputs side by side. If you want to see how daily wear time fits into
+the full Mobilise-D gait pipeline and weekly aggregation, check out
+:ref:`example_weartime_and_pipeline`.
+
+.. note::
+    The pretrained models and default thresholds were developed on the SUSTAIN
+    lower-back AX6 dataset. If you use different hardware, another sensor
+    location, or a very different population, validate them on your own data
+    and consider retraining (linked at the bottom of this example).
 """
 
 import matplotlib.pyplot as plt
@@ -34,13 +42,18 @@ from mobgap.weartime.pipeline import WtdEmulationPipeline
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 # %%
-# Build a demonstration recording with a synthetic non-wear gap
-# -------------------------------------------------------------
-# The bundled lab trials are short and worn throughout. To make wear vs.
-# non-wear behavior visible for both macro-window (60 min) and 5-second ML
-# detectors, we repeat one lab trial into two ~53-minute worn segments separated
-# by a 45-minute stationary non-wear segment (constant resting gravity plus
-# realistic sensor noise) and wrap it in ``GaitDatasetFromData``.
+# Prepare a demo recording with a non-wear gap
+# --------------------------------------------
+# Our bundled lab trials are only a few minutes long and were worn the entire
+# time, which makes it hard to see a wear-time detector in action. To create a
+# more realistic test case that still runs in a few seconds, we repeat a single
+# worn lab trial into two ~53-minute worn blocks and drop a 45-minute
+# stationary block (resting gravity plus tiny sensor noise) in between.
+#
+# Making the blocks this long ensures both the coarse macro-window signal
+# detector (60-minute window) and the 5-second ML models can clearly resolve
+# the transition. We wrap the result in ``GaitDatasetFromData`` so we can pass
+# it straight into ``WtdEmulationPipeline``.
 lab_trial = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"
 ).get_subset(cohort="MS", participant_id="001", test="Test11", trial="Trial1")
@@ -77,12 +90,12 @@ recording = GaitDatasetFromData(
 )[0]
 
 # %%
-# Configure all wear-time detectors
-# ---------------------------------
-# Pretrained XGBoost, CNN, and CNN-LSTM models are exposed through each
-# detector's ``PredefinedParameters``. Because all detectors share the same
-# interface, they can be swapped in ``WtdEmulationPipeline`` without changing
-# downstream code.
+# Load the pretrained detectors
+# -----------------------------
+# The ML detectors ship their pretrained SUSTAIN models via
+# ``PredefinedParameters``. You load them just like any other MobGap algorithm
+# preset, and you can swap any of them into ``WtdEmulationPipeline`` without
+# touching the rest of your code.
 detectors = {
     "Signal": WtdMegaritisSignal(),
     "XGBoost": WtdMegaritisXGBoost(
@@ -97,10 +110,10 @@ detectors = {
 }
 
 # %%
-# Run all detectors through the same pipeline
-# -------------------------------------------
-# ``WtdEmulationPipeline`` converts the sensor data to the body frame and
-# passes the sampling rate and timestamps to whichever detector is supplied.
+# Run all detectors with the same pipeline
+# ----------------------------------------
+# ``WtdEmulationPipeline`` takes care of converting sensor-frame data to the
+# body frame and passing the sampling rate and timestamps to the detector.
 results = {
     name: WtdEmulationPipeline(detector).run(recording)
     for name, detector in detectors.items()
@@ -119,18 +132,26 @@ summary = pd.DataFrame(
 summary
 
 # %%
-# Each executed pipeline exposes ``weartime_list_`` with half-open
-# ``[start, end)`` sample indices relative to the recording start, as well as
-# ``total_weartime_min_`` and ``total_weartime_during_waking_min_``.
+# Inspecting the detected wear intervals
+# --------------------------------------
+# Every detector produces the same output format: ``weartime_list_`` gives the
+# detected wear bouts as half-open ``[start, end)`` sample indices (plus local
+# timestamps when the input has a timezone-aware index), alongside scalar
+# totals in ``total_weartime_min_`` and ``total_weartime_during_waking_min_``.
 results["XGBoost"].weartime_list_
 
 # %%
-# Compare detected wear intervals
-# -------------------------------
-# All four detectors separate the two worn periods from the injected 45-minute
-# stationary gap (dashed lines). Notice how ``WtdMegaritisSignal`` resolves
-# boundaries on its 60-minute / 15-minute macro-window grid, whereas the ML
-# detectors track the 5-second transitions closely.
+# Compare the detectors visually
+# ------------------------------
+# Let's plot the vertical acceleration (``acc_is``) together with each
+# detector's predicted wear bouts and the dashed boundaries of our synthetic
+# 45-minute non-wear gap.
+#
+# All four detectors pick up the gap cleanly. You can also see the practical
+# trade-off between approaches: ``WtdMegaritisSignal`` works on a coarse
+# 60-minute macro window (stepped every 15 minutes), while the XGBoost, CNN,
+# and CNN-LSTM models operate on 5-second windows and follow the exact
+# transitions much more tightly.
 acc_is = results["Signal"].algo_.data["acc_is"].to_numpy()
 step = 20  # Downsample only for faster plotting.
 time_min = np.arange(0, len(acc_is), step) / (sampling_rate_hz * 60)
@@ -167,14 +188,14 @@ plt.tight_layout()
 plt.show()
 
 # %%
-# Training your own wear-time models
-# ----------------------------------
-# If you need to retrain the XGBoost, CNN, or CNN-LSTM detectors on your own
-# labeled dataset, use
-# :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`,
+# Training your own models
+# ------------------------
+# Want to train XGBoost, CNN, or CNN-LSTM on your own labeled dataset? MobGap
+# provides :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`,
 # :class:`~mobgap.weartime.cnn.WtdMegaritisCNNTrainer`, and
 # :class:`~mobgap.weartime.optimization.WearTimeOptunaSearch`.
 #
-# For a complete end-to-end training and hyperparameter-optimization workflow
-# (including model export), see the `wear-time model training script on GitHub
-# <https://github.com/mobilise-d/mobgap/blob/main/scripts/retrain_weartime_models/train.py>`_.
+# Take a look at our `training script on GitHub
+# <https://github.com/mobilise-d/mobgap/blob/main/scripts/retrain_weartime_models/train.py>`_
+# for a complete end-to-end example covering hyperparameter search, refitting,
+# and exporting models for reuse.
