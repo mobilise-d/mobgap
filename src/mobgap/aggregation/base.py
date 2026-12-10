@@ -14,13 +14,13 @@ base_aggregator_docfiller = make_filldoc(
     wb_dmos
         The DMO data per walking bout passed to the ``aggregate`` method.
     expected_groups
-        Optional expected groups to include in ``aggregated_data_`` even if they have zero walking bouts in
+        The expected groups to include in ``aggregated_data_``, including groups that have zero walking bouts in
         ``wb_dmos`` (e.g., valid worn days with no detected walking bouts).
+        Required whenever ``groupby`` is set; must be ``None`` when ``groupby`` is ``None`` (or empty).
         Can be a :class:`pandas.Index` / :class:`pandas.MultiIndex` whose level names match ``groupby``, or a
         :class:`pandas.DataFrame` whose index levels and/or columns contain all ``groupby`` names.
         When a ``groupby`` key appears in both the columns and index of a DataFrame, the column takes precedence.
-        Can only be used when ``groupby`` is set, and group keys must not contain missing (``NaN``/``<NA>``) values.
-        Duplicate group entries are deduplicated.
+        Group keys must not contain missing (``NaN``/``<NA>``) values, and duplicate group entries are deduplicated.
         Only pass groups that completed walking-bout processing and meet your study's validity/eligibility criteria
         (e.g., valid wear-time days derived independently from recording or wear-time metadata); including unprocessed
         or invalid days will introduce zero-walking rows into downstream averages.
@@ -42,12 +42,13 @@ base_aggregator_docfiller = make_filldoc(
        indices.
        The specific requirements depend on the aggregation algorithm.
     expected_groups
-        Optional groups that should always appear in ``aggregated_data_`` even if they have zero walking bouts in
+        The groups that should appear in ``aggregated_data_``, including groups with zero walking bouts in
         ``wb_dmos``.
+        Required whenever ``groupby`` is set; must be ``None`` when ``groupby`` is ``None`` (or empty).
         Accepts a :class:`pandas.Index` / :class:`pandas.MultiIndex` matching ``groupby`` or a
         :class:`pandas.DataFrame` containing all ``groupby`` names in its index and/or columns (columns take
         precedence if a name appears in both).
-        Requires ``groupby`` to be set and must not contain missing (``NaN``/``<NA>``) group keys.
+        Must not contain missing (``NaN``/``<NA>``) group keys.
         Supply only processed, eligible groups (e.g., valid wear-time days).
     """,
         "aggregate_return": """
@@ -69,8 +70,9 @@ class BaseAggregator(Algorithm):
     Algorithms should implement the ``aggregate`` method, which will perform all relevant processing steps.
     The method should then return the instance of the class, with the ``aggregated_data_`` attribute set to the
     calculated aggregations.
-    Subclasses should support ``expected_groups`` so processed groups with zero detected walking bouts remain present
-    in ``aggregated_data_`` (see ``_normalize_expected_groups`` and ``_reindex_expected_groups`` for shared helpers).
+    Subclasses should require ``expected_groups`` whenever grouping is enabled so processed groups with zero detected
+    walking bouts remain present in ``aggregated_data_`` (see ``_normalize_expected_groups`` and
+    ``_reindex_expected_groups`` for shared helpers).
 
     We allow that subclasses specify further parameters for the aggregate methods (hence, this baseclass supports
     ``**kwargs``).
@@ -125,11 +127,18 @@ class BaseAggregator(Algorithm):
         expected_groups: Optional[Union[pd.Index, pd.DataFrame]],
         groupby: Optional[list[str]],
     ) -> Optional[pd.Index]:
-        if expected_groups is None:
+        if not groupby:
+            if expected_groups is not None:
+                raise ValueError("`expected_groups` can only be used when `groupby` is set.")
             return None
 
-        if not groupby:
-            raise ValueError("`expected_groups` can only be used when `groupby` is set.")
+        if expected_groups is None:
+            raise ValueError(
+                "`expected_groups` must be provided when `groupby` is set. "
+                "Pass a pandas Index, MultiIndex, or DataFrame containing all expected processed groups "
+                "(e.g., valid worn days) so groups with zero detected walking bouts are not silently dropped, "
+                "or set `groupby=None` to aggregate all walking bouts together."
+            )
 
         if isinstance(expected_groups, pd.Index):
             index = cls._normalize_expected_groups_index(expected_groups, groupby)

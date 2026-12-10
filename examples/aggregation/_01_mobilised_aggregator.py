@@ -64,8 +64,8 @@ data_mask = apply_thresholds(
 # In this example, the data is grouped by visit (``visit_type``), participant (``participant_id``), and day
 # (``measurement_date``).
 #
-# When aggregating across multiple recordings or days, it is recommended to also pass ``expected_groups`` with all
-# processed, eligible groups (for example, valid worn days derived from your wear-time or recording metadata).
+# When aggregating across multiple recordings or days with ``groupby`` set, ``expected_groups`` must be provided with
+# all processed, eligible groups (for example, valid worn days derived from your wear-time or recording metadata).
 # This guarantees that processed days with zero detected walking bouts are preserved in the aggregated output instead
 # of disappearing silently.
 expected_groups = pd.MultiIndex.from_tuples(

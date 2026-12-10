@@ -155,8 +155,8 @@ class MobilisedAggregator(BaseAggregator):
     However, there can be small differences in the second/third decimal place range in the results. This is due to
     different outputs of the quantile function in Python and R.
 
-    When ``expected_groups`` is provided, ``aggregated_data_`` includes the union of all observed groups in
-    ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
+    When ``groupby`` is set, ``expected_groups`` is required and ``aggregated_data_`` includes the union of all
+    observed groups in ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
     Groups with zero walking bouts receive ``0`` for all present count and sum parameters (``wb_all_sum``,
     ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``, and
     ``walkdur_all_sum``, or their alternative names when ``use_original_names=False``), matching a group whose

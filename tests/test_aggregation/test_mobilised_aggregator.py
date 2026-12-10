@@ -78,7 +78,9 @@ class TestMobilisedAggregator:
         reference["walkdur_all_sum"] *= 60  # 10.7.2025: we decided to change the reference data to use minutes instead
         # of hours
 
-        agg = MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(data)
+        agg = MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
+            data, expected_groups=reference.index
+        )
         output = agg.aggregated_data_.sort_index(axis=1)
 
         # For compatibility, we transform the stride length to cm
@@ -102,7 +104,7 @@ class TestMobilisedAggregator:
         dummy_dmo_data_mask.loc[:, "duration_s"] = False
         agg = MobilisedAggregator(
             **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask)
+        ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask, expected_groups=example_dmo_reference.index)
         count_cols = [
             "wb_all_sum",
             "wb_10_sum",
@@ -122,53 +124,60 @@ class TestMobilisedAggregator:
         for col in metric_cols:
             assert agg.aggregated_data_[col].isna().all(), col
 
-    def test_raise_error_on_wrong_data(self):
-        with pytest.raises(ValueError):
+    def test_raise_error_on_wrong_data(self, example_dmo_reference):
+        with pytest.raises(ValueError, match="valid input columns"):
             MobilisedAggregator(
                 **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-            ).aggregate(pd.DataFrame(np.random.rand(10, 10)))
+            ).aggregate(pd.DataFrame(np.random.rand(10, 10)), expected_groups=example_dmo_reference.index)
 
     def test_raise_error_on_wrong_groupby(self, example_dmo_data):
-        with pytest.raises(ValueError):
+        expected_groups = pd.MultiIndex.from_tuples([("a", "b", "c")], names=["do", "not", "exist"])
+        with pytest.raises(ValueError, match="groupby columns"):
             MobilisedAggregator(
                 **{**MobilisedAggregator.PredefinedParameters.cvs_dmo_data, "groupby": ["do", "not", "exist"]}
-            ).aggregate(example_dmo_data)
+            ).aggregate(example_dmo_data, expected_groups=expected_groups)
 
-    def test_raise_error_on_wrong_data_mask(self, example_dmo_data, dummy_dmo_data_mask):
-        with pytest.raises(ValueError):
+    def test_raise_error_on_wrong_data_mask(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
+        with pytest.raises(ValueError, match="wb_dmos_mask"):
             MobilisedAggregator(
                 **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-            ).aggregate(example_dmo_data, wb_dmos_mask=dummy_dmo_data_mask.iloc[:10])
+            ).aggregate(
+                example_dmo_data,
+                wb_dmos_mask=dummy_dmo_data_mask.iloc[:10],
+                expected_groups=example_dmo_reference.index,
+            )
 
-    def test_raise_warning_on_missing_duration_column(self, example_dmo_data):
+    def test_raise_warning_on_missing_duration_column(self, example_dmo_data, example_dmo_reference):
         with pytest.warns(UserWarning):
             MobilisedAggregator(
                 **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-            ).aggregate(example_dmo_data.drop(columns=["duration_s"]))
+            ).aggregate(example_dmo_data.drop(columns=["duration_s"]), expected_groups=example_dmo_reference.index)
 
-    def test_input_not_modified(self, example_dmo_data, dummy_dmo_data_mask):
+    def test_input_not_modified(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
         data = example_dmo_data.copy()
         data_mask = dummy_dmo_data_mask.copy()
+        expected_groups = example_dmo_reference.index.copy()
         agg = MobilisedAggregator(
             **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        ).aggregate(data, wb_dmos_mask=data_mask)
+        ).aggregate(data, wb_dmos_mask=data_mask, expected_groups=expected_groups)
         # check that no rows were dropped
         assert data.shape == agg.filtered_wb_dmos_.shape
         # check that input data is still the same
         assert_frame_equal(data, agg.wb_dmos)
         assert_frame_equal(data_mask, agg.wb_dmos_mask)
+        assert expected_groups.equals(agg.expected_groups)
 
-    def test_nan_considered_true(self, example_dmo_data, dummy_dmo_data_mask):
+    def test_nan_considered_true(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
         data = example_dmo_data.copy()
         data_mask = dummy_dmo_data_mask.copy()
         data_mask_wit_nan = data_mask.copy().replace(True, np.nan).infer_objects()
 
         agg_with_nan = MobilisedAggregator(
             **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        ).aggregate(data, wb_dmos_mask=data_mask_wit_nan)
+        ).aggregate(data, wb_dmos_mask=data_mask_wit_nan, expected_groups=example_dmo_reference.index)
         agg_without_nan = MobilisedAggregator(
             **MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        ).aggregate(data, wb_dmos_mask=data_mask)
+        ).aggregate(data, wb_dmos_mask=data_mask, expected_groups=example_dmo_reference.index)
 
         assert_frame_equal(agg_with_nan.aggregated_data_, agg_without_nan.aggregated_data_)
 
@@ -182,27 +191,31 @@ class TestMobilisedAggregator:
         assert len(agg.aggregated_data_) == 1
         assert agg.aggregated_data_.index[0] == "all_wbs"
 
-    def test_alternative_names(self, example_dmo_data):
+    def test_alternative_names(self, example_dmo_data, example_dmo_reference):
         data = example_dmo_data.copy()
         # With alternative names
         agg = MobilisedAggregator().aggregate(data)
         # Without alternative names
-        agg_original = MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(data)
+        agg_original = MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
+            data, expected_groups=example_dmo_reference.index
+        )
 
         assert len(set(agg.aggregated_data_.columns).intersection(set(agg_original.aggregated_data_.columns))) == 0
         assert len(agg_original.aggregated_data_.columns) == len(agg.aggregated_data_.columns)
 
     @pytest.mark.parametrize("use_original_names", [True, False])
     def test_expected_groups_zero_wb_matches_masked_day(
-        self, example_dmo_data, dummy_dmo_data_mask, use_original_names
+        self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference, use_original_names
     ):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
         mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
         mask.loc[:, "duration_s"] = False
 
         params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data | {"use_original_names": use_original_names}
-        masked_agg = MobilisedAggregator(**params).aggregate(data, wb_dmos_mask=mask)
-        observed_agg = MobilisedAggregator(**params).aggregate(data)
+        masked_agg = MobilisedAggregator(**params).aggregate(
+            data, wb_dmos_mask=mask, expected_groups=example_dmo_reference.index
+        )
+        observed_agg = MobilisedAggregator(**params).aggregate(data, expected_groups=example_dmo_reference.index)
 
         expected_groups = pd.MultiIndex.from_arrays(
             [
@@ -236,13 +249,19 @@ class TestMobilisedAggregator:
 
     @pytest.mark.parametrize("use_original_names", [True, False])
     @pytest.mark.parametrize("empty_kind", ["typed", "object_columns", "with_empty_mask"])
-    def test_expected_groups_empty_wb_dmos(self, example_dmo_data, dummy_dmo_data_mask, use_original_names, empty_kind):
+    def test_expected_groups_empty_wb_dmos(
+        self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference, use_original_names, empty_kind
+    ):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
         mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
         mask.loc[:, "duration_s"] = False
 
         params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data | {"use_original_names": use_original_names}
-        masked_row = MobilisedAggregator(**params).aggregate(data, wb_dmos_mask=mask).aggregated_data_
+        masked_row = (
+            MobilisedAggregator(**params)
+            .aggregate(data, wb_dmos_mask=mask, expected_groups=example_dmo_reference.index)
+            .aggregated_data_
+        )
 
         expected_groups = pd.MultiIndex.from_arrays(
             [
@@ -353,8 +372,8 @@ class TestMobilisedAggregator:
         # Empty expected_groups still keeps observed groups
         empty_expected = expected_with_dups[:0]
         agg_empty_exp = MobilisedAggregator(**params).aggregate(data, expected_groups=empty_expected)
-        agg_default = MobilisedAggregator(**params).aggregate(data)
-        assert_frame_equal(agg_empty_exp.aggregated_data_, agg_default.aggregated_data_)
+        agg_observed_only = MobilisedAggregator(**params).aggregate(data, expected_groups=data)
+        assert_frame_equal(agg_empty_exp.aggregated_data_, agg_observed_only.aggregated_data_)
 
     def test_expected_groups_partial_columns_without_duration(self, example_dmo_data):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"}).drop(columns=["duration_s"])
@@ -377,6 +396,11 @@ class TestMobilisedAggregator:
         assert agg.aggregated_data_["wbsteps_all_sum"].dtype == "Int64"
         assert agg.aggregated_data_["turns_all_sum"].dtype == "Int64"
         assert pd.isna(agg.aggregated_data_.loc[("T1", "12345", "2023-01-02"), "cadence_all_avg"])
+
+    @pytest.mark.parametrize("groupby", [["measurement_date"], ["visit_type", "participant_id", "measurement_date"]])
+    def test_expected_groups_required_when_groupby_set(self, example_dmo_data, groupby):
+        with pytest.raises(ValueError, match="expected_groups"):
+            MobilisedAggregator(groupby=groupby).aggregate(example_dmo_data)
 
     @pytest.mark.parametrize("groupby", [None, []])
     def test_expected_groups_raises_when_groupby_disabled(self, example_dmo_data, groupby):
@@ -543,14 +567,17 @@ class TestMobilisedAggregator:
         mask = wb_dmos.notna()
         mask["duration_s"] = False
 
-        # Populated without expected_groups preserves float dtype
-        agg_pop = MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos)
+        # Ungrouped call without expected_groups preserves float dtype
+        agg_pop = MobilisedAggregator(groupby=None).aggregate(wb_dmos)
         assert agg_pop.aggregated_data_["total_walking_duration_min"].dtype == float_dtype
         assert agg_pop.aggregated_data_["wb_30__walking_speed_mps__avg"].dtype == float_dtype
 
         # Expected-only zero-WB group matches masked-day dtypes and values
+        day1 = pd.Index(["2023-01-01"], dtype="string", name="measurement_date")
         masked_row = (
-            MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos, wb_dmos_mask=mask).aggregated_data_
+            MobilisedAggregator(groupby=["measurement_date"])
+            .aggregate(wb_dmos, wb_dmos_mask=mask, expected_groups=day1)
+            .aggregated_data_
         )
         expected = pd.Index(["2023-01-01", "2023-01-02"], dtype="string", name="measurement_date")
         agg_exp = MobilisedAggregator(groupby=["measurement_date"]).aggregate(wb_dmos, expected_groups=expected)
@@ -594,6 +621,9 @@ class TestBaseAggregator:
                 return self
 
         wb = pd.DataFrame({"day": ["2023-01-01"], "duration_s": [15.0]})
+        with pytest.raises(ValueError, match="expected_groups"):
+            _DummyAggregator(groupby=["day"]).aggregate(wb)
+
         expected = pd.Index(["2023-01-01", "2023-01-02"], name="day")
         result = _DummyAggregator(groupby=["day"]).aggregate(wb, expected_groups=expected)
         assert list(result.aggregated_data_.index) == ["2023-01-01", "2023-01-02"]

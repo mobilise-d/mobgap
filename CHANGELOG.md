@@ -8,10 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add optional `expected_groups` parameter to `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` accepting
-  a `pandas.Index`, `pandas.MultiIndex`, or `pandas.DataFrame` matching `groupby` so processed groups with zero
-  detected walking bouts (including when `wb_dmos` has zero rows) remain present in `aggregated_data_` with `0` for
-  count and sum columns and `NaN` for gait-quality metrics.
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
@@ -43,6 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
+  `expected_groups` parameter (accepting a `pandas.Index`, `pandas.MultiIndex`, or `pandas.DataFrame` matching
+  `groupby`) and require it whenever `groupby` is set (`groupby=None` continues to work with `expected_groups=None`).
+  Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
+  `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
+  using `groupby` (including `MobilisedAggregator.PredefinedParameters.cvs_dmo_data`) must pass `expected_groups`
+  containing all processed, eligible groups (for example, valid wear-time days); to reproduce the previous
+  observed-groups-only behavior, pass `expected_groups=wb_dmos`.
 - Remove the `intervaltree` runtime dependency by replacing its remaining interval overlap and intersection
   operations in `categorize_intervals_per_sample`, `categorize_intervals`, `GsdIonescu`, and
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now

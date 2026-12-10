@@ -435,9 +435,9 @@ per_wb_params_mask.T
 # step after processing all recordings.
 #
 # Here, we perform it per recording and calculate a single values from all the WBs.
-# When aggregating across multiple recordings or days using ``groupby`` instead of ``single_recording``, pass
-# ``expected_groups`` (see :ref:`mobilised_aggregator_example`) so processed groups with zero detected walking bouts
-# are preserved in the aggregated output.
+# When aggregating across multiple recordings or days using ``groupby`` instead of ``single_recording``,
+# ``expected_groups`` is required (see :ref:`mobilised_aggregator_example`) so processed groups with zero detected
+# walking bouts are preserved in the aggregated output.
 from mobgap.aggregation import MobilisedAggregator
 
 agg = MobilisedAggregator(
