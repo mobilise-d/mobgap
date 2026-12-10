@@ -57,6 +57,20 @@ def load_keras_weartime_model(model_path: str | PathLike[str]) -> Any:
     return keras.models.load_model(model_path)
 
 
+@lru_cache(maxsize=8)
+def _cached_traced_inference(model: Any, window_samples: int, n_channels: int, jit_compile: bool) -> Any:
+    """Cache a traced inference graph per model and input shape across chunks and recordings."""
+
+    @tf.function(
+        input_signature=[tf.TensorSpec((None, window_samples, n_channels), tf.float32)],
+        jit_compile=jit_compile,
+    )
+    def infer(batch: Any) -> Any:
+        return model(batch, training=False)
+
+    return infer
+
+
 def _iter_window_batches(
     data: pd.DataFrame,
     config: WearTimeModelConfig,
@@ -162,20 +176,20 @@ class KerasWeartimeModel(Algorithm):
         self.sampling_rate_hz = sampling_rate_hz
         self.window_samples_, self.step_samples_ = self.model_config.window_parameters(self.overlap)
         self.window_start_end_ = window_start_end(len(data), self.window_samples_, self.step_samples_)
-        probability_batches = []
-        predict = None
-        for windows, _ in _iter_window_batches(
-            data, self.model_config, overlap=self.overlap, window_chunk_size=self.window_chunk_size
-        ):
-            if predict is None:
-                predict = self._make_predict_function()
-            probabilities = predict(windows)
-            probability_batches.append(np.asarray(probabilities).reshape(-1))
-        self.window_probabilities_ = (
-            np.concatenate(probability_batches).astype(np.float32, copy=False)
-            if probability_batches
-            else np.empty(0, dtype=np.float32)
-        )
+        if self.window_chunk_size < 1:
+            raise ValueError("window_chunk_size must be at least one.")
+        if not len(self.window_start_end_):
+            self.window_probabilities_ = np.empty(0, dtype=np.float32)
+            self.window_predictions_ = np.empty(0, dtype=np.int32)
+            return self
+        predict = self._make_predict_function()
+        probability_batches = [
+            np.asarray(predict(windows)).reshape(-1)
+            for windows, _ in _iter_window_batches(
+                data, self.model_config, overlap=self.overlap, window_chunk_size=self.window_chunk_size
+            )
+        ]
+        self.window_probabilities_ = np.concatenate(probability_batches).astype(np.float32, copy=False)
         self.window_predictions_ = (self.window_probabilities_ >= self.prediction_threshold).astype(np.int32)
         return self
 
@@ -248,14 +262,12 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         ):
             return super()._make_predict_function()
 
-        @tf.function(
-            input_signature=[
-                tf.TensorSpec((None, self.window_samples_, len(self.model_config.sensor_cols)), tf.float32)
-            ],
-            jit_compile=self.model.jit_compile,
+        infer = _cached_traced_inference(
+            self.model,
+            self.window_samples_,
+            len(self.model_config.sensor_cols),
+            bool(self.model.jit_compile),
         )
-        def infer(batch: Any) -> Any:
-            return self.model(batch, training=False)
 
         def predict(windows: np.ndarray) -> np.ndarray:
             return np.concatenate(

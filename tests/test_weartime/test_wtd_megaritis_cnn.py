@@ -171,8 +171,14 @@ class TestKerasWeartimeModel:
         ).run(data, sampling_rate_hz=1)
         before = custom_hash(model.get_params())
         actual = model.run(data, sampling_rate_hz=1)
+        from mobgap.weartime.cnn import _model as cnn_model_module
 
+        hits_before = cnn_model_module._cached_traced_inference.cache_info().hits
+        repeated = model.run(data, sampling_rate_hz=1)
+
+        assert cnn_model_module._cached_traced_inference.cache_info().hits == hits_before + 1
         assert_allclose(actual.window_probabilities_, reference.window_probabilities_, rtol=1e-6, atol=1e-7)
+        assert_allclose(repeated.window_probabilities_, reference.window_probabilities_, rtol=1e-6, atol=1e-7)
         assert_array_equal(actual.window_predictions_, reference.window_predictions_)
         assert_array_equal(actual.window_start_end_, reference.window_start_end_)
         assert custom_hash(model.get_params()) == before
