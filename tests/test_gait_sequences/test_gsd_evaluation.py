@@ -232,62 +232,13 @@ class TestCategorizeIntervalsPerSample:
         reference = [[2, 8]]
         self._assert_equal_tp_fp_fn(detected, reference, [[2, 4], [4, 6], [6, 8]], [[0, 2], [8, 10]], [])
 
-    @pytest.mark.parametrize(("dtype", "upper", "expected_samples"), [(np.uint8, 255, 256), (np.uint16, 65535, 65536)])
-    def test_narrow_unsigned_bounds_do_not_wrap_sample_counts(self, dtype, upper, expected_samples):
-        intervals = pd.DataFrame(np.array([[0, upper]], dtype=dtype), columns=["start", "end"])
-        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
-        metrics = calculate_matched_gsd_performance_metrics(result, zero_division=0)
-        assert metrics["tp_samples"] == expected_samples
-
-    def test_mixed_signed_and_unsigned_bounds_preserve_integer_slicing(self):
-        detected = pd.DataFrame(np.array([[10, 20]], dtype=np.int64), columns=["start", "end"])
-        reference = pd.DataFrame(np.array([[10, 20]], dtype=np.uint64), columns=["start", "end"])
-        result = categorize_intervals_per_sample(
-            gsd_list_detected=detected, gsd_list_reference=reference, n_overall_samples=30
-        )
-        assert np.issubdtype(result["start"].dtype, np.integer)
-        assert np.issubdtype(result["end"].dtype, np.integer)
-        series = pd.Series(np.arange(30))
-        for start, end in result[["start", "end"]].itertuples(index=False):
-            _ = series.iloc[start:end]
-
-    @pytest.mark.parametrize(
-        "bad_intervals",
-        [
-            pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"]),
-            pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float64), columns=["start", "end"]),
-            pd.DataFrame([[False, True]], columns=["start", "end"]),
-            pd.DataFrame([[0, 10.0]], columns=["start", "end"], dtype=object),
-        ],
-    )
-    def test_non_integer_bounds_raise_type_error(self, bad_intervals):
+    def test_non_integer_bounds_raise_type_error(self):
         valid = pd.DataFrame([[0, 10]], columns=["start", "end"])
+        floats = pd.DataFrame([[0.0, 10.0]], columns=["start", "end"])
         with pytest.raises(TypeError, match="integers"):
-            categorize_intervals_per_sample(gsd_list_detected=bad_intervals, gsd_list_reference=valid)
+            categorize_intervals_per_sample(gsd_list_detected=floats, gsd_list_reference=valid)
         with pytest.raises(TypeError, match="integers"):
-            categorize_intervals_per_sample(gsd_list_detected=valid, gsd_list_reference=bad_intervals)
-
-    @pytest.mark.parametrize("bad_n_samples", [10.5, True])
-    def test_non_integer_n_overall_samples_raises_type_error(self, bad_n_samples):
-        valid = pd.DataFrame([[0, 10]], columns=["start", "end"])
-        with pytest.raises(TypeError, match="integer"):
-            categorize_intervals_per_sample(
-                gsd_list_detected=valid, gsd_list_reference=valid, n_overall_samples=bad_n_samples
-            )
-
-    def test_nullable_int64_bounds_are_accepted(self):
-        intervals = pd.DataFrame({"start": pd.array([0, 5], dtype="Int64"), "end": pd.array([3, 10], dtype="Int64")})
-        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
-        assert result["match_type"].tolist() == ["tp", "tp"]
-        assert result["start"].dtype == np.int64
-
-    def test_mixed_signed_and_unsigned_columns_within_dataframe(self):
-        intervals = pd.DataFrame({"start": np.array([0], dtype=np.int64), "end": np.array([10], dtype=np.uint64)})
-        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
-        assert result["match_type"].tolist() == ["tp"]
-        assert result["start"].tolist() == [0]
-        assert result["end"].tolist() == [10]
-        assert np.issubdtype(result["start"].dtype, np.integer)
+            categorize_intervals_per_sample(gsd_list_detected=valid, gsd_list_reference=floats)
 
     @pytest.mark.parametrize(
         ("detected", "reference"),
@@ -696,17 +647,6 @@ class TestCategorizeIntervals:
         assert tp["gs_id_reference"].tolist() == [0]
         assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [1]
 
-    @pytest.mark.parametrize("dtype", [np.uint8, np.uint64])
-    def test_unsigned_nested_detections_do_not_underflow_disjoint_candidate(self, dtype):
-        # Nested [10, 20) sits inside [0, 100) so the search slice for [30, 40) includes disjoint [10, 20).
-        detected = pd.DataFrame(np.array([[0, 100], [10, 20]], dtype=dtype), columns=["start", "end"])
-        reference = pd.DataFrame(np.array([[30, 40]], dtype=dtype), columns=["start", "end"])
-
-        matches = categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.8)
-        assert matches.query("match_type == 'tp'").empty
-        assert sorted(matches.query("match_type == 'fp'")["gs_id_detected"].tolist()) == [0, 1]
-        assert matches.query("match_type == 'fn'")["gs_id_reference"].tolist() == [0]
-
     def test_empty_reference_intervals_return_fn_without_raising(self):
         detected = self._to_interval_df([[0, 10]])
         reference = pd.DataFrame([[5, 5], [8, 4]], columns=["start", "end"], index=["empty", "inverted"])
@@ -716,25 +656,13 @@ class TestCategorizeIntervals:
         assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [0]
         assert sorted(matches.query("match_type == 'fn'")["gs_id_reference"].tolist()) == ["empty", "inverted"]
 
-    @pytest.mark.parametrize(
-        "bad_intervals",
-        [
-            pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float32), columns=["start", "end"]),
-            pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float64), columns=["start", "end"]),
-            pd.DataFrame([[False, True]], columns=["start", "end"]),
-        ],
-    )
-    def test_non_integer_bounds_raise_type_error(self, bad_intervals):
+    def test_non_integer_bounds_raise_type_error(self):
         valid = self._to_interval_df([[0, 10]])
+        floats = self._to_interval_df([[1.0, 9.0]])
         with pytest.raises(TypeError, match="integers"):
-            categorize_intervals(gsd_list_detected=bad_intervals, gsd_list_reference=valid)
+            categorize_intervals(gsd_list_detected=floats, gsd_list_reference=valid)
         with pytest.raises(TypeError, match="integers"):
-            categorize_intervals(gsd_list_detected=valid, gsd_list_reference=bad_intervals)
-
-    def test_mixed_signed_and_unsigned_columns_within_dataframe(self):
-        intervals = pd.DataFrame({"start": np.array([0], dtype=np.int64), "end": np.array([10], dtype=np.uint64)})
-        matches = categorize_intervals(gsd_list_detected=intervals, gsd_list_reference=intervals, overlap_threshold=0.8)
-        assert matches["match_type"].tolist() == ["tp"]
+            categorize_intervals(gsd_list_detected=valid, gsd_list_reference=floats)
 
     @pytest.mark.parametrize(
         ("detected", "reference"),

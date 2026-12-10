@@ -19,7 +19,7 @@ from mobgap.data_transform import (
     SavgolFilter,
     chain_transformers,
 )
-from mobgap.gait_sequences._intervals import _ensure_integer_intervals, _sweep_interval_states
+from mobgap.gait_sequences._intervals import _sweep_interval_states
 from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_docfiller
 from mobgap.utils.array_handling import (
     bool_array_to_start_end_array,
@@ -629,16 +629,10 @@ def find_intersections(intervals_a: np.ndarray, intervals_b: np.ndarray) -> np.n
     """
     arr_a = np.asarray(intervals_a)
     arr_b = np.asarray(intervals_b)
-    if arr_a.size > 0:
-        if arr_a.ndim != 2 or arr_a.shape[1] != 2:
-            raise ValueError("`intervals_a` and `intervals_b` must be 2D arrays with shape (n, 2).")
-        arr_a = _ensure_integer_intervals(arr_a)
-    if arr_b.size > 0:
-        if arr_b.ndim != 2 or arr_b.shape[1] != 2:
-            raise ValueError("`intervals_a` and `intervals_b` must be 2D arrays with shape (n, 2).")
-        arr_b = _ensure_integer_intervals(arr_b)
     if arr_a.size == 0 or arr_b.size == 0:
         return np.array([])
+    if arr_a.ndim != 2 or arr_a.shape[1] != 2 or arr_b.ndim != 2 or arr_b.shape[1] != 2:
+        raise ValueError("`intervals_a` and `intervals_b` must be 2D arrays with shape (n, 2).")
 
     starts, ends, states = _sweep_interval_states(arr_a, arr_b)
     both = states == 3
