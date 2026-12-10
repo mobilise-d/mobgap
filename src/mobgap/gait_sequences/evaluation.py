@@ -304,7 +304,7 @@ def categorize_intervals_per_sample(
             return pd.DataFrame([[0, n_overall_samples - 1, "tn"]], columns=["start", "end", "match_type"])
         return pd.DataFrame(columns=["start", "end", "match_type"])
 
-    seg_starts, seg_ends = _promote_integer_bounds(seg_starts, seg_ends, n_overall_samples)
+    seg_starts, seg_ends = _promote_bounds_for_counts(seg_starts, seg_ends, n_overall_samples)
 
     if n_overall_samples is None:
         mask = seg_states != 0
@@ -356,22 +356,23 @@ def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samp
         )
 
 
-def _promote_integer_bounds(
+def _promote_bounds_for_counts(
     starts: np.ndarray,
     ends: np.ndarray,
     n_overall_samples: Optional[int],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Promote narrow or unsigned integer bounds so ``end - start + 1`` cannot wrap."""
+    """Promote narrow numeric bounds so TN boundaries and ``end - start + 1`` do not lose precision."""
+    if np.issubdtype(starts.dtype, np.floating):
+        if starts.dtype.itemsize < 8:
+            return starts.astype(np.float64), ends.astype(np.float64)
+        return starts, ends
     if not np.issubdtype(starts.dtype, np.integer):
         return starts, ends
     int64_max = np.iinfo(np.int64).max
     max_val = int(ends.max())
     if n_overall_samples is not None:
         max_val = max(max_val, n_overall_samples)
-    if np.issubdtype(starts.dtype, np.unsignedinteger):
-        target_dtype = np.int64 if max_val < int64_max else object
-        return starts.astype(target_dtype), ends.astype(target_dtype)
-    if starts.dtype.itemsize < 8 or max_val >= int64_max:
+    if np.issubdtype(starts.dtype, np.unsignedinteger) or starts.dtype.itemsize < 8 or max_val >= int64_max:
         target_dtype = np.int64 if max_val < int64_max else object
         return starts.astype(target_dtype), ends.astype(target_dtype)
     return starts, ends

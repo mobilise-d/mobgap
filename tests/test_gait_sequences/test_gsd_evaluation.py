@@ -251,6 +251,18 @@ class TestCategorizeIntervalsPerSample:
         for start, end in result[["start", "end"]].itertuples(index=False):
             _ = series.iloc[start:end]
 
+    def test_float32_bounds_preserve_large_tn_endpoint_precision(self):
+        intervals = pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"])
+        result = categorize_intervals_per_sample(
+            gsd_list_detected=intervals,
+            gsd_list_reference=intervals,
+            n_overall_samples=16_777_218,
+        )
+        tn = result.query("match_type == 'tn'")
+        assert len(tn) == 1
+        assert tn["end"].iloc[0] == 16_777_217.0
+        assert result["end"].dtype == np.float64
+
     @pytest.mark.parametrize(
         ("detected", "reference"),
         [
