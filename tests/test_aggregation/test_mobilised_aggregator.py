@@ -188,3 +188,228 @@ class TestMobilisedAggregator:
 
         assert len(set(agg.aggregated_data_.columns).intersection(set(agg_original.aggregated_data_.columns))) == 0
         assert len(agg_original.aggregated_data_.columns) == len(agg.aggregated_data_.columns)
+
+    @pytest.mark.parametrize("use_original_names", [True, False])
+    def test_expected_groups_zero_wb_matches_masked_day(
+        self, example_dmo_data, dummy_dmo_data_mask, use_original_names
+    ):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
+        mask.loc[:, "duration_s"] = False
+
+        params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data | {"use_original_names": use_original_names}
+        masked_agg = MobilisedAggregator(**params).aggregate(data, wb_dmos_mask=mask)
+        observed_agg = MobilisedAggregator(**params).aggregate(data)
+
+        expected_groups = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1", "T1"], dtype="string"),
+                pd.Index(["12345", "12345"], dtype="string"),
+                pd.Index(["2023-01-01", "2023-01-02"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+        agg = MobilisedAggregator(**params).aggregate(data, expected_groups=expected_groups)
+
+        assert agg.aggregated_data_.index.equals(expected_groups)
+        assert_frame_equal(
+            agg.aggregated_data_.loc[[("T1", "12345", "2023-01-01")]],
+            observed_agg.aggregated_data_,
+        )
+        expected_zero_row = masked_agg.aggregated_data_.copy()
+        expected_zero_row.index = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1"], dtype="string"),
+                pd.Index(["12345"], dtype="string"),
+                pd.Index(["2023-01-02"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+        assert_frame_equal(
+            agg.aggregated_data_.loc[[("T1", "12345", "2023-01-02")]],
+            expected_zero_row,
+        )
+        assert agg.filtered_wb_dmos_.shape == data.shape
+
+    @pytest.mark.parametrize("use_original_names", [True, False])
+    @pytest.mark.parametrize("empty_kind", ["typed", "object_columns", "with_empty_mask"])
+    def test_expected_groups_empty_wb_dmos(self, example_dmo_data, dummy_dmo_data_mask, use_original_names, empty_kind):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
+        mask.loc[:, "duration_s"] = False
+
+        params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data | {"use_original_names": use_original_names}
+        masked_row = MobilisedAggregator(**params).aggregate(data, wb_dmos_mask=mask).aggregated_data_
+
+        expected_groups = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1", "T1"], dtype="string"),
+                pd.Index(["12345", "12345"], dtype="string"),
+                pd.Index(["2023-01-02", "2023-01-01"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+
+        if empty_kind == "typed":
+            empty_data = data.iloc[0:0].copy()
+            empty_mask = None
+        elif empty_kind == "object_columns":
+            empty_data = pd.DataFrame(columns=[*data.index.names, *data.columns])
+            empty_mask = None
+        else:
+            empty_data = data.iloc[0:0].copy()
+            empty_mask = mask.iloc[0:0].copy()
+
+        agg = MobilisedAggregator(**params).aggregate(
+            empty_data,
+            wb_dmos_mask=empty_mask,
+            expected_groups=expected_groups,
+        )
+
+        sorted_expected = expected_groups.sort_values()
+        expected_df = pd.concat([masked_row, masked_row])
+        expected_df.index = sorted_expected
+        assert_frame_equal(agg.aggregated_data_, expected_df)
+        assert agg.filtered_wb_dmos_.empty
+
+    def test_expected_groups_input_formats(self, example_dmo_data):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+
+        idx_expected = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1", "T1"], dtype="string"),
+                pd.Index(["12345", "12345"], dtype="string"),
+                pd.Index(["2023-01-01", "2023-01-02"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+        reordered_idx = idx_expected.reorder_levels(["measurement_date", "visit_type", "participant_id"])
+        df_columns = pd.DataFrame(
+            {
+                "visit_type": pd.Series(["T1", "T1"], dtype="string"),
+                "participant_id": pd.Series(["12345", "12345"], dtype="string"),
+                "measurement_date": pd.Series(["2023-01-01", "2023-01-02"], dtype="string"),
+                "wear_time_min": [720.0, 680.0],
+            }
+        )
+        df_index = pd.DataFrame({"wear_time_min": [720.0, 680.0]}, index=idx_expected)
+        df_mixed = pd.DataFrame(
+            {"measurement_date": pd.array(["2023-01-01", "2023-01-02"], dtype="string")},
+            index=idx_expected.droplevel("measurement_date"),
+        )
+
+        df_columns_before = df_columns.copy()
+        baseline = MobilisedAggregator(**params).aggregate(data, expected_groups=idx_expected).aggregated_data_
+        assert baseline.index.equals(idx_expected)
+        for candidate in [reordered_idx, df_columns, df_index, df_mixed]:
+            result = MobilisedAggregator(**params).aggregate(data, expected_groups=candidate).aggregated_data_
+            assert_frame_equal(result, baseline)
+        assert_frame_equal(df_columns, df_columns_before)
+
+    def test_expected_groups_single_groupby_column(self, example_dmo_data):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        params = {"groupby": ["measurement_date"], "unique_wb_id_column": "wb_id", "use_original_names": False}
+
+        idx_1d = pd.Index(["2023-01-01", "2023-01-02"], dtype="string", name="measurement_date")
+        idx_multi_1lvl = pd.MultiIndex.from_arrays([idx_1d], names=["measurement_date"])
+        df_1d = pd.DataFrame({"measurement_date": idx_1d, "valid": [True, True]})
+
+        res_1d = MobilisedAggregator(**params).aggregate(data, expected_groups=idx_1d).aggregated_data_
+        res_multi = MobilisedAggregator(**params).aggregate(data, expected_groups=idx_multi_1lvl).aggregated_data_
+        res_df = MobilisedAggregator(**params).aggregate(data, expected_groups=df_1d).aggregated_data_
+
+        assert res_1d.index.equals(idx_1d)
+        assert res_1d.loc["2023-01-02", "wb_all__count"] == 0
+        assert res_1d.loc["2023-01-02", "total_walking_duration_min"] == 0.0
+        assert pd.isna(res_1d.loc["2023-01-02", "wb_all__duration_s__avg"])
+        assert_frame_equal(res_multi, res_1d)
+        assert_frame_equal(res_df, res_1d)
+
+    def test_expected_groups_union_deduplication_and_empty_expected(self, example_dmo_data):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
+        params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+
+        # Expected groups containing only a new group (observed group must still be kept) + duplicates
+        expected_with_dups = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1", "T1"], dtype="string"),
+                pd.Index(["12345", "12345"], dtype="string"),
+                pd.Index(["2023-01-02", "2023-01-02"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+        agg = MobilisedAggregator(**params).aggregate(data, expected_groups=expected_with_dups)
+        assert list(agg.aggregated_data_.index) == [
+            ("T1", "12345", "2023-01-01"),
+            ("T1", "12345", "2023-01-02"),
+        ]
+        assert agg.aggregated_data_.loc[("T1", "12345", "2023-01-01"), "wb_all_sum"] == len(data)
+        assert agg.aggregated_data_.loc[("T1", "12345", "2023-01-02"), "wb_all_sum"] == 0
+
+        # Empty expected_groups still keeps observed groups
+        empty_expected = expected_with_dups[:0]
+        agg_empty_exp = MobilisedAggregator(**params).aggregate(data, expected_groups=empty_expected)
+        agg_default = MobilisedAggregator(**params).aggregate(data)
+        assert_frame_equal(agg_empty_exp.aggregated_data_, agg_default.aggregated_data_)
+
+    def test_expected_groups_partial_columns_without_duration(self, example_dmo_data):
+        data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"}).drop(columns=["duration_s"])
+        params = MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+        expected_groups = pd.MultiIndex.from_arrays(
+            [
+                pd.Index(["T1", "T1"], dtype="string"),
+                pd.Index(["12345", "12345"], dtype="string"),
+                pd.Index(["2023-01-01", "2023-01-02"], dtype="string"),
+            ],
+            names=["visit_type", "participant_id", "measurement_date"],
+        )
+        with pytest.warns(UserWarning):
+            agg = MobilisedAggregator(**params).aggregate(data, expected_groups=expected_groups)
+
+        assert "walkdur_all_sum" not in agg.aggregated_data_.columns
+        assert "wb_all_sum" not in agg.aggregated_data_.columns
+        assert agg.aggregated_data_.loc[("T1", "12345", "2023-01-02"), "wbsteps_all_sum"] == 0
+        assert agg.aggregated_data_.loc[("T1", "12345", "2023-01-02"), "turns_all_sum"] == 0
+        assert agg.aggregated_data_["wbsteps_all_sum"].dtype == "Int64"
+        assert agg.aggregated_data_["turns_all_sum"].dtype == "Int64"
+        assert pd.isna(agg.aggregated_data_.loc[("T1", "12345", "2023-01-02"), "cadence_all_avg"])
+
+    @pytest.mark.parametrize("groupby", [None, []])
+    def test_expected_groups_raises_when_groupby_disabled(self, example_dmo_data, groupby):
+        expected_groups = pd.Index(["2023-01-01"], name="measurement_date")
+        with pytest.raises(ValueError, match="groupby"):
+            MobilisedAggregator(groupby=groupby).aggregate(example_dmo_data, expected_groups=expected_groups)
+
+    @pytest.mark.parametrize(
+        "bad_expected_groups",
+        [
+            pd.Index(["2023-01-01"]),  # unnamed 1D index
+            pd.MultiIndex.from_tuples([("T1", "12345", "2023-01-01")], names=["visit_type", None, "measurement_date"]),
+            pd.MultiIndex.from_tuples([("T1", "12345")], names=["visit_type", "participant_id"]),  # missing level
+            pd.MultiIndex.from_tuples(
+                [("T1", "12345", "2023-01-01", 0)],
+                names=["visit_type", "participant_id", "measurement_date", "wb_id"],
+            ),  # extra level
+            pd.MultiIndex.from_tuples(
+                [("T1", "12345", "2023-01-01")],
+                names=["visit_type", "wrong_name", "measurement_date"],
+            ),
+            pd.DataFrame({"visit_type": ["T1"], "participant_id": ["12345"]}),  # missing column
+            pd.DataFrame(
+                [["T1", "T1", "12345", "2023-01-01"]],
+                columns=["visit_type", "visit_type", "participant_id", "measurement_date"],
+            ),  # duplicate column name
+        ],
+    )
+    def test_expected_groups_raises_on_mismatched_names(self, example_dmo_data, bad_expected_groups):
+        with pytest.raises(ValueError):
+            MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
+                example_dmo_data, expected_groups=bad_expected_groups
+            )
+
+    def test_expected_groups_raises_on_invalid_type(self, example_dmo_data):
+        with pytest.raises(TypeError, match="expected_groups"):
+            MobilisedAggregator(**MobilisedAggregator.PredefinedParameters.cvs_dmo_data).aggregate(
+                example_dmo_data, expected_groups=[("T1", "12345", "2023-01-01")]
+            )

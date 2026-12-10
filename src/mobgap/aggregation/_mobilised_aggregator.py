@@ -135,6 +135,13 @@ class MobilisedAggregator(BaseAggregator):
           regarded.
         - "cadence_spm": The corresponding "cadence_spm" AND the corresponding "walking_speed_mps" are not regarded.
         - "stride_duration_s": The corresponding "stride_duration_s" is not regarded.
+    expected_groups
+        Optional expected groups to include in ``aggregated_data_`` even if they have zero walking bouts in
+        ``wb_dmos`` (e.g., valid worn days with no detected walking bouts).
+        Can be a :class:`pandas.Index` / :class:`pandas.MultiIndex` whose level names match ``groupby``, or a
+        :class:`pandas.DataFrame` whose index levels and/or columns contain all ``groupby`` names.
+        Can only be used when ``groupby`` is set.
+        Duplicate group entries are deduplicated.
 
     Attributes
     ----------
@@ -155,6 +162,13 @@ class MobilisedAggregator(BaseAggregator):
     However, there can be small differences in the second/third decimal place range in the results. This is due to
     different outputs of the quantile function in Python and R.
 
+    When ``expected_groups`` is provided, ``aggregated_data_`` includes the union of all observed groups in
+    ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
+    Groups with zero walking bouts receive ``0`` for all present count and sum parameters (``wb_all_sum``,
+    ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``, and
+    ``walkdur_all_sum``, or their alternative names when ``use_original_names=False``), matching a group whose
+    walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``, while all gait-quality summary
+    metrics remain ``NaN``.
     """
 
     ALTERNATIVE_NAMES: typing.ClassVar[dict[str, str]] = {
@@ -257,10 +271,15 @@ class MobilisedAggregator(BaseAggregator):
         "turns_all_sum",
     ]
 
+    _FLOAT_SUM_COLUMNS: typing.ClassVar = [
+        "walkdur_all_sum",
+    ]
+
     groupby: typing.Optional[typing.Sequence[str]]
     unique_wb_id_column: str
 
-    wb_dmos_mask: pd.DataFrame
+    wb_dmos_mask: typing.Optional[pd.DataFrame]
+    expected_groups: typing.Optional[typing.Union[pd.Index, pd.DataFrame]]
 
     filtered_wb_dmos_: pd.DataFrame
 
@@ -298,7 +317,8 @@ class MobilisedAggregator(BaseAggregator):
         self,
         wb_dmos: pd.DataFrame,
         *,
-        wb_dmos_mask: typing.Union[pd.DataFrame, None] = None,
+        wb_dmos_mask: typing.Optional[pd.DataFrame] = None,
+        expected_groups: typing.Optional[typing.Union[pd.Index, pd.DataFrame]] = None,
         **_: Unpack[dict[str, typing.Any]],
     ) -> Self:
         """%(aggregate_short)s.
@@ -310,11 +330,18 @@ class MobilisedAggregator(BaseAggregator):
             A boolean DataFrame with the same shape the ``wb_dmos`` indicating the validity of every measure.
             If the DataFrame contains a ``NaN`` value, this is interpreted as ``True``, assuming no checks were applied
             to this value and the corresponding measure is regarded as plausible.
+        expected_groups
+            Optional groups that should always appear in ``aggregated_data_`` even if they have zero walking bouts in
+            ``wb_dmos``.
+            Accepts a :class:`pandas.Index` / :class:`pandas.MultiIndex` matching ``groupby`` or a
+            :class:`pandas.DataFrame` containing all ``groupby`` names in its index and/or columns.
+            Requires ``groupby`` to be set.
 
         %(aggregate_return)s
         """
         self.wb_dmos = wb_dmos
         self.wb_dmos_mask = wb_dmos_mask
+        self.expected_groups = expected_groups
         groupby = self.groupby if self.groupby is None else list(self.groupby)
 
         if not any(col in self.wb_dmos.columns for col in self.INPUT_COLUMNS):
@@ -322,6 +349,8 @@ class MobilisedAggregator(BaseAggregator):
 
         if groupby and not all(col in self.wb_dmos.reset_index().columns for col in groupby):
             raise ValueError(f"Not all groupby columns {self.groupby} found in the passed dataframe.")
+
+        expected_index = self._normalize_expected_groups(expected_groups, groupby)
 
         data_correct_index = wb_dmos.reset_index().set_index([*(groupby or []), self.unique_wb_id_column]).sort_index()
 
@@ -374,6 +403,13 @@ class MobilisedAggregator(BaseAggregator):
 
         available_filters_and_aggs = self._select_aggregations(data_correct_index.columns)
         self.aggregated_data_ = self._apply_aggregations(self.filtered_wb_dmos_, groupby, available_filters_and_aggs)
+        if expected_index is not None:
+            target_index = (
+                expected_index.sort_values()
+                if self.aggregated_data_.empty
+                else self.aggregated_data_.index.union(expected_index)
+            )
+            self.aggregated_data_ = self.aggregated_data_.reindex(target_index)
         self.aggregated_data_ = self._fillna_count_columns(self.aggregated_data_)
         self.aggregated_data_ = self._convert_units(self.aggregated_data_)
 
@@ -381,6 +417,70 @@ class MobilisedAggregator(BaseAggregator):
             self.aggregated_data_ = self.aggregated_data_.rename(columns=self.ALTERNATIVE_NAMES, errors="ignore")
 
         return self
+
+    @classmethod
+    def _normalize_expected_groups(
+        cls,
+        expected_groups: typing.Optional[typing.Union[pd.Index, pd.DataFrame]],
+        groupby: typing.Optional[list[str]],
+    ) -> typing.Optional[pd.Index]:
+        if expected_groups is None:
+            return None
+
+        if not groupby:
+            raise ValueError("`expected_groups` can only be used when `groupby` is set.")
+
+        if isinstance(expected_groups, pd.Index):
+            return cls._normalize_expected_groups_index(expected_groups, groupby)
+        if isinstance(expected_groups, pd.DataFrame):
+            return cls._normalize_expected_groups_dataframe(expected_groups, groupby)
+
+        raise TypeError(
+            f"`expected_groups` must be a pandas Index, MultiIndex, or DataFrame, got {type(expected_groups).__name__}."
+        )
+
+    @staticmethod
+    def _normalize_expected_groups_index(expected_groups: pd.Index, groupby: list[str]) -> pd.Index:
+        level_names = list(expected_groups.names)
+        if any(name is None for name in level_names):
+            raise ValueError(
+                f"`expected_groups` index levels must all be named and match `groupby` ({groupby}), got {level_names}."
+            )
+        if len(level_names) != len(groupby) or set(level_names) != set(groupby):
+            raise ValueError(f"`expected_groups` index level names {level_names} do not match `groupby` ({groupby}).")
+        if len(groupby) == 1:
+            index = (
+                expected_groups.get_level_values(0) if isinstance(expected_groups, pd.MultiIndex) else expected_groups
+            )
+        else:
+            index = expected_groups.reorder_levels(groupby) if level_names != groupby else expected_groups
+        return index.unique()
+
+    @staticmethod
+    def _normalize_expected_groups_dataframe(expected_groups: pd.DataFrame, groupby: list[str]) -> pd.Index:
+        available = set(expected_groups.columns) | {n for n in expected_groups.index.names if n is not None}
+        missing = [col for col in groupby if col not in available]
+        if missing:
+            raise ValueError(f"Not all groupby columns {groupby} found in `expected_groups` (missing: {missing}).")
+
+        arrays = []
+        for col in groupby:
+            if col in expected_groups.columns:
+                col_values = expected_groups[col]
+                if isinstance(col_values, pd.DataFrame):
+                    raise ValueError(f"Column '{col}' appears multiple times in `expected_groups`.")
+                arrays.append(col_values)
+            else:
+                if expected_groups.index.names.count(col) > 1:
+                    raise ValueError(f"Index level '{col}' appears multiple times in `expected_groups`.")
+                arrays.append(expected_groups.index.get_level_values(col))
+
+        index = (
+            pd.Index(arrays[0], name=groupby[0])
+            if len(groupby) == 1
+            else pd.MultiIndex.from_arrays(arrays, names=groupby)
+        )
+        return index.unique()
 
     def _select_aggregations(
         self, data_columns: list[str]
@@ -426,14 +526,25 @@ class MobilisedAggregator(BaseAggregator):
         return pd.concat(aggregated_results, axis=1)
 
     def _fillna_count_columns(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Replace "NaN" values with 0.
+        """Replace "NaN" values with 0 for count and sum parameters and normalize output dtypes.
 
-        All "count" parameters are NaN, when no walking bouts of the respective duration are available in a group.
-        We replace them with 0.
+        All count parameters are ``NaN`` when no walking bouts of the respective duration are available in a group,
+        and float sum parameters (such as ``walkdur_all_sum``) are ``NaN`` for zero-walking-bout groups added via
+        ``expected_groups``. We replace them with 0 and ensure consistent numeric dtypes even when ``wb_dmos`` is
+        empty.
         """
         count_columns = [col for col in self._COUNT_COLUMNS if col in data.columns]
-        data.loc[:, count_columns] = data.loc[:, count_columns].fillna(0)
-        return data.astype(dict.fromkeys(count_columns, "Int64"))
+        float_sum_columns = [col for col in self._FLOAT_SUM_COLUMNS if col in data.columns]
+        metric_columns = [col for col in data.columns if col not in count_columns and col not in float_sum_columns]
+
+        for col in count_columns:
+            data[col] = pd.to_numeric(data[col]).fillna(0).astype("Int64")
+        for col in float_sum_columns:
+            data[col] = pd.to_numeric(data[col]).fillna(0.0).astype("float64")
+        for col in metric_columns:
+            if not pd.api.types.is_float_dtype(data[col]):
+                data[col] = data[col].astype("float64")
+        return data
 
     def _convert_units(self, data: pd.DataFrame) -> pd.DataFrame:
         """Convert the units of the aggregated data to the desired output units."""
