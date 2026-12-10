@@ -8,10 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add optional `expected_groups` parameter to `MobilisedAggregator.aggregate` accepting a `pandas.Index`,
-  `pandas.MultiIndex`, or `pandas.DataFrame` matching `groupby` so processed groups with zero detected walking bouts
-  (including when `wb_dmos` has zero rows) remain present in `aggregated_data_` with `0` for count and sum columns
-  and `NaN` for gait-quality metrics.
+- Add optional `expected_groups` parameter to `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` accepting
+  a `pandas.Index`, `pandas.MultiIndex`, or `pandas.DataFrame` matching `groupby` so processed groups with zero
+  detected walking bouts (including when `wb_dmos` has zero rows) remain present in `aggregated_data_` with `0` for
+  count and sum columns and `NaN` for gait-quality metrics.
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.

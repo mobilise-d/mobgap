@@ -1,3 +1,5 @@
+import inspect
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -6,6 +8,7 @@ from tpcp.testing import TestAlgorithmMixin
 
 from mobgap import PROJECT_ROOT
 from mobgap.aggregation import MobilisedAggregator
+from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
 
 DATA_PATH = PROJECT_ROOT / "example_data/original_results/mobilised_aggregator"
 
@@ -554,3 +557,44 @@ class TestMobilisedAggregator:
         expected_zero = masked_row.copy()
         expected_zero.index = pd.Index(["2023-01-02"], dtype="string", name="measurement_date")
         assert_frame_equal(agg_exp.aggregated_data_.loc[["2023-01-02"]], expected_zero)
+
+
+class TestBaseAggregator:
+    def test_expected_groups_interface_and_subclass_helpers(self):
+        sig = inspect.signature(BaseAggregator.aggregate)
+        assert "expected_groups" in sig.parameters
+        assert sig.parameters["expected_groups"].default is None
+        assert sig.parameters["expected_groups"].kind is inspect.Parameter.KEYWORD_ONLY
+
+        @base_aggregator_docfiller
+        class _DummyAggregator(BaseAggregator):
+            """Dummy aggregator.
+
+            Other Parameters
+            ----------------
+            %(other_parameters)s
+
+            Attributes
+            ----------
+            %(aggregated_data_)s
+            """
+
+            def __init__(self, groupby: list[str] | None = None) -> None:
+                self.groupby = groupby
+
+            def aggregate(self, wb_dmos: pd.DataFrame, *, expected_groups=None, **_):
+                self.wb_dmos = wb_dmos
+                self.expected_groups = expected_groups
+                expected_index = self._normalize_expected_groups(expected_groups, self.groupby)
+                agg = wb_dmos.groupby(self.groupby).agg(wb_count=("duration_s", "count"))
+                if expected_index is not None:
+                    agg = self._reindex_expected_groups(agg, expected_index)
+                    agg["wb_count"] = agg["wb_count"].fillna(0).astype("Int64")
+                self.aggregated_data_ = agg
+                return self
+
+        wb = pd.DataFrame({"day": ["2023-01-01"], "duration_s": [15.0]})
+        expected = pd.Index(["2023-01-01", "2023-01-02"], name="day")
+        result = _DummyAggregator(groupby=["day"]).aggregate(wb, expected_groups=expected)
+        assert list(result.aggregated_data_.index) == ["2023-01-01", "2023-01-02"]
+        assert list(result.aggregated_data_["wb_count"]) == [1, 0]
