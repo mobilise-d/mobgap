@@ -258,34 +258,34 @@ from mobgap.pipeline import GsIterator
 gs_iterator = GsIterator()
 
 for (_, gs_data), r in gs_iterator.iterate(imu_data, gait_sequences):
-    icd = icd.clone().detect(
+    icd = icd.reset().detect(
         gs_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata
     )
-    lrc = lrc.clone().predict(
+    lrc = lrc.reset().predict(
         gs_data, icd.ic_list_, sampling_rate_hz=sampling_rate_hz
     )
     r.ic_list = lrc.ic_lr_list_
-    turn = turn.clone().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
+    turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
     r.turn_list = turn.turn_list_
 
     refined_gs, refined_ic_list = refine_gs(r.ic_list)
 
     with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
-        cad = cad.clone().calculate(
+        cad = cad.reset().calculate(
             refined_gs_data,
             initial_contacts=refined_ic_list,
             sampling_rate_hz=sampling_rate_hz,
             **participant_metadata,
         )
         rr.cadence_per_sec = cad.cadence_per_sec_
-        sl = sl.clone().calculate(
+        sl = sl.reset().calculate(
             refined_gs_data,
             initial_contacts=refined_ic_list,
             sampling_rate_hz=sampling_rate_hz,
             **participant_metadata,
         )
         rr.stride_length_per_sec = sl.stride_length_per_sec_
-        speed = speed.clone().calculate(
+        speed = speed.reset().calculate(
             refined_gs_data,
             initial_contacts=refined_ic_list,
             cadence_per_sec=cad.cadence_per_sec_,

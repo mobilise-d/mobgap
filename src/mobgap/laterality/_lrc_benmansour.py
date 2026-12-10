@@ -102,7 +102,7 @@ class LrcBenMansour(BaseLRClassifier):
 
         # Low-pass the acceleration
         self.smoothed_data_ = (
-            self.smoothing_filter.clone().filter(selected_data, sampling_rate_hz=self.sampling_rate_hz).filtered_data_
+            self.smoothing_filter.reset().filter(selected_data, sampling_rate_hz=self.sampling_rate_hz).filtered_data_
         )
 
         # Take the derivative

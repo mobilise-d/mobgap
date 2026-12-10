@@ -202,7 +202,7 @@ class CadFromIc(BaseCadCalculator):
                     initial_contacts_in_seconds,
                     sec_centers,
                     self.max_interpolation_gap_s,
-                    self.step_time_smoothing.clone(),
+                    self.step_time_smoothing.reset(),
                 )
             },
             index=as_samples(sec_centers, sampling_rate_hz),
@@ -335,7 +335,7 @@ class CadFromIcDetector(CadFromIc):
                 stacklevel=3,
             )
 
-        self.ic_detector_ = self.ic_detector.clone().detect(data, sampling_rate_hz=sampling_rate_hz)
+        self.ic_detector_ = self.ic_detector.reset().detect(data, sampling_rate_hz=sampling_rate_hz)
         if len(self.internal_ic_list_) == 0:
             warnings.warn(
                 "The interal IC detector did not detect any initial contacts provided. Cad will be NaN", stacklevel=2

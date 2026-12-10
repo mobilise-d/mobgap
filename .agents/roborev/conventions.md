@@ -11,7 +11,7 @@ severity; avoid personal preferences and speculative consistency requirements.
 
 For tpcp classes, inspect unchanged constructor parameter assignment, validation
 in action methods, return-self behavior, trailing-underscore results, clone-safe
-mutable defaults, and cloning nested algorithms before execution. Preserve input
+mutable defaults, resetting nested algorithms before inference execution, and cloning before mutating/optimizing. Preserve input
 data and parameters. Check domain base-class interfaces, private implementation
 modules with public __init__/__all__ exports, absolute imports without circular
 imports, NumPy docstrings, and existing shared docfillers. Inspect meaningful

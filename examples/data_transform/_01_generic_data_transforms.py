@@ -148,12 +148,13 @@ shift_transformer.transformed_data_
 
 # %%
 # Note, that we could reuse the same instance of the transform to apply it to different data.
-# In this case, it makes sense to call ``clone()`` on the instance before calling ``transform`` to ensure that all data
-# related attributes are reset.
+# In this case, it makes sense to call ``reset()`` on the instance before calling ``transform`` to get a fresh instance
+# with all data-related result attributes cleared (without deep-copying parameters when
+# ``tpcp.config_context(runtime_safety_checks=False)`` is active).
 new_data = np.array([4, 5, 6])
 
-cloned_transformer = scale_transformer.clone().transform(new_data)
-cloned_transformer.transformed_data_
+reset_transformer = scale_transformer.reset().transform(new_data)
+reset_transformer.transformed_data_
 
 # %%
 # Chaining data transforms
@@ -191,7 +192,7 @@ class MyComplicatedAlgorithm(Algorithm):
 
     def run(self, data: pd.DataFrame) -> Self:
         pre_processed_data = (
-            self.pre_processing.clone().transform(data).transformed_data_
+            self.pre_processing.reset().transform(data).transformed_data_
         )
 
         # Here we would do something more complicated with the data

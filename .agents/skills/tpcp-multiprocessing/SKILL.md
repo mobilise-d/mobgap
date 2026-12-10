@@ -27,6 +27,7 @@ Read the official `Multiprocessing Caveats` guide first:
 ## tpcp-Specific Guidance
 
 - For global state restoration, use `tpcp.parallel.delayed` together with `register_global_parallel_callback(...)`.
+- TPCP automatically propagates `get_config()` (including `runtime_safety_checks`) through `tpcp.parallel.delayed` + `tpcp.parallel.Parallel`. With `runtime_safety_checks=False` and a threading backend, `reset()` returns shallow copies that share non-tpcp parameter objects across threads.
 - Assume runtime-applied decorators or caches are not visible in workers unless explicitly restored there.
 - If tests require a clean worker pool, shut down the reusable loky executor explicitly.
 - If debugging cost outweighs the speedup, fall back to `n_jobs=1`.

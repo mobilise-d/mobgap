@@ -134,7 +134,7 @@ per_wb_paras = {}
 aggregated_paras = {}
 
 for trial in tqdm(LabExampleDataset()):
-    pipe = meta_pipeline.clone().safe_run(trial)
+    pipe = meta_pipeline.reset().safe_run(trial)
     if not (per_wb := pipe.per_wb_parameters_).empty:
         per_wb_paras[trial.group_label] = per_wb
     if not (agg := pipe.aggregated_parameters_).empty:

@@ -109,9 +109,9 @@ class IcdIonescu(BaseIcDetector):
         n_coefficients = len(EpflGaitFilter().coefficients[0])
         len_pad = 4 * n_coefficients
         signal_downsampled_padded = np.pad(signal_downsampled, (len_pad, len_pad), "wrap")
-        # The clone() method is used in order to ensure that the new second instance is independent
+        # Use reset() to obtain a fresh filter instance for inference without mutating self.pre_filter
         acc_is_40_bpf = (
-            self.pre_filter.clone()
+            self.pre_filter.reset()
             .filter(signal_downsampled_padded, sampling_rate_hz=self._INTERNAL_FILTER_SAMPLING_RATE_HZ)
             .filtered_data_.squeeze()
         )

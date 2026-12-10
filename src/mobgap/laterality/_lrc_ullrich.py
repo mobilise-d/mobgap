@@ -348,7 +348,7 @@ class LrcUllrich(BaseLRClassifier):
         assert_is_sensor_data(data, frame="body", required_columns=["gyr_is", "gyr_pa"])
 
         gyr = data[["gyr_is", "gyr_pa"]]
-        gyr_filtered = self.smoothing_filter.clone().filter(gyr, sampling_rate_hz=sampling_rate_hz).filtered_data_
+        gyr_filtered = self.smoothing_filter.reset().filter(gyr, sampling_rate_hz=sampling_rate_hz).filtered_data_
         # We use numpy gradient instead of diff, as it preserves the shape of the input and hence, can handle ICs that
         # are close to the beginning or end of the data.
         gyr_gradient = np.gradient(gyr_filtered, axis=0)

@@ -105,7 +105,7 @@ def plot_turns(algo_with_results: TdElGohary):
     axs[1].set_title("Filtered IMU signal with raw turns and thresholds.")
     axs[1].set_ylabel("filtered gyr_is [dps]")
     filtered_data = (
-        algo_with_results.smoothing_filter.clone()
+        algo_with_results.smoothing_filter.reset()
         .filter(data[axis], sampling_rate_hz=sampling_rate_hz)
         .filtered_data_
     )
@@ -181,7 +181,7 @@ from mobgap.pipeline import GsIterator
 iterator = GsIterator()
 
 for (gs, data), result in iterator.iterate(imu_data, reference_wbs):
-    td = turning_detector.clone().detect(
+    td = turning_detector.reset().detect(
         data, sampling_rate_hz=sampling_rate_hz
     )
     result.turn_list = td.turn_list_
@@ -237,7 +237,7 @@ plot_turns(turning_detector_global)
 iterator = GsIterator()
 
 for (gs, data), result in iterator.iterate(imu_data, reference_wbs):
-    td = turning_detector.clone().detect(
+    td = turning_detector.reset().detect(
         data, sampling_rate_hz=sampling_rate_hz
     )
     result.turn_list = td.turn_list_
@@ -257,7 +257,7 @@ turns_global_per_gs
 # time to converge to the correct orientation.
 # By running it once over the entire data, these convergence period should only happen once at the beginning of the
 # entire recording and not affect the start of each gait sequence.
-ori_estimator = orientation_estimator.clone().estimate(
+ori_estimator = orientation_estimator.reset().estimate(
     imu_data, sampling_rate_hz=sampling_rate_hz
 )
 imu_data_global = ori_estimator.rotated_data_
@@ -265,7 +265,7 @@ imu_data_global = ori_estimator.rotated_data_
 iterator = GsIterator()
 
 for (gs, data), result in iterator.iterate(imu_data_global, reference_wbs):
-    td = turning_detector.clone().detect(
+    td = turning_detector.reset().detect(
         data, sampling_rate_hz=sampling_rate_hz
     )
     result.turn_list = td.turn_list_

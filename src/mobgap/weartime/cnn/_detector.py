@@ -190,7 +190,7 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         data_length = len(data)
         _validate_waking_hours(self.waking_hours)
 
-        self.model_ = self.model.clone().run(data, sampling_rate_hz=sampling_rate_hz)
+        self.model_ = self.model.reset().run(data, sampling_rate_hz=sampling_rate_hz)
 
         # Post-processing: convert window predictions to sample-level weartime
         weartime_flags, vote_counts = overlapping_window_predictions_to_sample_labels(

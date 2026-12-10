@@ -98,7 +98,7 @@ class WtdEmulationPipeline(Pipeline[BaseGaitDataset]):
             "sampling_rate_hz": sampling_rate_hz,
         }
 
-        self.algo_ = self.algo.clone().detect(single_sensor_imu_data, **kwargs)
+        self.algo_ = self.algo.reset().detect(single_sensor_imu_data, **kwargs)
 
         return self
 

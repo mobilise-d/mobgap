@@ -132,7 +132,7 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
                 ):
                     with make_orientation_context("orientation", {"label": label}):
                         rotated_data = flip_dataset(wb_data, rotation)
-                        algo = self.algo.clone().detect_correct(
+                        algo = self.algo.reset().detect_correct(
                             rotated_data, sampling_rate_hz=datapoint.sampling_rate_hz
                         )
                         result_algo_list[(wb.id, label)] = algo

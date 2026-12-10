@@ -113,12 +113,12 @@ def robust_step_para_to_sec(
         return np.full(len(sec_centers), np.nan)
 
     # 1. Smoothing
-    step_time_smooth = smoothing_filter.clone().filter(step_para).transformed_data_
+    step_time_smooth = smoothing_filter.reset().filter(step_para).transformed_data_
     # Average step time per second
     sec_start_ends = np.vstack([sec_centers - 0.5, sec_centers + 0.5]).T
     step_time_per_sec = interval_mean(ics_in_sec, step_time_smooth, sec_start_ends)
     # 2. Smoothing
-    step_time_per_sec_smooth = pd.Series(smoothing_filter.filter(step_time_per_sec).transformed_data_)
+    step_time_per_sec_smooth = pd.Series(smoothing_filter.reset().filter(step_time_per_sec).transformed_data_)
     # Interpolate missing values (only inside the recording and only if the gap is smaller than the specified maximum)
     # This is not directly supported by Pandas (as the pandas ``limit`` parameter will interpolate the edges of larger
     # gaps, but can not skip larger gaps) entirely.

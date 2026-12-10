@@ -132,7 +132,7 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
                     # Not quite happy, that we have to pass the current-gs offset here, but I don't see an easy way
                     # to still make this pipeline universally usable and support our revalidation dummy algos.
                     current_wb_absolute = Region(wb.id, wb.start + refined_wb.start, wb.end + refined_wb.start)
-                    algo = self.algo.clone().calculate(
+                    algo = self.algo.reset().calculate(
                         refined_gs_data,
                         initial_contacts=refined_ic_list,
                         **kwargs,

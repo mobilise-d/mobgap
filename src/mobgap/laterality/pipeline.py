@@ -105,7 +105,7 @@ class LrcEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
         for (wb, data), r in wb_iterator.iterate(to_body_frame(datapoint.data_ss), ref_paras.wb_list):
             with wb_iterator.warning_error_context("walking_bout", {"wb_id": wb.id, "start": wb.start, "end": wb.end}):
                 ref_ic_list = ref_paras.ic_list.loc[wb.id]
-                algo = self.algo.clone().predict(
+                algo = self.algo.reset().predict(
                     data, ref_ic_list.drop("lr_label", axis=1, errors="ignore"), sampling_rate_hz=sampling_rate_hz
                 )
                 result_algo_list[wb.id] = algo

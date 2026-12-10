@@ -298,7 +298,7 @@ class GsdIluz(BaseGsDetector):
 
         # Filter the data
         try:
-            filtered_data = self.pre_filter.clone().filter(data, sampling_rate_hz=sampling_rate_hz).transformed_data_
+            filtered_data = self.pre_filter.reset().filter(data, sampling_rate_hz=sampling_rate_hz).transformed_data_
         except ValueError as e:
             if "padlen" in str(e):
                 warnings.warn("Data is too short for the filter. Returning empty gait sequence list.", stacklevel=1)
@@ -580,7 +580,7 @@ class GsdIluzAdaptiveGravity(GsdIluz):
             self.gs_list_ = _empty_gs_list()
             return self
 
-        orientation_estimation = self.orientation_estimation.clone().estimate(data, sampling_rate_hz=sampling_rate_hz)
+        orientation_estimation = self.orientation_estimation.reset().estimate(data, sampling_rate_hz=sampling_rate_hz)
         rotated_data = orientation_estimation.rotated_data_
         vertical_column = "acc_gz" if frame == "sensor" else "acc_gis"
         vertical_acc = rotated_data[vertical_column].to_numpy().copy()

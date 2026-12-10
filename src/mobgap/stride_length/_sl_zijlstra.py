@@ -256,7 +256,7 @@ class SlZijlstra(BaseSlCalculator):
 
             # perform rotation
             rotated_data = (
-                self.orientation_method.clone().estimate(data, sampling_rate_hz=sampling_rate_hz).rotated_data_
+                self.orientation_method.reset().estimate(data, sampling_rate_hz=sampling_rate_hz).rotated_data_
             )
             vacc = rotated_data[["acc_gis"]]  # consider acceleration
         else:
@@ -273,7 +273,7 @@ class SlZijlstra(BaseSlCalculator):
 
         # 2. High-pass filtering --> lower cut-off: 0.1 Hz, filter design: Butterworth IIR, order: 4
         try:
-            vacc_filtered = self.acc_smoothing.clone().filter(vacc, sampling_rate_hz=sampling_rate_hz).filtered_data_
+            vacc_filtered = self.acc_smoothing.reset().filter(vacc, sampling_rate_hz=sampling_rate_hz).filtered_data_
         except ValueError as e:
             if "padlen" in str(e):
                 warnings.warn("Data is too short for the filter. Returning empty stride length results.", stacklevel=1)
@@ -305,7 +305,7 @@ class SlZijlstra(BaseSlCalculator):
             raw_step_length_padded,
             sec_centers,
             self.max_interpolation_gap_s,
-            self.step_length_smoothing.clone(),
+            self.step_length_smoothing.reset(),
         )
         # 11. Approximated stride length per second values = 2 * step length per second values
         stride_length_per_sec = step_length_per_sec * 2
@@ -327,7 +327,7 @@ class SlZijlstra(BaseSlCalculator):
         """
         vertical_speed = -np.cumsum(vacc_filtered) / self.sampling_rate_hz
         speed_filtered = (
-            self.speed_smoothing.clone().filter(vertical_speed, sampling_rate_hz=self.sampling_rate_hz).filtered_data_
+            self.speed_smoothing.reset().filter(vertical_speed, sampling_rate_hz=self.sampling_rate_hz).filtered_data_
         )
         # estimate vertical displacement
         vertical_displacement = np.cumsum(speed_filtered) / self.sampling_rate_hz

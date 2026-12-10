@@ -270,7 +270,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             imu_data = to_body_frame(imu_data)
         sampling_rate_hz = datapoint.sampling_rate_hz
 
-        self.gait_sequence_detection_ = self.gait_sequence_detection.clone().detect(imu_data, **self._all_action_kwargs)
+        self.gait_sequence_detection_ = self.gait_sequence_detection.reset().detect(imu_data, **self._all_action_kwargs)
         self.gs_list_ = self.gait_sequence_detection_.gs_list_
         self.gs_iterator_ = self._run_per_gs(self.gs_list_, imu_data, self._all_action_kwargs)
 
@@ -324,10 +324,10 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         )
         raw_per_stride_parameters.index = flat_index
 
-        self.stride_selection_ = self.stride_selection.clone().filter(
+        self.stride_selection_ = self.stride_selection.reset().filter(
             raw_per_stride_parameters, sampling_rate_hz=sampling_rate_hz
         )
-        self.wba_ = self.wba.clone().assemble(
+        self.wba_ = self.wba.reset().assemble(
             self.stride_selection_.filtered_stride_list_,
             raw_initial_contacts=ic_list,
             sampling_rate_hz=sampling_rate_hz,
@@ -356,7 +356,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             self.aggregated_parameters_ = None
             return self
 
-        self.dmo_aggregation_ = self.dmo_aggregation.clone().aggregate(
+        self.dmo_aggregation_ = self.dmo_aggregation.reset().aggregate(
             self.per_wb_parameters_, wb_dmos_mask=self.per_wb_parameter_mask_
         )
         self.aggregated_parameters_ = self.dmo_aggregation_.aggregated_data_
@@ -376,17 +376,17 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         for (gs, gs_data), r in gs_iterator.iterate(imu_data, gait_sequences):
             with gs_iterator.warning_error_context("gait_sequence", {"gs_id": gs.id, "start": gs.start, "end": gs.end}):
                 if self.per_gs_reorientation is not None:
-                    reorient = self.per_gs_reorientation.clone().detect_correct(
+                    reorient = self.per_gs_reorientation.reset().detect_correct(
                         gs_data, sampling_rate_hz=action_kwargs["sampling_rate_hz"]
                     )
                     gs_data = reorient.corrected_data_  # noqa: PLW2901
                     r.reorientation_result = reorient.result_
 
-                icd = self.initial_contact_detection.clone().detect(gs_data, **action_kwargs)
-                lrc = self.laterality_classification.clone().predict(gs_data, icd.ic_list_, **action_kwargs)
+                icd = self.initial_contact_detection.reset().detect(gs_data, **action_kwargs)
+                lrc = self.laterality_classification.reset().predict(gs_data, icd.ic_list_, **action_kwargs)
                 r.ic_list = lrc.ic_lr_list_
                 if self.turn_detection:
-                    turn = self.turn_detection.clone().detect(gs_data, **action_kwargs)
+                    turn = self.turn_detection.reset().detect(gs_data, **action_kwargs)
                     r.turn_list = turn.turn_list_
 
                 if len(r.ic_list) < 2:
@@ -408,7 +408,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 ):
                     cad_r = None
                     if self.cadence_calculation:
-                        cad = self.cadence_calculation.clone().calculate(
+                        cad = self.cadence_calculation.reset().calculate(
                             refined_gs_data,
                             initial_contacts=refined_ic_list,
                             **action_kwargs,
@@ -417,13 +417,13 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                         rr.cadence_per_sec = cad_r
                     sl_r = None
                     if self.stride_length_calculation:
-                        sl = self.stride_length_calculation.clone().calculate(
+                        sl = self.stride_length_calculation.reset().calculate(
                             refined_gs_data, initial_contacts=refined_ic_list, **action_kwargs
                         )
                         sl_r = sl.stride_length_per_sec_
                         rr.stride_length_per_sec = sl.stride_length_per_sec_
                     if self.walking_speed_calculation:
-                        ws = self.walking_speed_calculation.clone().calculate(
+                        ws = self.walking_speed_calculation.reset().calculate(
                             refined_gs_data,
                             initial_contacts=refined_ic_list,
                             cadence_per_sec=cad_r,
@@ -800,7 +800,7 @@ class MobilisedPipelineUniversal(BaseMobilisedPipeline[BaseGaitDatasetT], Generi
         for make_context, (name, pipeline) in iter_with_warning_error_context(self.pipelines):
             with make_context("pipeline", {"name": name, "cohort": cohort}):
                 if pipeline.get_recommended_cohorts() and cohort in pipeline.get_recommended_cohorts():
-                    self.pipeline_ = pipeline.clone().run(datapoint)
+                    self.pipeline_ = pipeline.reset().run(datapoint)
                     self.pipeline_name_ = name
                     return self
         raise ValueError(
