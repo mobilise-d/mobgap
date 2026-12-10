@@ -193,6 +193,14 @@ intersphinx_mapping = {
 }
 intersphinx_timeout = 30
 
+
+def _disable_tpcp_safety_checks(gallery_conf, fname):
+    """Disable tpcp runtime safety checks during Sphinx-Gallery example execution."""
+    import tpcp
+
+    tpcp.set_config(runtime_safety_checks=False)
+
+
 # Sphinx Gallary
 sphinx_gallery_conf = {
     "examples_dirs": ["../examples", "../revalidation"],
@@ -203,6 +211,7 @@ sphinx_gallery_conf = {
     "filename_pattern": r"^(?!.*_no_exc\.py$).*\.py$",  # ignore files with _no_exc
     "ignore_pattern": r"(__init__|_orientation_dataset|_utils)\.py$",
     "remove_config_comments": True,
+    "reset_modules": ("matplotlib", "seaborn", _disable_tpcp_safety_checks),
     # Disabled because memory_profiler forks per code block in a multithreaded process,
     # causing 2x+ slowdowns and intermittent fork deadlocks on RTD (sphinx-gallery#612).
     "show_memory": False,

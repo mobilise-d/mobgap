@@ -35,6 +35,7 @@ the full Mobilise-D gait pipeline and weekly aggregation, check out
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import tpcp
 from mobgap.data import GaitDatasetFromData, LabExampleDataset
 from mobgap.weartime import WtdMegaritisSignal
 from mobgap.weartime.cnn import WtdMegaritisCNN
@@ -114,10 +115,18 @@ detectors = {
 # ----------------------------------------
 # ``WtdEmulationPipeline`` takes care of converting sensor-frame data to the
 # body frame and passing the sampling rate and timestamps to the detector.
-results = {
-    name: WtdEmulationPipeline(detector).run(recording)
-    for name, detector in detectors.items()
-}
+#
+# .. tip::
+#     When running ML wear-time detectors (XGBoost, CNN, CNN-LSTM) across many
+#     recordings, disabling ``tpcp`` runtime safety checks via
+#     ``tpcp.set_config(runtime_safety_checks=False)`` (after an initial smoke
+#     test) avoids deep-copying and hashing the pretrained models on every
+#     recording. See :ref:`runtime_safety_checks` for details.
+with tpcp.config_context(runtime_safety_checks=False):
+    results = {
+        name: WtdEmulationPipeline(detector).run(recording)
+        for name, detector in detectors.items()
+    }
 
 summary = pd.DataFrame(
     {

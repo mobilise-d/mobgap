@@ -89,6 +89,59 @@ The magic is, that if you design your evaluation process around the ``Evaluation
 ``EvaluationCV``, when you want to start optimizing parameters or include a machine learning algorithm, is trivial.
 
 
+.. _runtime_safety_checks:
+
+Performance and Runtime Safety Checks
+-------------------------------------
+
+MobGap algorithms and pipelines are built on ``tpcp``, which enables runtime safety checks by default
+(``runtime_safety_checks=True``).
+With safety checks enabled, ``@make_action_safe`` and :meth:`~tpcp.Pipeline.safe_run` hash parameters before and after
+each action call to ensure no parameters were mutated, and :meth:`~tpcp.BaseTpcpObject.reset` performs a full deep
+``clone()`` on every datapoint.
+
+.. important::
+    **Recommended workflow:**
+
+    1. **Keep safety checks enabled during development, unit tests, and initial smoke tests** (for example, when running
+       a pipeline or custom algorithm on a few recordings). This catches accidental parameter mutations or state leakage
+       between datapoints early.
+    2. **Disable safety checks for the entire script when running real evaluations or processing full datasets.**
+       Once you have verified that your code and custom components pass a smoke test, add the following near the top of
+       your evaluation or processing script:
+
+       .. code-block:: python
+
+           import tpcp
+
+           tpcp.set_config(runtime_safety_checks=False)
+
+Disabling ``runtime_safety_checks`` skips per-action parameter hashing/checks and switches
+:meth:`~tpcp.BaseTpcpObject.reset` (used throughout MobGap pipelines, algorithms, and ``tpcp`` scoring helpers) to a
+fast shallow copy that recreates nested ``tpcp`` objects without deep-copying non-``tpcp`` leaf parameters such as
+trained ML/deep-learning models, NumPy arrays, or DataFrames.
+This is especially impactful for ML-based detectors (such as :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` and
+:class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost`), where avoiding repeated deep-copies and weight hashing across
+many recordings can yield up to an order-of-magnitude speedup.
+
+If you only want to disable checks for a specific block of code, use :func:`~tpcp.config_context`:
+
+.. code-block:: python
+
+    import tpcp
+
+    with tpcp.config_context(runtime_safety_checks=False):
+        eval_results = eval_challenge.run(pipeline)
+
+Note that:
+
+- Explicit :meth:`~tpcp.BaseTpcpObject.clone` calls (used before ``set_params`` or ``self_optimize``) and optimization
+  safety checks remain active even when ``runtime_safety_checks=False``.
+- When using :class:`tpcp.parallel.Parallel` with :func:`tpcp.parallel.delayed` (including inside ``tpcp.validate`` and
+  MobGap's :class:`~mobgap.utils.evaluation.Evaluation` / :class:`~mobgap.utils.evaluation.EvaluationCV`), the active
+  ``runtime_safety_checks`` setting is propagated automatically to worker processes.
+
+
 Low level Tooling
 -----------------
 Independent of how you structure your evaluation process, you will likely need to calculate some metrics.

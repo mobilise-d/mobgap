@@ -34,9 +34,13 @@ The raw detected initial contacts and all performance metrics are saved to disk.
 #    results should be stored `MOBGAP_VALIDATION_DATA_PATH`.
 #    The path to the cache directory `MOBGAP_CACHE_DIR_PATH` is optional, when you don't want to store the memory cache
 #    in the default location.
+import tpcp
 from mobgap.laterality import LrcBenMansour, LrcMcCamley, LrcUllrich
 from mobgap.laterality.pipeline import LrcEmulationPipeline
 from mobgap.utils.misc import get_env_var
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "Mansour": LrcEmulationPipeline(LrcBenMansour()),

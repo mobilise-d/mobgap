@@ -34,9 +34,13 @@ from pathlib import Path
 from typing import Any, Literal, Optional, Self, Unpack
 
 import pandas as pd
+import tpcp
 from mobgap.initial_contacts.base import BaseIcDetector
 from mobgap.pipeline import Region
 from tpcp.caching import hybrid_cache
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 
 def load_old_icd_results(result_file_path: Path) -> pd.DataFrame:

@@ -36,6 +36,7 @@ from typing import Any, Literal, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
+import tpcp
 from matplotlib import pyplot as plt
 from mobgap.cadence import CadFromIcDetector
 from mobgap.cadence.base import BaseCadCalculator
@@ -45,6 +46,9 @@ from mobgap.initial_contacts import IcdHKLeeImproved, IcdShinImproved
 from mobgap.pipeline import Region
 from mobgap.utils.conversions import as_samples
 from tpcp.caching import hybrid_cache
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 
 def _process_cad_sec(unparsed: str) -> list[float]:

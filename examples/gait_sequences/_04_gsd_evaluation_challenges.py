@@ -59,6 +59,12 @@ pipe_with_results.gs_list_
 # - :class:`~mobgap.gait_sequences.evaluation.GsdEvaluation`: This challenge simply runs the pipeline on all datapoints and then scores the results.
 # - :class:`~mobgap.gait_sequences.evaluation.GsdEvaluationCV`: This challenge runs a cross-validation on the dataset and then scores the results per fold.
 #
+# .. tip::
+#     When running ``Evaluation`` or ``EvaluationCV`` on real datasets (especially with ML algorithms or grid search),
+#     disable ``tpcp`` runtime safety checks at the top of your script via
+#     ``tpcp.set_config(runtime_safety_checks=False)`` after verifying your setup with an initial smoke test.
+#     See :ref:`runtime_safety_checks` for details.
+#
 # Before we run the entire pipeline, let's look at the scoring.
 # Scoring is built based on tpcp's validation framework.
 # As we have relativly complex scoring, scoring is split across two functions:

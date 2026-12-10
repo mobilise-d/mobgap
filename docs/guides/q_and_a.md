@@ -1,5 +1,29 @@
 # Q&A
 
+(q&a__runtime_safety_checks)=
+## How can I speed up running pipelines and evaluations? (TPCP runtime safety checks)
+
+By default, `tpcp` enables `runtime_safety_checks=True`.
+On every algorithm/pipeline call, this checks that action methods do not modify parameters and makes
+`BaseTpcpObject.reset()` perform a full deep copy of all parameters.
+
+- **Keep safety checks enabled during development, unit tests, and initial smoke tests** (e.g. when running your
+  pipeline or custom algorithms on a handful of recordings) to catch accidental parameter mutations or state leakage.
+- **It is highly recommended to disable safety checks for the entire script when running real evaluations or processing
+  full datasets:**
+
+```python
+import tpcp
+
+tpcp.set_config(runtime_safety_checks=False)
+```
+
+With `runtime_safety_checks=False`, action safety checks are skipped and `.reset()` switches to fast shallow copying
+(avoiding deep-copying large non-`tpcp` parameters such as pretrained XGBoost or Keras CNN models on every recording),
+while explicit `.clone()` calls and optimization checks stay active.
+See the {ref}`Performance and Runtime Safety Checks <runtime_safety_checks>` section in the Evaluation Guide for full
+details (including `tpcp.config_context` and parallel execution).
+
 (q&a__wb_vs_gs)=
 ## Walking Bouts vs Gait Sequences
 

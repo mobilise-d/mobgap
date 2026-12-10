@@ -33,6 +33,7 @@ external wear-time reports, see
 from datetime import time
 
 import pandas as pd
+import tpcp
 from mobgap.aggregation import (
     MobilisedAggregator,
     apply_thresholds,
@@ -50,6 +51,10 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # identifies ``(participant_id, recording_day)`` and whose ``data_ss`` carries a
 # localized ``DatetimeIndex`` so waking hours can be evaluated in local time.
 #
+# Disable tpcp runtime safety checks for full multi-day processing once your
+# pipeline has passed an initial smoke test (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
+
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 

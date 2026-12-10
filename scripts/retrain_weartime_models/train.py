@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import optuna
 import tensorflow as tf
+import tpcp
 from joblib import Memory, effective_n_jobs
 from sqlalchemy.pool import NullPool
 
@@ -54,6 +55,8 @@ def get_study_params(seed: int, *, database: Path, study_name: str) -> dict:
 
 def main() -> None:
     """Export selected hyperparameters and models refitted on all indexed days."""
+    # Disable tpcp runtime safety checks for full hyperparameter search and evaluation runs.
+    tpcp.set_config(runtime_safety_checks=False)
     cache_dir = Path(CACHE_DIR or get_env_var("MOBGAP_CACHE_DIR_PATH", ".cache/mobgap")).expanduser()
     n_jobs = effective_n_jobs(int(get_env_var("MOBGAP_N_JOBS", 1)))
     dataset = SustainWearTimeDataset(

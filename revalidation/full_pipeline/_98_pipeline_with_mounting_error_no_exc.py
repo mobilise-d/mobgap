@@ -50,6 +50,7 @@ case for unknown mounting orientations.
 # sub-pipeline stays on the current ``GsdIonescu`` setup.
 from pathlib import Path
 
+import tpcp
 from joblib import Memory, parallel_backend
 from mobgap import PROJECT_ROOT
 from mobgap.data import TVSFreeLivingDataset
@@ -66,6 +67,9 @@ from mobgap.utils.evaluation import Evaluation, save_evaluation_results
 from mobgap.utils.misc import get_env_var
 
 from revalidation.full_pipeline._orientation_dataset import MisorientedDataset
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "Official_MobiliseD_Pipeline": MobilisedPipelineUniversal(),
