@@ -105,7 +105,7 @@ expected_days = pd.MultiIndex.from_tuples(
     [("T1", 12345, "2023-01-01"), ("T1", 12345, "2023-01-02")],
     names=["visit_type", "participant_id", "measurement_date"],
 )
-agg_with_zero_wb_day = agg.clone().aggregate(
+agg_with_zero_wb_day = agg.reset().aggregate(
     data, wb_dmos_mask=data_mask, expected_groups=expected_days
 )
 agg_with_zero_wb_day.aggregated_data_

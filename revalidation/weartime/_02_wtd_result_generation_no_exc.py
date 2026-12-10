@@ -33,6 +33,7 @@ Undefined daily metrics are NaN.
 # --------------------------------------------------
 from pathlib import Path
 
+import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
 from mobgap.data import SustainWearTimeDataset
@@ -55,6 +56,9 @@ from tpcp.validate import (
     NoSplit,
     SubsetSplitter,
 )
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 cache_dir = Path(
     get_env_var("MOBGAP_CACHE_DIR_PATH", PROJECT_ROOT / ".cache")

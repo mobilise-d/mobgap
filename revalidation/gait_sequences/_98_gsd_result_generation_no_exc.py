@@ -40,7 +40,12 @@ The raw detected gait sequences and all performance metrics are saved to disk.
 # `revalidation/gait_sequences/__init__.py`.
 from inspect import getsource
 
+import tpcp
+
 from revalidation.gait_sequences import DummyGsdAlgo
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 print(getsource(DummyGsdAlgo))
 

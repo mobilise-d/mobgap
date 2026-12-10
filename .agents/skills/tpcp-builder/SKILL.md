@@ -29,7 +29,7 @@ Read this first, then load the focused sibling skill(s) you need:
 - Action methods and `self_optimize` must return `self` (or `(self, info)` for `self_optimize_with_info`).
 - Algorithms should take the simplest raw inputs they need; pipelines are the place that consume dataset datapoints.
 - `run`/action methods must not modify parameters.
-- Clone nested algorithms/objects before running or mutating them.
+- Call `reset()` on nested algorithms before running inference/actions, and `clone()` before mutating or optimizing them.
 - Never optimize on test data.
 - Any value that training/search changes must be an exposed init parameter.
 
@@ -48,20 +48,21 @@ Read this first, then load the focused sibling skill(s) you need:
 - Prefer `@make_action_safe` on custom action methods.
 - Prefer `@make_optimize_safe` and `Optimize(...)` for `self_optimize` pipelines.
 - Prefer `GridSearch`/`GridSearchCV`/`OptunaSearch` for brute-force or black-box search.
+- Once behavior is verified, use `config_context(runtime_safety_checks=False)` / `set_config(runtime_safety_checks=False)` to skip action safety checks and switch `reset()` to fast shallow copying during inference (explicit `clone()` and optimization checks stay active).
 
 ## Quick Triage
 
 If behavior is strange, check these first:
 
 1. Mutable default or shared nested object?
-2. Missing `clone()` before nested `run`/`detect`/`self_optimize`?
+2. Missing `reset()` before nested `run`/`detect` or `clone()` before nested `self_optimize`/`set_params`?
 3. Dataset `create_index()` deterministic and sorted?
 4. `run` touching parameters instead of only writing `*_` results?
 5. `self_optimize` changing non-optimizable params or non-parameter attrs?
 
 ## Source of Truth
 
-- Concepts: [`https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html`](https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html)
-- Dataset/algorithm/pipeline model: [`https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html`](https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html)
-- Evaluation and leakage rules: [`https://tpcp.readthedocs.io/en/latest/guides/algorithm_evaluation.html`](https://tpcp.readthedocs.io/en/latest/guides/algorithm_evaluation.html)
-- Optimization rules: [`https://tpcp.readthedocs.io/en/latest/guides/optimization.html`](https://tpcp.readthedocs.io/en/latest/guides/optimization.html)
+- Concepts: `https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html`
+- Dataset/algorithm/pipeline model: `https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html`
+- Evaluation and leakage rules: `https://tpcp.readthedocs.io/en/latest/guides/algorithm_evaluation.html`
+- Optimization rules: `https://tpcp.readthedocs.io/en/latest/guides/optimization.html`

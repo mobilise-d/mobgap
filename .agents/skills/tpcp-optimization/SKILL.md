@@ -30,7 +30,7 @@ Also load `../tpcp-basics/SKILL.md` for cloning/parameter rules and `../tpcp-dat
 - Modify only parameters marked as optimizable on the current class.
 - Do not store learned state on non-parameter attrs.
 - Any learned model/template/weights must survive `clone()`, so they must be represented as parameters.
-- Clone nested algorithms before training/mutating them.
+- Clone nested algorithms with `clone()` (not `reset()`) before training/mutating them in `self_optimize`. Use `reset()` inside `run()` for inference.
 - Prefer `@make_optimize_safe`; `Optimize(...)` also applies equivalent checks.
 
 ## Evaluation Rules

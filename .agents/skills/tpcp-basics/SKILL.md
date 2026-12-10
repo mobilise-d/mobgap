@@ -34,12 +34,14 @@ Also load `../tpcp-datasets/SKILL.md` for custom datasets and `../tpcp-optimizat
   - writes at least one `*_` result
   - does not modify parameters
 
-## Cloning
+## Cloning vs. Resetting
 
-- Clone before each per-datapoint execution of a nested algorithm.
-- Clone before mutating a nested algorithm/object inside `run` or `self_optimize`.
-- `clone()` copies parameters but drops results and other non-parameter attrs.
-- tpcp clones nested tpcp objects recursively and deep-copies other objects.
+- Use `reset()` before each per-datapoint inference/action call on a nested algorithm (e.g., inside `Pipeline.run()`). Using `reset()` instead of `clone()` here enables massive performance improvements when you are confident your code does not unintentionally modify parameters and disable `runtime_safety_checks`.
+  - `reset()` always returns a **new copy** with all `*_` results and stray non-parameter attrs dropped (it does not mutate `self` in place).
+  - When `runtime_safety_checks=True` (default), `reset()` deep-clones for full isolation.
+  - When `runtime_safety_checks=False` (via `set_config` / `config_context`), `reset()` returns a shallow copy (recreating nested tpcp objects without deep-copying non-tpcp leaves such as trained models or arrays).
+- Use `clone()` whenever parameters will be modified (e.g., before `set_params(...)` or `self_optimize(...)`).
+- `clone()` always copies parameters deeply (recursively cloning nested tpcp objects and deep-copying other objects) and drops results and other non-parameter attrs, regardless of `runtime_safety_checks`.
 - Unlike `sklearn.clone`, tpcp keeps fitted sklearn estimator state because trained models are treated as parameters.
 
 ## Mutable Defaults
@@ -51,7 +53,8 @@ Also load `../tpcp-datasets/SKILL.md` for custom datasets and `../tpcp-optimizat
 
 - Doing parameter validation or derived-parameter setup in `__init__`.
 - Giving a parameter a trailing `_`; that suffix is reserved for results.
-- Forgetting to clone a nested algorithm before calling it.
+- Forgetting to call `reset()` before calling a nested algorithm in `run`, or `clone()` before mutating/optimizing it.
+- Ignoring the return value of `reset()` (it returns a new instance rather than mutating in place).
 - Running one algorithm instance repeatedly and expecting older results to remain.
 - Storing learned templates/models on ad-hoc attrs instead of init parameters.
 
@@ -66,7 +69,7 @@ class MyPipe(Pipeline[MyDataset]):
         self.algo = algo
 
     def run(self, datapoint: MyDataset):
-        algo = self.algo.clone()
+        algo = self.algo.reset()
         algo = algo.detect(datapoint.signal, datapoint.sampling_rate_hz)
         self.output_ = algo.events_
         return self
@@ -74,7 +77,7 @@ class MyPipe(Pipeline[MyDataset]):
 
 ## Source of Truth
 
-- [`https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html`](https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html)
-- [`https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html`](https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html)
-- [`https://tpcp.readthedocs.io/en/latest/auto_examples/algorithms/_01_algorithms_qrs_detection.html`](https://tpcp.readthedocs.io/en/latest/auto_examples/algorithms/_01_algorithms_qrs_detection.html)
-- API docs for `Algorithm`, `Pipeline`, `make_action_safe`, and `clone`
+- `https://tpcp.readthedocs.io/en/latest/guides/general_concepts.html`
+- `https://tpcp.readthedocs.io/en/latest/guides/algorithms_pipelines_datasets.html`
+- `https://tpcp.readthedocs.io/en/latest/auto_examples/algorithms/_01_algorithms_qrs_detection.html`
+- API docs for `Algorithm`, `Pipeline`, `make_action_safe`, `clone`, `reset`, and `config_context`

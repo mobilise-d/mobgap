@@ -57,6 +57,7 @@ case for unknown mounting orientations.
 # ``full``, see the dedicated reorientation validation analysis.
 from pathlib import Path
 
+import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
 from mobgap.data import TVSFreeLivingDataset
@@ -72,6 +73,9 @@ from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.re_orientation.evaluation import MisorientedDataset
 from mobgap.utils.evaluation import Evaluation, save_evaluation_results
 from mobgap.utils.misc import get_env_var
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "Official_MobiliseD_Pipeline": MobilisedPipelineUniversal(),

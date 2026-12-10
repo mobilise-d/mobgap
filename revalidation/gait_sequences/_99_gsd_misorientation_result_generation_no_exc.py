@@ -42,6 +42,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
+import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
 from mobgap.data import TVSFreeLivingDataset
@@ -54,6 +55,9 @@ from mobgap.utils.misc import get_env_var
 from tpcp.parallel import Parallel
 
 from revalidation._utils import create_evaluation_tasks
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "GsdIluz": GsdEmulationPipeline(GsdIluz()),

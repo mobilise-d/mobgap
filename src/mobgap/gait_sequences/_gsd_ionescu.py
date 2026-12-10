@@ -283,13 +283,13 @@ class GsdIonescu(_BaseGsdIonescu):
             ("padding", padding),
             (
                 "savgol_1",
-                savgol.clone(),
+                savgol.reset(),
             ),
             ("epfl_gait_filter", EpflDedriftedGaitFilter()),
             ("cwt", cwt),
             (
                 "savol_2",
-                savgol.clone(),
+                savgol.reset(),
             ),
             ("padding_remove", padding.get_inverse_transformer()),
         ]

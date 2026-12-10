@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require `tpcp>=3.7.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
+  `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,
+  revalidation scripts, and large-scale workflow examples, and document recommended `runtime_safety_checks` usage in
+  the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290)
 - **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
   `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
   `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set

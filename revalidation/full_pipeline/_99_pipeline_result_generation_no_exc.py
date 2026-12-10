@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Optional, Self
 
 import pandas as pd
+import tpcp
 from mobgap.data import BaseTVSDataset, TVSFreeLivingDataset, TVSLabDataset
 from mobgap.laterality import LrcBenMansour, LrcUllrich
 from mobgap.pipeline.base import BaseMobilisedPipeline
@@ -56,6 +57,9 @@ from mobgap.utils.misc import get_env_var
 from tpcp.caching import hybrid_cache
 
 from revalidation.gait_sequences import DummyGsdAlgo
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 
 def load_old_fp_results(result_file_path: Path) -> pd.DataFrame:

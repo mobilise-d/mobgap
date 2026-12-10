@@ -33,6 +33,7 @@ external wear-time reports, see
 from datetime import time
 
 import pandas as pd
+import tpcp
 from mobgap.aggregation import (
     MobilisedAggregator,
     apply_thresholds,
@@ -50,6 +51,10 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # identifies ``(participant_id, recording_day)`` and whose ``data_ss`` carries a
 # localized ``DatetimeIndex`` so waking hours can be evaluated in local time.
 #
+# Disable tpcp runtime safety checks for full multi-day processing once your
+# pipeline has passed an initial smoke test (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
+
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 
@@ -99,7 +104,7 @@ for day in dataset:
     label = day.group_label
     key = (label.participant_id, label.recording_day)
 
-    wtd_result = wtd_detector.clone().detect(
+    wtd_result = wtd_detector.reset().detect(
         to_body_frame(day.data_ss),
         sampling_rate_hz=day.sampling_rate_hz,
     )
@@ -119,7 +124,7 @@ for day in dataset:
     if waking_worn_h < MIN_WAKING_WEAR_H:
         continue
 
-    gait_result = gait_pipeline.clone().run(day)
+    gait_result = gait_pipeline.reset().run(day)
     per_day_wb_results[key] = gait_result.per_wb_parameters_
     participant_heights[label.participant_id] = day.participant_metadata[
         "height_m"

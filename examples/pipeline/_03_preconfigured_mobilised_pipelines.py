@@ -127,18 +127,25 @@ MobilisedPipelineImpaired().recommended_cohorts
 #
 # For the ``aggregated_parameters`` we modify the index, so that we have rows with NaNs for the trials that did not have
 # any valid WBs.
+#
+# .. tip::
+#     Once your pipeline passes an initial smoke test, it is highly recommended to disable ``tpcp`` runtime safety
+#     checks for full dataset runs via ``tpcp.set_config(runtime_safety_checks=False)`` (or
+#     :func:`~tpcp.config_context` for a scoped block). See :ref:`runtime_safety_checks` for details.
 import pandas as pd
+import tpcp
 from tqdm.auto import tqdm
 
 per_wb_paras = {}
 aggregated_paras = {}
 
-for trial in tqdm(LabExampleDataset()):
-    pipe = meta_pipeline.clone().safe_run(trial)
-    if not (per_wb := pipe.per_wb_parameters_).empty:
-        per_wb_paras[trial.group_label] = per_wb
-    if not (agg := pipe.aggregated_parameters_).empty:
-        aggregated_paras[trial.group_label] = agg
+with tpcp.config_context(runtime_safety_checks=False):
+    for trial in tqdm(LabExampleDataset()):
+        pipe = meta_pipeline.reset().safe_run(trial)
+        if not (per_wb := pipe.per_wb_parameters_).empty:
+            per_wb_paras[trial.group_label] = per_wb
+        if not (agg := pipe.aggregated_parameters_).empty:
+            aggregated_paras[trial.group_label] = agg
 
 per_wb_paras = pd.concat(per_wb_paras)
 aggregated_paras = (

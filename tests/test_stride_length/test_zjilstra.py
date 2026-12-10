@@ -32,10 +32,10 @@ class TestSlZijlstra:
     def test_default_smoothing_preserves_small_reported_stride_length_changes(self):
         step_lengths = np.array([0.5, 0.5, 0.54, 0.5, 0.5, 0.56, 0.5, 0.5])
 
-        smoothed = SlZijlstra().step_length_smoothing.clone().filter(step_lengths).filtered_data_
+        smoothed = SlZijlstra().step_length_smoothing.reset().filter(step_lengths).filtered_data_
         previous = (
             SlZijlstra(step_length_smoothing=HampelFilter(2, 3.0))
-            .step_length_smoothing.clone()
+            .step_length_smoothing.reset()
             .filter(step_lengths)
             .filtered_data_
         )

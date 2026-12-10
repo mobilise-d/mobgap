@@ -381,7 +381,7 @@ def _cross_spec_x_z_phase_power_weighted(
     # Apply bandpass filter before feature extraction
     try:
         filtered = (
-            gait_frequency_band_filter.clone()
+            gait_frequency_band_filter.reset()
             .filter(data[["acc_x", "acc_z"]], sampling_rate_hz=sampling_rate_hz)
             .transformed_data_
         )

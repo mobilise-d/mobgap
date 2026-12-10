@@ -36,6 +36,7 @@ from typing import Any, Literal, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
+import tpcp
 from matplotlib import pyplot as plt
 from mobgap.pipeline import Region
 from mobgap.stride_length import SlZijlstra
@@ -44,6 +45,9 @@ from mobgap.stride_length.evaluation import sl_score
 from mobgap.stride_length.pipeline import SlEmulationPipeline
 from mobgap.utils.conversions import as_samples
 from tpcp.caching import hybrid_cache
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 
 def _process_sl_sec(unparsed: str) -> list[float]:

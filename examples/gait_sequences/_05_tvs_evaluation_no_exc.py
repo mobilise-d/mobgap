@@ -7,10 +7,15 @@ As this is run on the TVS dataset and has a long runtime, this example needs to 
 
 from pathlib import Path
 
+import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
 from mobgap.data import TVSFreeLivingDataset
 from mobgap.utils.misc import get_env_var
+
+# Disable tpcp runtime safety checks for full dataset evaluation once an
+# initial smoke test has passed (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 dataset_path = Path(get_env_var("MOBGAP_TVS_DATASET_PATH").strip('"'))
 n_jobs = get_env_var("MOBGAP_N_JOBS", 1)

@@ -39,11 +39,15 @@ are saved to disk.
 #    the TVS dataset `MOBGAP_TVS_DATASET_PATH` and the path where revalidation results
 #    should be stored `MOBGAP_VALIDATION_DATA_PATH`. The path to the cache directory
 #    `MOBGAP_CACHE_DIR_PATH` is optional.
+import tpcp
 from mobgap.re_orientation import (
     ReorientationEmulationPipeline,
     ReorientationMethodDM,
 )
 from mobgap.utils.misc import get_env_var
+
+# Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
+tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "MethodDM__full": ReorientationEmulationPipeline(

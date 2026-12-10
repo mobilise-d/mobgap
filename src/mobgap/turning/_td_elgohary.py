@@ -187,7 +187,7 @@ class TdElGohary(BaseTurnDetector):
                     "Additional orientation estimation is not possible. "
                     "Set `orientation_estimation` to None."
                 )
-            data = self.orientation_estimation.clone().estimate(data, sampling_rate_hz=sampling_rate_hz).rotated_data_
+            data = self.orientation_estimation.reset().estimate(data, sampling_rate_hz=sampling_rate_hz).rotated_data_
             gyr_is = data["gyr_gis"].to_numpy()
             self.global_frame_data_ = data
         else:
@@ -198,7 +198,7 @@ class TdElGohary(BaseTurnDetector):
             filtered_gyr_is = gyr_is
         else:
             filtered_gyr_is = (
-                self.smoothing_filter.clone().filter(gyr_is, sampling_rate_hz=sampling_rate_hz).filtered_data_
+                self.smoothing_filter.reset().filter(gyr_is, sampling_rate_hz=sampling_rate_hz).filtered_data_
             )
 
         # We pre-calculate the yaw-angle here, eventhough we might not need it, if no peaks were detected.
