@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from pandas.testing import assert_frame_equal
-from statsmodels.compat.pandas import assert_series_equal
+from pandas.testing import assert_frame_equal, assert_series_equal
 
 from mobgap.wba import IntervalParameterCriteria, MaxBreakCriteria, NStridesCriteria, StrideSelection, WbAssembly
 from tests.test_wba.conftest import window

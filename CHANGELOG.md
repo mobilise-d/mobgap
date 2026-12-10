@@ -71,11 +71,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installing this release.
 - **Breaking:** mobgap now requires pandas 3.0 or newer. Users with pandas 2.x pinned must upgrade pandas before
   installing this release.
-- **Breaking:** mobgap now requires Pingouin 0.6.1 or newer. Users with Pingouin 0.5.x or 0.6.0 pinned must upgrade
-  Pingouin before installing this release.
-- **Breaking:** `mobgap.pipeline.icc` now accepts Pingouin's ICC type labels directly. Replace `icc1`, `icc2`, `icc3`,
-  `icc1k`, `icc2k`, and `icc3k` with `ICC(1,1)`, `ICC(A,1)`, `ICC(C,1)`, `ICC(1,k)`, `ICC(A,k)`, and `ICC(C,k)`,
-  respectively. The default remains the same ICC calculation (`ICC(A,1)`).
+- Remove the `pingouin` and `statsmodels` runtime dependencies by replacing `mobgap.pipeline.evaluation.icc`,
+  `mobgap.utils.tables.pairwise_tests` (`StatsFunctions.pairwise_tests`), and Benjamini–Hochberg FDR correction in the
+  TVS comparison scripts with direct NumPy and SciPy implementations. Replacing the DataFrame-based ANOVA path in
+  `icc` with closed-form NumPy mean squares also substantially speeds up ICC calculation and revalidation runs.
+  (https://github.com/mobilise-d/mobgap/pull/288)
+- **Breaking:** `mobgap.pipeline.evaluation.icc` now uses McGraw & Wong ICC type labels directly (`ICC(1,1)`,
+  `ICC(A,1)`, `ICC(C,1)`, `ICC(1,k)`, `ICC(A,k)`, and `ICC(C,k)` instead of `icc1`, `icc2`, `icc3`, `icc1k`, `icc2k`,
+  and `icc3k`; the default is now `ICC(A,1)`, representing the same ICC(2,1) calculation as the previous `icc2`
+  default). Numerical outputs match the previous `pingouin.intraclass_corr` implementation (including 2-decimal
+  `CI95` rounding) within floating-point precision, while invalid `nan_policy` values and inputs with fewer than 5
+  non-missing values now raise `ValueError` instead of `AssertionError`.
+  (https://github.com/mobilise-d/mobgap/pull/288)
+- Upgrade the documentation stack (Sphinx 9, `sphinx-gallery` 0.22, `pydata-sphinx-theme` 0.25, `myst-parser` 5),
+  update `intersphinx` cross-link mappings, fix Sphinx/NumPyDoc build warnings, add HTTP download timeouts for
+  validation-result downloads, and streamline Read the Docs builds (native `uv` install, single-threaded BLAS/OpenMP,
+  and disabling `memory-profiler`-based `show_memory` forks) to eliminate Read the Docs build timeouts.
+  (https://github.com/mobilise-d/mobgap/pull/288)
 - Algorithms now specify and validate only the sensor channels they need. Algorithms that do not use gyroscope or
   accelerometer data can now run when those channels are absent, including on acceleration-only data. Sensor and body
   frame conversion also supports these partial inputs. (https://github.com/mobilise-d/mobgap/issues/172,

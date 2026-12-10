@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from tpcp import Pipeline, make_action_safe
-from typing_extensions import Self
 
 from mobgap.data.base import BaseGaitDataset
 from mobgap.utils.conversions import to_body_frame

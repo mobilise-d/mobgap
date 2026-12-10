@@ -1,13 +1,14 @@
 from datetime import time
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
 import pytest
+from typing import Self, Unpack
+
 from pandas.testing import assert_frame_equal
 from tpcp import Dataset, OptimizableParameter, OptimizablePipeline
 from tpcp.validate import Scorer
-from typing_extensions import Self, Unpack
 
 from mobgap.utils.array_handling import bool_array_to_start_end_array
 from mobgap.utils.conversions import to_body_frame

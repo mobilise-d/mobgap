@@ -5,8 +5,8 @@ from collections.abc import Hashable
 from typing import Any, Callable, NamedTuple, Optional, Union
 
 import pandas as pd
-import pingouin as pg
 from pandas.io.formats.style import Styler
+from scipy.stats import ttest_ind
 
 
 class ValueWithMetadata:
@@ -189,25 +189,30 @@ def pairwise_tests(
     between: str,
     reference_group_key: str,
 ) -> pd.Series:
-    # We need to force a consistent order where the reference group is always the first.
+    # Force a consistent order where the reference group is always first.
     groups = set(df[between].unique())
     if reference_group_key not in groups:
         # If we don't have the reference group, we can't perform the tests.
         # This might happen for algorithms that do not have a reference algorithm.
-        return pd.Series(pd.NA, index=groups)
+        return pd.Series(pd.NA, index=list(groups))
+    if len(groups) < 2:
+        raise ValueError("Columns must have at least two unique values.")
     order = [reference_group_key, *sorted(groups - {reference_group_key})]
-    df = df.assign(**{between: pd.Categorical(df[between], categories=order, ordered=True)})
-    result = pg.pairwise_tests(data=df, dv=value_col, between=between)
-    assert result["Paired"].eq(False).all(), "Expected unpaired tests"
-    assert reference_group_key not in result["B"]
-    return (
-        result.query("A == @reference_group_key")
-        .copy()
-        .rename(columns={"p_unc": "p", "B": "version"})[["version", "T", "p"]]
-        .set_index("version")
-        .reindex(order)
-        .apply(lambda row: row.to_dict(), axis=1)
-    )
+    ref_vals = df.loc[df[between] == reference_group_key, value_col].dropna().to_numpy(dtype=float)
+
+    results: list[dict[str, float]] = [{"T": float("nan"), "p": float("nan")}]
+    for group in order[1:]:
+        group_vals = df.loc[df[between] == group, value_col].dropna().to_numpy(dtype=float)
+        # Match Welch's t-test for unequal sample sizes and Student's t-test for equal sizes.
+        t_val, p_val = ttest_ind(
+            ref_vals,
+            group_vals,
+            equal_var=(len(ref_vals) == len(group_vals)),
+            alternative="two-sided",
+        )
+        results.append({"T": float(t_val), "p": float(p_val)})
+
+    return pd.Series(results, index=pd.Index(order, name="version"))
 
 
 class StatsFunctions:
