@@ -62,14 +62,28 @@ if not duplicated_dmos.empty:
 # %%
 # Daily agg
 # ---------
-# We aggregate the data per day for each participant.
-# We then merge the results with the weartime reports to later filter out days that have not enough weartime.
+# We first load the daily weartime reports so we can pass all recorded days via ``expected_groups``.
+# This ensures that processed valid worn days with zero detected walking bouts receive ``0`` for counts and walking
+# duration instead of being dropped before weekly averaging.
+# Subsequent weartime filtering (``total_worn_during_waking_h > 12``) ensures only valid worn days enter the weekly
+# averages.
+#
+# .. note::
+#    The initial loading of the weartime data will take some time.
+#    After it is loaded once, a new file ``daily_weartime_pre_computed.csv`` will be created in the weartime
+#    folder and used as cache for subsequent loads.
 from mobgap.aggregation import MobilisedAggregator
+
+daily_weartime = ds.weartime_daily
 
 daily_agg = MobilisedAggregator(
     **MobilisedAggregator.PredefinedParameters.cvs_dmo_data
 )
-daily_agg.aggregate(data, data_mask=ds.data_mask)
+daily_agg.aggregate(
+    data,
+    wb_dmos_mask=ds.data_mask,
+    expected_groups=daily_weartime,
+)
 
 # %%
 # To exactly match the output format of the original Mobilise-D R-Script, we round the output to 3 decimal places and
@@ -93,12 +107,6 @@ agg_values[
 
 # %%
 # Merge with weartime.
-#
-# .. note::
-#    The initial loading of the weartime data will take some time.
-#    After it is loaded once, a new file ``daily_weartime_pre_computed.csv`` will be created in the weartime
-#    folder and used as cache for subsequent loads.
-daily_weartime = ds.weartime_daily
 daily_aggregated = agg_values.merge(
     daily_weartime, left_index=True, right_index=True
 )

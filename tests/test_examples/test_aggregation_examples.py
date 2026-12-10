@@ -1,8 +1,20 @@
+import pandas as pd
+
+
 def test_mobilised_aggregator(snapshot):
-    from examples.aggregation._01_mobilised_aggregator import agg, weekly_agg
+    from examples.aggregation._01_mobilised_aggregator import (
+        agg,
+        agg_with_zero_wb_day,
+        weekly_agg,
+    )
 
     snapshot.assert_match(agg.aggregated_data_, "aggregated_data")
     snapshot.assert_match(weekly_agg, "weekly_aggregated_data")
+
+    zero_day = agg_with_zero_wb_day.aggregated_data_.loc[("T1", 12345, "2023-01-02")]
+    assert zero_day["wb_all__count"] == 0
+    assert zero_day["total_walking_duration_min"] == 0.0
+    assert pd.isna(zero_day["wb_all__duration_s__avg"])
 
 
 def test_apply_thresholds(snapshot):

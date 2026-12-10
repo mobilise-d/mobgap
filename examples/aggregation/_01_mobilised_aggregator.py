@@ -61,20 +61,55 @@ data_mask = apply_thresholds(
 # The :class:`.MobilisedAggregator` is now used to aggregate the input data over several walking bouts, e.g., over all
 # walking bouts from one participant, or over all walking bouts per participant and day, week, or other criteria.
 # The data is grouped using additional columns in the input data, which are not used for the aggregation itself.
-# In this example, the data is grouped by participant (`subject_code`) and day (`visit_date`).
+# In this example, the data is grouped by visit (``visit_type``), participant (``participant_id``), and day
+# (``measurement_date``).
+#
+# When aggregating across multiple recordings or days, it is recommended to also pass ``expected_groups`` with all
+# processed, eligible groups (for example, valid worn days derived from your wear-time or recording metadata).
+# This guarantees that processed days with zero detected walking bouts are preserved in the aggregated output instead
+# of disappearing silently.
+expected_groups = pd.MultiIndex.from_tuples(
+    [("T1", 12345, "2023-01-01")],
+    names=["visit_type", "participant_id", "measurement_date"],
+)
 agg = MobilisedAggregator(
     **dict(
         MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
         use_original_names=False,
     )
 )
-agg.aggregate(data, wb_dmos_mask=data_mask)
+agg.aggregate(data, wb_dmos_mask=data_mask, expected_groups=expected_groups)
 
 # %%
 # The resulting :class:`pandas.DataFrame` containing the aggregated data contains one row for every group.
 # In this case, there is only one participant and day, so the resulting dataframe contains only one row.
 agg_data = agg.aggregated_data_
 agg_data
+
+# %%
+# Handling days without walking bouts
+# -----------------------------------
+# Suppose the same participant also had a second valid worn day (``2023-01-02``) that completed walking-bout detection
+# with zero detected walking bouts.
+# Because that day has no rows in ``data``, omitting ``expected_groups`` would drop it completely and bias downstream
+# weekly averages upward.
+#
+# Passing a :class:`pandas.DataFrame` (or :class:`pandas.Index` / :class:`pandas.MultiIndex`) containing all processed,
+# valid days via ``expected_groups`` retains that day with ``0`` for all walking-bout counts, step/turn sums, and total
+# walking duration, while leaving gait-quality metrics as ``NaN``.
+# Only include groups that actually completed processing and meet your study's eligibility criteria (e.g., wear-time
+# requirements) so unprocessed or invalid days are not turned into zero-walking rows.
+expected_days = pd.DataFrame(
+    {
+        "visit_type": ["T1", "T1"],
+        "participant_id": [12345, 12345],
+        "measurement_date": ["2023-01-01", "2023-01-02"],
+    }
+)
+agg_with_zero_wb_day = agg.clone().aggregate(
+    data, wb_dmos_mask=data_mask, expected_groups=expected_days
+)
+agg_with_zero_wb_day.aggregated_data_
 
 # %%
 # .. warning:: To exactly match the expected output of the original Mobilise-D R-Script, the two stride length
