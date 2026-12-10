@@ -1,5 +1,5 @@
 {
-  "batch_size": 1024,
+  "training_batch_size": 1024,
   "convert_to_body_frame": true,
   "epochs": 60,
   "fit_verbose": 2,

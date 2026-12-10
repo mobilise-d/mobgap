@@ -293,7 +293,7 @@ class TestWtdMegaritisCNN:
         trainer = WtdMegaritisCNNTrainer(
             WtdMegaritisCNN(model=blueprint.set_params(model=native, model_config=config)),
             learning_rate=0.007,
-            batch_size=512,
+            training_batch_size=512,
             gradient_clipnorm=1,
             epochs=7,
         )
@@ -313,7 +313,7 @@ class TestWtdMegaritisCNN:
         assert model_params["dropout_rate"] == 0.5
         assert "algo" not in training_params
         assert training_params["learning_rate"] == 0.007
-        assert training_params["batch_size"] == 512
+        assert training_params["training_batch_size"] == 512
         assert training_params["gradient_clipnorm"] == 1
         assert training_params["epochs"] == 7
 

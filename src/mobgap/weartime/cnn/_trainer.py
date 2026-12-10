@@ -76,7 +76,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         Adam learning rate.
     gradient_clipnorm
         Optional gradient norm limit passed to Adam.
-    batch_size, epochs
+    training_batch_size, epochs
         Optimizer batch size and number of passes through the recording dataset.
     max_recordings_in_pool
         Maximum number of active recordings in mixed training. One uses sequential recording reads.
@@ -111,7 +111,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     training_overlap: HyperParameter[float]
     learning_rate: HyperParameter[float]
     gradient_clipnorm: HyperParameter[Optional[float]]  # noqa: UP045
-    batch_size: HyperParameter[int]
+    training_batch_size: HyperParameter[int]
     epochs: HyperParameter[int]
     max_recordings_in_pool: HyperParameter[int]
     shuffle_buffer_size: HyperParameter[int]
@@ -126,7 +126,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         def _create_search_space(trial: Any) -> None:
             trial.suggest_float("learning_rate", 1e-4, 1e-2, log=True)
             trial.suggest_categorical("algo__model__dropout_rate", [0.2, 0.3, 0.5])
-            trial.suggest_categorical("batch_size", [256, 512, 1024])
+            trial.suggest_categorical("training_batch_size", [256, 512, 1024])
 
         @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
@@ -148,7 +148,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                     "max_recordings_in_pool": 16,
                     "learning_rate": 0.001,
                     "gradient_clipnorm": None,
-                    "batch_size": 1024,
+                    "training_batch_size": 1024,
                     "epochs": 60,
                     "shuffle_buffer_size": 8192,
                     "random_seed": 42,
@@ -188,7 +188,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         max_recordings_in_pool: int,
         learning_rate: float,
         gradient_clipnorm: float | None,
-        batch_size: int,
+        training_batch_size: int,
         epochs: int,
         shuffle_buffer_size: int,
         random_seed: int,
@@ -200,7 +200,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         self.max_recordings_in_pool = max_recordings_in_pool
         self.learning_rate = learning_rate
         self.gradient_clipnorm = gradient_clipnorm
-        self.batch_size = batch_size
+        self.training_batch_size = training_batch_size
         self.epochs = epochs
         self.shuffle_buffer_size = shuffle_buffer_size
         self.random_seed = random_seed
@@ -254,8 +254,8 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         self
             Trainer with the fitted inference detector available as ``algo``.
         """
-        if self.batch_size < 1:
-            raise ValueError("batch_size must be at least one.")
+        if self.training_batch_size < 1:
+            raise ValueError("training_batch_size must be at least one.")
         if self.max_recordings_in_pool < 1:
             raise ValueError("max_recordings_in_pool must be at least one.")
         if self.algo.model.window_chunk_size < 1:
@@ -276,7 +276,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
         if self.max_recordings_in_pool == 1:
             batches = self._make_tf_dataset(
-                training_data, config=config, batch_size=self.batch_size, window_samples=window_samples
+                training_data, config=config, batch_size=self.training_batch_size, window_samples=window_samples
             )
         else:
             batches = self._make_mixed_tf_dataset(training_data, config)
@@ -320,7 +320,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                 config=config,
                 training_overlap=self.training_overlap,
                 pool_size=self.max_recordings_in_pool,
-                batch_size=self.batch_size,
+                batch_size=self.training_batch_size,
                 rng=np.random.default_rng(epoch_seeds.spawn(1)[0]),
             )
 

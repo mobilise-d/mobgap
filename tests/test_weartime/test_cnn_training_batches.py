@@ -266,7 +266,9 @@ def test_trainer_mixed_tf_dataset_reuses_known_counts_across_epochs() -> None:
             loaded.append(position)
             return recordings[position]
 
-    trainer = WtdMegaritisCNNTrainer(max_recordings_in_pool=2, batch_size=4, training_overlap=0, random_seed=42)
+    trainer = WtdMegaritisCNNTrainer(
+        max_recordings_in_pool=2, training_batch_size=4, training_overlap=0, random_seed=42
+    )
     tf_dataset = trainer._make_mixed_tf_dataset(_FakeTrainingData(), _CONFIG)
 
     assert sum(len(labels) for _, labels in tf_dataset) == 8
