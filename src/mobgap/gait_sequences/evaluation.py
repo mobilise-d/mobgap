@@ -297,8 +297,8 @@ def categorize_intervals_per_sample(
     """
     detected, reference = _check_input_sanity(gsd_list_detected, gsd_list_reference)
 
-    det = _ensure_integer_intervals(detected.to_numpy())
-    ref = _ensure_integer_intervals(reference.to_numpy())
+    det = _df_to_integer_intervals(detected)
+    ref = _df_to_integer_intervals(reference)
     _validate_n_overall_samples(det, ref, n_overall_samples)
 
     seg_starts, seg_ends, seg_states = _sweep_interval_states(det, ref, merge_adjacent=False)
@@ -403,6 +403,16 @@ def _add_tn_boundary_segments(
     if len(start_parts) == 1:
         return seg_starts, seg_ends, seg_states
     return np.concatenate(start_parts), np.concatenate(end_parts), np.concatenate(state_parts)
+
+
+def _df_to_integer_intervals(df: pd.DataFrame) -> np.ndarray:
+    """Extract ``(n, 2)`` integer interval endpoints without mixed-column float64 promotion."""
+    if len(df) == 0:
+        return np.empty((0, 2), dtype=np.int64)
+    starts = _ensure_integer_intervals(df["start"].to_numpy())
+    ends = _ensure_integer_intervals(df["end"].to_numpy())
+    starts, ends = _coerce_common_interval_dtype(starts, ends)
+    return np.column_stack((starts, ends))
 
 
 def _check_input_sanity(
@@ -570,8 +580,8 @@ def categorize_intervals(
         raise ValueError("overlap_threshold must be less than 1.Otherwise no matches can be returned.")
 
     detected_index, reference_index = _match_intervals_by_overlap(
-        detected.to_numpy(),
-        reference.to_numpy(),
+        _df_to_integer_intervals(detected),
+        _df_to_integer_intervals(reference),
         overlap_threshold,
     )
 

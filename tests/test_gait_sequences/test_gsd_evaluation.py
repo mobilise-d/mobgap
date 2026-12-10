@@ -281,6 +281,14 @@ class TestCategorizeIntervalsPerSample:
         assert result["match_type"].tolist() == ["tp", "tp"]
         assert result["start"].dtype == np.int64
 
+    def test_mixed_signed_and_unsigned_columns_within_dataframe(self):
+        intervals = pd.DataFrame({"start": np.array([0], dtype=np.int64), "end": np.array([10], dtype=np.uint64)})
+        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
+        assert result["match_type"].tolist() == ["tp"]
+        assert result["start"].tolist() == [0]
+        assert result["end"].tolist() == [10]
+        assert np.issubdtype(result["start"].dtype, np.integer)
+
     @pytest.mark.parametrize(
         ("detected", "reference"),
         [
@@ -722,6 +730,11 @@ class TestCategorizeIntervals:
             categorize_intervals(gsd_list_detected=bad_intervals, gsd_list_reference=valid)
         with pytest.raises(TypeError, match="integers"):
             categorize_intervals(gsd_list_detected=valid, gsd_list_reference=bad_intervals)
+
+    def test_mixed_signed_and_unsigned_columns_within_dataframe(self):
+        intervals = pd.DataFrame({"start": np.array([0], dtype=np.int64), "end": np.array([10], dtype=np.uint64)})
+        matches = categorize_intervals(gsd_list_detected=intervals, gsd_list_reference=intervals, overlap_threshold=0.8)
+        assert matches["match_type"].tolist() == ["tp"]
 
     @pytest.mark.parametrize(
         ("detected", "reference"),
