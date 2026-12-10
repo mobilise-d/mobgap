@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from statsmodels.compat.pandas import assert_series_equal
+from pandas.testing import assert_series_equal
 
 from mobgap.data._mobilsed_weartime_loader import load_weartime_from_daily_mcroberts_report
 

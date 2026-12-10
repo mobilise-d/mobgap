@@ -158,6 +158,16 @@ class TestTransformationAggregationFunctions:
         with pytest.raises(ValueError):
             icc(df)
 
+    def test_icc_partial_nan_policy(self):
+        df = pd.DataFrame({"detected": [1.0, 2.0, np.nan, 4.0, 6.0], "reference": [1.2, 2.1, 3.0, 4.3, 5.8]})
+        with pytest.raises(ValueError, match="missing values"):
+            icc(df, nan_policy="raise")
+
+        icc_omit, ci_omit = icc(df, nan_policy="omit")
+        icc_clean, ci_clean = icc(df.dropna(), nan_policy="raise")
+        assert icc_omit == pytest.approx(icc_clean, abs=1e-12)
+        assert_array_equal(ci_omit, ci_clean)
+
 
 class TestCustomOperation:
     def test_correct_properties(self):

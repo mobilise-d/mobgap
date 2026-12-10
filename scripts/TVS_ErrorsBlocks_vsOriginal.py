@@ -24,7 +24,7 @@ Usage
 
 Requirements
 ------------
-    pip install mobgap matplotlib scipy statsmodels
+    pip install mobgap matplotlib scipy
 """
 
 import argparse
@@ -35,7 +35,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 from mobgap.data.validation_results import ValidationResultLoader
 
@@ -142,7 +141,7 @@ def compute_sig_results(
     sig_keys = list(sig_results.keys())
     p_values = [sig_results[k] for k in sig_keys]
     p_values_clean = [p if not np.isnan(p) else 1.0 for p in p_values]
-    _, p_corrected, _, _ = multipletests(p_values_clean, method="fdr_bh")
+    p_corrected = stats.false_discovery_control(p_values_clean, method="bh")
     for key, p_corr, p_orig in zip(sig_keys, p_corrected, p_values):
         sig_results[key] = p_corr if not np.isnan(p_orig) else np.nan
 

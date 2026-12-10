@@ -3,15 +3,18 @@
         "fields":[
             {
                 "name":"metric",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"origin",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"aggregation",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"values",
@@ -60,7 +63,7 @@
             "metric":"cadence_spm",
             "origin":"all",
             "aggregation":"icc",
-            "values":"(0.9958926840983944, (0.74, 1.0))"
+            "values":"(0.9958926840983937, (0.74, 1.0))"
         },
         {
             "metric":"cadence_spm",
@@ -420,7 +423,7 @@
             "metric":"stride_duration_s",
             "origin":"all",
             "aggregation":"icc",
-            "values":"(0.38552602088700777, (-0.02, 0.92))"
+            "values":"(0.3855260208870075, (-0.02, 0.92))"
         },
         {
             "metric":"stride_duration_s",
@@ -510,7 +513,7 @@
             "metric":"stride_length_m",
             "origin":"all",
             "aggregation":"icc",
-            "values":"(0.34243949749278824, (-0.09, 0.91))"
+            "values":"(0.34243949749278857, (-0.09, 0.91))"
         },
         {
             "metric":"stride_length_m",
@@ -600,7 +603,7 @@
             "metric":"walking_speed_mps",
             "origin":"all",
             "aggregation":"icc",
-            "values":"(0.39835030924909465, (-0.09, 0.92))"
+            "values":"(0.39835030924909426, (-0.09, 0.92))"
         },
         {
             "metric":"walking_speed_mps",

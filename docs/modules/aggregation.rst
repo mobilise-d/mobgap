@@ -18,9 +18,6 @@ Aggregator Classes
 
 Functions
 +++++++++
-.. automodule:: mobgap.aggregation
-    :no-members:
-    :no-inherited-members:
 
 .. currentmodule:: mobgap.aggregation
 

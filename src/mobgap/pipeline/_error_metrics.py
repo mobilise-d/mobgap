@@ -3,7 +3,7 @@ from typing import Final, Literal, Union
 
 import numpy as np
 import pandas as pd
-from pingouin import intraclass_corr
+from scipy.stats import f as f_dist
 
 from mobgap.utils.df_operations import CustomOperation, _get_data_from_identifier
 
@@ -199,6 +199,87 @@ def get_default_error_transformations() -> list[tuple[str, list[callable]]]:
     return error_metrics
 
 
+_VALID_ICC_TYPES: Final[tuple[str, ...]] = (
+    "ICC(1,1)",
+    "ICC(A,1)",
+    "ICC(C,1)",
+    "ICC(1,k)",
+    "ICC(A,k)",
+    "ICC(C,k)",
+)
+
+
+def _prepare_icc_array(arr: np.ndarray, nan_policy: Literal["raise", "omit"]) -> np.ndarray:
+    """Validate and clean a 2-column rating matrix matching stack() + pingouin NaN rules."""
+    # Rows where both ratings are NaN are dropped unconditionally (matching historical stack());
+    # rows with a single NaN either raise or are omitted listwise per nan_policy.
+    both_nan = np.isnan(arr).all(axis=1)
+    if both_nan.any():
+        arr = arr[~both_nan]
+    any_nan = np.isnan(arr).any(axis=1)
+    if any_nan.any():
+        if nan_policy == "omit":
+            arr = arr[~any_nan]
+        else:
+            raise ValueError(
+                "Either missing values are present in data or "
+                "data are unbalanced. Please remove them "
+                "manually or use nan_policy='omit'."
+            )
+    if arr.size < 5:
+        raise ValueError("Data must have at least 5 non-missing values.")
+    return arr
+
+
+def _icc_from_mean_squares(
+    icc_type: str,
+    n: int,
+    k: int,
+    *,
+    msb: np.float64,
+    msj: np.float64,
+    mse: np.float64,
+    msw: np.float64,
+) -> tuple[np.float64, tuple[np.float64, np.float64]]:
+    """Compute the requested McGraw & Wong (1996) ICC estimate and 95% confidence interval."""
+    df1 = n - 1
+    df1kd = n * (k - 1)
+    df2kd = (n - 1) * (k - 1)
+    alpha = 0.05
+
+    if icc_type in ("ICC(1,1)", "ICC(1,k)"):
+        f1k = msb / msw
+        f1l = f1k / np.float64(f_dist.ppf(1 - alpha / 2, df1, df1kd))
+        f1u = f1k * np.float64(f_dist.ppf(1 - alpha / 2, df1kd, df1))
+        if icc_type == "ICC(1,1)":
+            return (msb - msw) / (msb + (k - 1) * msw), ((f1l - 1) / (f1l + (k - 1)), (f1u - 1) / (f1u + (k - 1)))
+        return (msb - msw) / msb, (1 - 1 / f1l, 1 - 1 / f1u)
+
+    if icc_type in ("ICC(A,1)", "ICC(A,k)"):
+        icc2 = (msb - mse) / (msb + (k - 1) * mse + k * (msj - mse) / n)
+        fj = msj / mse
+        vn = df2kd * (k * icc2 * fj + n * (1 + (k - 1) * icc2) - k * icc2) ** 2
+        vd = df1 * k**2 * icc2**2 * fj**2 + (n * (1 + (k - 1) * icc2) - k * icc2) ** 2
+        v = vn / vd
+        f2u = np.float64(f_dist.ppf(1 - alpha / 2, n - 1, v))
+        f2l = np.float64(f_dist.ppf(1 - alpha / 2, v, n - 1))
+        l2 = n * (msb - f2u * mse) / (f2u * (k * msj + (k * n - k - n) * mse) + n * msb)
+        u2 = n * (f2l * msb - mse) / (k * msj + (k * n - k - n) * mse + n * f2l * msb)
+        if icc_type == "ICC(A,1)":
+            return icc2, (l2, u2)
+        return (msb - mse) / (msb + (msj - mse) / n), (
+            l2 * k / (1 + l2 * (k - 1)),
+            u2 * k / (1 + u2 * (k - 1)),
+        )
+
+    f3k = msb / mse
+    f3l = f3k / np.float64(f_dist.ppf(1 - alpha / 2, df1, df2kd))
+    f3u = f3k * np.float64(f_dist.ppf(1 - alpha / 2, df2kd, df1))
+    if icc_type == "ICC(C,1)":
+        return (msb - mse) / (msb + (k - 1) * mse), ((f3l - 1) / (f3l + (k - 1)), (f3u - 1) / (f3u + (k - 1)))
+    return (msb - mse) / msb, (1 - 1 / f3l, 1 - 1 / f3u)
+
+
 def icc(
     df: pd.DataFrame,
     reference_col_name: str = "reference",
@@ -220,8 +301,7 @@ def icc(
         The identifier of the column containing the detected values.
     icc_type
         The type of the ICC. Can be one of "ICC(1,1)", "ICC(A,1)", "ICC(C,1)", "ICC(1,k)",
-        "ICC(A,k)", or "ICC(C,k)".
-        See the documentation of the `pingouin.intraclass_corr` function for more information.
+        "ICC(A,k)", or "ICC(C,k)" following McGraw & Wong (1996) / Liljequist et al. (2019).
         Default is "ICC(A,1)", often also referred to as ICC(2,1).
     nan_policy
         How to handle NaN values. Can be one of "raise" (error is raised), or "omit" (NaN values are ignored).
@@ -240,19 +320,32 @@ def icc(
         and the lower and upper bound of its 95% confidence interval (CI95%) as second item.
 
     """
+    if nan_policy not in ("omit", "raise"):
+        raise ValueError("`nan_policy` must be 'omit' or 'raise'.")
+    if icc_type not in _VALID_ICC_TYPES:
+        raise KeyError(icc_type)
+
     df = _get_data_from_identifier(df, [reference_col_name, detected_col_name], num_levels=1)
-    df = (
-        df.astype(float)
-        .reset_index(drop=True)
-        .rename_axis("targets", axis=0)
-        .rename_axis("rater", axis=1)
-        .stack()
-        .rename("value")
-        .reset_index()
-    )
-    result = intraclass_corr(data=df, targets="targets", raters="rater", ratings="value", nan_policy=nan_policy)
-    icc, ci95 = result.set_index("Type").loc[icc_type, ["ICC", "CI95"]]
-    return float(icc), tuple(float(v) for v in ci95)
+    arr = _prepare_icc_array(df.to_numpy(dtype=float, na_value=np.nan), nan_policy)
+    n, k = arr.shape
+
+    # Closed-form balanced two-way ANOVA mean squares for k=2 raters (McGraw & Wong, 1996),
+    # matching pingouin.intraclass_corr without the multi-pivot/ANOVA DataFrame overhead.
+    diff = arr[:, 0] - arr[:, 1]
+    total = arr[:, 0] + arr[:, 1]
+    ss_b = np.float64(0.5) * np.sum((total - np.mean(total, dtype=np.float64)) ** 2, dtype=np.float64)
+    ss_j = np.float64(0.5 * n) * (np.mean(diff, dtype=np.float64) ** 2)
+    ss_e = np.float64(0.5) * np.sum((diff - np.mean(diff, dtype=np.float64)) ** 2, dtype=np.float64)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        msb = ss_b / np.float64(n - 1)
+        msj = ss_j / np.float64(k - 1)
+        mse = ss_e / np.float64((n - 1) * (k - 1))
+        msw = (ss_j + ss_e) / np.float64(n * (k - 1))
+        icc_val, ci_raw = _icc_from_mean_squares(icc_type, n, k, msb=msb, msj=msj, mse=mse, msw=msw)
+
+    ci95 = np.round(np.asarray(ci_raw, dtype=float), 2)
+    return float(icc_val), (float(ci95[0]), float(ci95[1]))
 
 
 def quantiles(series: pd.Series, lower: float = 0.05, upper: float = 0.95) -> tuple[float, float]:
