@@ -94,9 +94,6 @@ class WearTimeOptunaSearch(CustomOptunaOptimize["WearTimeTrainer", "BaseGaitData
         Callable that suggests parameters on the trial, using pipeline parameter names.
     scoring
         Wear-time per-datapoint scorer or Scorer object, defaulting to ``wtd_score``.
-        The SUSTAIN presets supply an accuracy-only scorer that counts known samples
-        without building evaluation reports. To rank another metric with a preset,
-        supply a scorer that reports it, such as ``wtd_score``, and set ``score_name``.
     score_name
         Aggregate validation metric to rank. The shared objective averages
         ``test__agg__<score_name>`` across folds. The default ranks ``combined__accuracy``.

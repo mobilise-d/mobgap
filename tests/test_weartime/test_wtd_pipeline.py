@@ -6,10 +6,11 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 from tpcp import Dataset, OptimizableParameter, OptimizablePipeline
+from tpcp.validate import Scorer
 from typing_extensions import Self, Unpack
 
+from mobgap.utils.array_handling import bool_array_to_start_end_array
 from mobgap.utils.conversions import to_body_frame
-from mobgap.weartime._accuracy import _known_sample_counts, _wtd_accuracy_score
 from mobgap.weartime.base import BaseWeartimeDetector, _unify_weartime_df
 from mobgap.weartime.evaluation import wtd_final_agg, wtd_per_datapoint_score, wtd_score
 from mobgap.weartime.pipeline import WtdEmulationPipeline
@@ -96,7 +97,7 @@ class MinimalWtd(BaseWeartimeDetector):
         return self
 
 
-class _AccuracyDataset(Dataset):
+class _SearchDataset(Dataset):
     def create_index(self):
         return pd.DataFrame({"day": [0, 1]})
 
@@ -121,10 +122,10 @@ class _AccuracyDataset(Dataset):
         return {}
 
 
-class _AccuracyTrainer(WtdEmulationPipeline, OptimizablePipeline):
+class _SearchTrainer(WtdEmulationPipeline, OptimizablePipeline):
     algo: OptimizableParameter[DummyWtd]
 
-    def self_optimize(self, dataset):
+    def self_optimize(self, _dataset):
         return self
 
 
@@ -145,135 +146,106 @@ def _sensor_frame_data(n_samples: int) -> pd.DataFrame:
     )
 
 
-def test_inner_accuracy_pools_known_samples_instead_of_daily_rates():
-    days = [
-        DummyDatapoint(data=_sensor_frame_data(3), reference_weartime=_reference([(0, 3)]), sampling_rate_hz=1),
-        DummyDatapoint(
-            data=_sensor_frame_data(10),
-            reference_weartime=_reference([]),
-            sampling_rate_hz=1,
-            group_label=GroupLabel("002", "rec_2"),
-        ),
-        DummyDatapoint(
-            data=_sensor_frame_data(5),
-            reference_weartime=_with_uncertain(_reference([]), [(0, 5)]),
-            sampling_rate_hz=1,
-            group_label=GroupLabel("010", "uncertain"),
-        ),
-    ]
-    pipeline = WtdEmulationPipeline(DummyWtd(_intervals([(0, 3)])))
-    actual, single = _wtd_accuracy_score(pipeline, days)
-    expected, _ = wtd_score(pipeline, days)
-    assert actual["combined__accuracy"] == expected["combined__accuracy"] == 10 / 13
-    assert single["known_samples"] == [3, 10, 0]
-    assert not any(key.startswith("raw__") for key in single)
-    uncertain, _ = _wtd_accuracy_score(pipeline, days[-1:])
-    assert np.isnan(uncertain["combined__accuracy"])
-
-
-def test_inner_accuracy_counts_match_dense_sample_labels():
-    from mobgap.utils.array_handling import bool_array_to_start_end_array
-
+def test_wtd_score_matches_dense_sample_labels():
     rng = np.random.default_rng(42)
-    for n_samples in [0, 1, 2, 37, 100]:
-        for _ in range(10):
+    for n_samples in [0, 1, 2, 37]:
+        for _ in range(5):
             detected, wear, uncertain = rng.integers(0, 2, (3, n_samples)).astype(bool)
             detected_intervals = _intervals(bool_array_to_start_end_array(detected).reshape(-1, 2))
             reference = _with_uncertain(
                 _reference(bool_array_to_start_end_array(wear & ~uncertain).reshape(-1, 2)),
                 bool_array_to_start_end_array(uncertain).reshape(-1, 2),
             ).astype({"start": "int64", "end": "int64"})
-            correct, known = _known_sample_counts(detected_intervals, reference, n_samples)
-            assert correct == np.count_nonzero((detected == wear) & ~uncertain)
-            assert known == np.count_nonzero(~uncertain)
+            datapoint = DummyDatapoint(
+                data=_sensor_frame_data(n_samples), reference_weartime=reference, sampling_rate_hz=1
+            )
+            scores = wtd_per_datapoint_score(
+                WtdEmulationPipeline(DummyWtd(detected_intervals)), datapoint, zero_division=0
+            )
+            known = ~uncertain
+            assert scores["tp_samples"] == np.count_nonzero(known & detected & wear)
+            assert scores["fp_samples"] == np.count_nonzero(known & detected & ~wear)
+            assert scores["fn_samples"] == np.count_nonzero(known & ~detected & wear)
+            assert scores["tn_samples"] == np.count_nonzero(known & ~detected & ~wear)
+            matches = scores["matches"].get_value()
+            assert (matches["end"] > matches["start"]).all()
+            if len(matches) > 1:
+                starts = matches["start"].iloc[1:].to_numpy()
+                prev_ends = matches["end"].iloc[:-1].to_numpy()
+                assert (starts >= prev_ends).all()
+                touching = starts == prev_ends
+                same_type = matches["match_type"].iloc[1:].to_numpy() == matches["match_type"].iloc[:-1].to_numpy()
+                assert not np.any(touching & same_type)
 
 
-def test_inner_accuracy_rejects_mixed_sampling_rates():
-    days = [
-        DummyDatapoint(data=_sensor_frame_data(5), reference_weartime=_reference([]), sampling_rate_hz=rate)
-        for rate in (1, 2)
-    ]
-    with pytest.raises(ValueError, match="Sampling rate is not the same"):
-        _wtd_accuracy_score(WtdEmulationPipeline(DummyWtd(_intervals([]))), days)
+@pytest.mark.parametrize(
+    ("detected_intervals", "wear_intervals", "uncertain_intervals", "expected_counts"),
+    [
+        ([(0, 5), (3, 8), (8, 10)], [(0, 4), (4, 10)], [], (10, 0, 0, 0)),
+        ([(0.0, 3.0)], [(0.0, 10.0)], [], (3, 0, 7, 0)),
+        ([], [(8, 12)], [], (0, 0, 2, 8)),
+        ([], [(-3, 12)], [], (0, 0, 3, 7)),
+        ([], [(0, 20)], [], (0, 0, 10, 0)),
+        ([], [(9, 3)], [], (0, 0, 0, 10)),
+        ([(0, 10)], [(0, 10)], [(2, 6), (4, 8)], (4, 0, 0, 0)),
+    ],
+)
+def test_wtd_score_handles_overlapping_and_out_of_bounds_intervals(
+    detected_intervals, wear_intervals, uncertain_intervals, expected_counts
+):
+    reference = _with_uncertain(_reference(wear_intervals), uncertain_intervals)
+    datapoint = DummyDatapoint(data=_sensor_frame_data(10), reference_weartime=reference, sampling_rate_hz=1)
+    scores = wtd_per_datapoint_score(
+        WtdEmulationPipeline(DummyWtd(_intervals(detected_intervals))), datapoint, zero_division=0
+    )
+    assert tuple(scores[f"{kind}_samples"] for kind in ("tp", "fp", "fn", "tn")) == expected_counts
 
 
-@pytest.mark.parametrize("start,end", [(8, 12), (-3, 12), (0, 20), (9, 3)])
-def test_inner_accuracy_preserves_sample_slice_boundaries(start, end):
-    day = DummyDatapoint(data=_sensor_frame_data(10), reference_weartime=_reference([(start, end)]), sampling_rate_hz=1)
-    pipeline = WtdEmulationPipeline(DummyWtd(_intervals([])))
-    actual, _ = _wtd_accuracy_score(pipeline, [day])
-    expected, _ = wtd_score(pipeline, [day])
-    assert actual["combined__accuracy"] == expected["combined__accuracy"]
-
-
-def test_inner_accuracy_preserves_float_boundary_normalization():
-    day = DummyDatapoint(data=_sensor_frame_data(10), reference_weartime=_reference([(0.0, 10.0)]), sampling_rate_hz=1)
-    pipeline = WtdEmulationPipeline(DummyWtd(_intervals([(0.0, 3.0)])))
-    actual, _ = _wtd_accuracy_score(pipeline, [day])
-    expected, _ = wtd_score(pipeline, [day])
-    assert actual["combined__accuracy"] == expected["combined__accuracy"] == 0.3
-
-
-def test_inner_accuracy_aggregates_large_counts_without_platform_integer_overflow():
-    days = [DummyDatapoint(data=_sensor_frame_data(1), reference_weartime=_reference([]), sampling_rate_hz=1)] * 2
-
-    def large_counts(pipeline, datapoint):
-        from tpcp.validate import no_agg
-
-        return {"correct_samples": 1_000_000_000, "known_samples": 3_000_000_000, "sampling_rate_hz": no_agg(1)}
-
-    scorer = _wtd_accuracy_score.clone().set_params(score_func=large_counts)
-    aggregate, _ = scorer(WtdEmulationPipeline(DummyWtd(_intervals([]))), days)
-    assert aggregate["combined__accuracy"] == 1 / 3
-
-
-@pytest.mark.parametrize("metric, expected", [("combined__accuracy", 0.5), ("combined__f1_score", 3 / 13)])
+@pytest.mark.parametrize(("metric", "expected"), [("combined__accuracy", 0.5), ("combined__f1_score", 3 / 13)])
 def test_search_preserves_alternate_metric_selection(metric, expected):
     pytest.importorskip("optuna")
-    from mobgap.weartime.optimization import WearTimeOptunaSearch
+    from mobgap.weartime.optimization import WearTimeOptunaSearch  # noqa: PLC0415
 
     search = WearTimeOptunaSearch(
-        _AccuracyTrainer(DummyWtd(_intervals([(0, 3)]))),
-        lambda trial: None,
+        _SearchTrainer(DummyWtd(_intervals([(0, 3)]))),
+        lambda _trial: None,
         cv=2,
         n_trials=1,
         score_name=metric,
         return_optimized=False,
     )
-    result = search.optimize(_AccuracyDataset())
+    result = search.optimize(_SearchDataset())
     assert result.best_score_ == pytest.approx(expected)
 
 
 def test_search_preserves_custom_scorers_for_accuracy():
     pytest.importorskip("optuna")
-    from mobgap.weartime.optimization import WearTimeOptunaSearch
+    from mobgap.weartime.optimization import WearTimeOptunaSearch  # noqa: PLC0415
 
-    from tpcp.validate import Scorer
-
-    scorer = Scorer(lambda pipeline, day: {"combined__accuracy": 0.125})
+    scorer = Scorer(lambda _pipeline, _day: {"combined__accuracy": 0.125})
     search = WearTimeOptunaSearch(
-        _AccuracyTrainer(DummyWtd(_intervals([(0, 3)]))),
-        lambda trial: None,
+        _SearchTrainer(DummyWtd(_intervals([(0, 3)]))),
+        lambda _trial: None,
         cv=2,
         n_trials=1,
         scoring=scorer,
         return_optimized=False,
     )
-    assert search.optimize(_AccuracyDataset()).best_score_ == 0.125
+    assert search.optimize(_SearchDataset()).best_score_ == 0.125
 
 
 def test_search_overrides_trainer_parameters_only_for_trial_fits():
     pytest.importorskip("optuna")
-    from mobgap.weartime.optimization import WearTimeOptunaSearch
+    from mobgap.weartime.optimization import WearTimeOptunaSearch  # noqa: PLC0415
 
     def search_space(trial):
         trial.suggest_float("algo__total_weartime_during_waking_min", 2.0, 2.0)
 
-    def score(pipeline, datapoint):
+    def score(pipeline, _datapoint):
         assert pipeline.convert_to_body_frame is False
         return pipeline.algo.total_weartime_during_waking_min
 
-    trainer = _AccuracyTrainer(DummyWtd(_intervals([(0, 3)])), convert_to_body_frame=True)
+    trainer = _SearchTrainer(DummyWtd(_intervals([(0, 3)])), convert_to_body_frame=True)
     search = WearTimeOptunaSearch(
         trainer,
         search_space,
@@ -284,7 +256,7 @@ def test_search_overrides_trainer_parameters_only_for_trial_fits():
         trial_trainer_overrides={"convert_to_body_frame": False, "algo__total_weartime_during_waking_min": 1.0},
     )
 
-    result = search.clone().optimize(_AccuracyDataset())
+    result = search.clone().optimize(_SearchDataset())
 
     assert result.best_score_ == 1.0
     assert result.best_params_ == {"algo__total_weartime_during_waking_min": 2.0}
