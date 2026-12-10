@@ -26,25 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling per-gait-sequence automatic
   reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
-- Wear-time detection as a new algorithm category, including `mobgap.weartime.base.BaseWeartimeDetector` and
-  the signal-based `WtdMegaritisSignal` algorithm. Vote aggregation uses macro-window boundaries and expands
-  sample votes only when diagnostics are requested. Local timestamps are gathered only for interval endpoints.
+- Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
+  the signal-based `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
+  wear-time scoring and evaluation helpers (`wtd_score`).
   (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
-- Inference-only `WtdMegaritisXGBoost` and `WtdMegaritisCNN` detectors with dataset-based
-  `WtdMegaritisXGBoostTrainer` and `WtdMegaritisCNNTrainer` pipelines, imported through
-  `mobgap.weartime.xgboost` and `mobgap.weartime.cnn` with their dependencies checked at import time.
-  Supplied untrained algorithms own their
-  classifier/network type, structure and inputs; Trainers own fitting settings. The SUSTAIN presets load
-  the fitted CNN and CNN-LSTM, and empty presets configure fresh blueprints and fitting recipes.
-  Training supports uncertain reference regions,
-  independent training/inference overlap, recording feature caches for XGBoost and lazy CNN windows with in-model
-  standardization. CNN training defaults to non-overlapping windows sampled across a bounded pool of recordings.
-  The SUSTAIN sampler mixes human and simulated recordings throughout the epoch. Built-in CNN inference reuses a traced forward pass across recording chunks while preserving
-  custom Keras prediction hooks. SUSTAIN inner search scores pooled known-sample accuracy without building
-  the full evaluation reports. Fitted artifacts carry their native sampling rate and ordered inputs.
-  (https://github.com/mobilise-d/mobgap/pull/259)
-- `WtdEmulationPipeline` for running wear-time algorithms on datasets, with scoring and evaluation helpers.
-  (https://github.com/mobilise-d/mobgap/pull/253)
+- Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
+  for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
+  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+  Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
+  Keras; Python 3.11–3.12) extras.
+  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
 - Direct loading and splitting of raw AX6 files using our custom loader library (https://github.com/mobilise-d/cwa_reader_rs)
   This allows loading AX6 files fully or in intervals/sections (e.g. per day, or test segments) without processing the full file.
   This is multiple order of magnitude faster, then converting and resampling the files with the previous mobilise-d tools and
