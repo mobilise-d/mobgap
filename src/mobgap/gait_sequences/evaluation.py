@@ -14,7 +14,7 @@ from mobgap.gait_sequences._evaluation_scorer import (
     gsd_per_datapoint_score,
     gsd_score,
 )
-from mobgap.gait_sequences._intervals import _as_int64_intervals, _sweep_interval_states
+from mobgap.utils._intervals import _as_int64_intervals, _sweep_interval_states
 from mobgap.utils.evaluation import (
     accuracy_score,
     combine_detected_and_reference_metrics,
@@ -338,7 +338,7 @@ def _check_sample_level_matches_sanity(matches: pd.DataFrame) -> pd.DataFrame:
     return matches
 
 
-_MATCH_TYPE_LABELS = np.array(["tn", "fn", "fp", "tp"])
+_MATCH_TYPE_LABELS = np.array(["tn", "fp", "fn", "tp"])
 
 
 def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samples: Optional[int]) -> None:

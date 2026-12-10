@@ -10,11 +10,22 @@ from tpcp.validate import FloatAggregator, Scorer, no_agg
 
 from mobgap.data.base import BaseGaitDataset
 from mobgap.gait_sequences.evaluation import calculate_matched_gsd_performance_metrics
+from mobgap.utils._intervals import _sweep_interval_states
 from mobgap.weartime.pipeline import WtdEmulationPipeline
 from mobgap.weartime.utils import clip_intervals_to_waking_hours
 from mobgap.weartime.utils._intervals import _only_start_end
 
 _MATCH_TYPE_LABELS = np.array(["tn", "fp", "fn", "tp"])
+
+
+def _clip_intervals(intervals: pd.DataFrame, n_samples: int) -> np.ndarray:
+    clipped = [
+        (start, end)
+        for interval_start, interval_end in intervals[["start", "end"]].itertuples(index=False, name=None)
+        for start, end, _ in (slice(interval_start, interval_end).indices(n_samples),)
+        if end > start
+    ]
+    return np.asarray(clipped, dtype=np.int64).reshape(-1, 2)
 
 
 def _categorize_weartime_samples(
@@ -24,43 +35,18 @@ def _categorize_weartime_samples(
     if n_samples == 0:
         return pd.DataFrame(columns=["start", "end", "match_type"])
 
-    # Sweep half-open interval endpoints so complexity depends on interval count rather than sample count.
-    positions = [0, n_samples]
-    changes = [[0, 0, 0], [0, 0, 0]]
-    for column, intervals in enumerate((detected, reference, uncertain)):
-        for interval_start, interval_end in intervals[["start", "end"]].itertuples(index=False, name=None):
-            start, end, _ = slice(interval_start, interval_end).indices(n_samples)
-            if end <= start:
-                continue
-            positions.extend((start, end))
-            delta = [0, 0, 0]
-            delta[column] = 1
-            changes.extend((delta, [-value for value in delta]))
-
-    order = np.argsort(positions, kind="mergesort")
-    sorted_positions = np.asarray(positions, dtype=np.int64)[order]
-    active = np.cumsum(np.asarray(changes, dtype=np.int64)[order], axis=0)[:-1] > 0
-
-    starts = sorted_positions[:-1]
-    ends = sorted_positions[1:]
-    non_empty = ends > starts
-    starts = starts[non_empty]
-    ends = ends[non_empty]
-    active = active[non_empty]
-
-    # Map each non-empty segment to 0=tn, 1=fp, 2=fn, 3=tp, 4=uncertain.
-    codes = np.where(active[:, 2], 4, active[:, 0].astype(np.int8) + 2 * active[:, 1].astype(np.int8))
-    # Merge adjacent segments with the same classification (e.g. touching or overlapping intervals).
-    run_starts = np.r_[0, np.flatnonzero(codes[1:] != codes[:-1]) + 1]
-    run_ends = np.r_[run_starts[1:] - 1, len(codes) - 1]
-
-    run_codes = codes[run_starts]
-    known = run_codes != 4
+    starts, ends, states = _sweep_interval_states(
+        _clip_intervals(detected, n_samples),
+        _clip_intervals(reference, n_samples),
+        _clip_intervals(uncertain, n_samples),
+        np.array([[0, n_samples]], dtype=np.int64),
+    )
+    known = (states & 4) == 0
     return pd.DataFrame(
         {
-            "start": starts[run_starts[known]],
-            "end": ends[run_ends[known]],
-            "match_type": _MATCH_TYPE_LABELS[run_codes[known]],
+            "start": starts[known],
+            "end": ends[known],
+            "match_type": _MATCH_TYPE_LABELS[states[known] & 3],
         }
     )
 
