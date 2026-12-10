@@ -8,9 +8,9 @@ This script analyses unpublished participant-LOSO results on SUSTAIN human
 recordings and a fixed held-out half of simulated non-wear source recordings.
 Each evaluated day contains at least eight hours of recorded data.
 ``WtdMegaritisSignal`` (default) evaluates the shipped fixed defaults without
-per-fold tuning, ``WtdMegaritisSignal`` (Optuna) tunes its decision thresholds
-per outer training fold with ``OptunaSearch``, and ``WtdMegaritisXGBoost`` is
-fitted and tuned within each outer training fold. ``WtdMegaritisCNN`` and
+per-fold tuning, ``WtdMegaritisSignal`` (threshold-optimized) tunes its decision
+thresholds per outer training fold with ``OptunaSearch``, and
+``WtdMegaritisXGBoost`` is fitted and tuned within each outer training fold. ``WtdMegaritisCNN`` and
 ``WtdMegaritisCNNLSTM`` fit fresh weights per outer fold using the fixed
 hyperparameters previously selected on the full SUSTAIN dataset in
 ``scripts/retrain_weartime_models/train.py``.
@@ -35,12 +35,12 @@ hyperparameters previously selected on the full SUSTAIN dataset in
       Evaluated with its shipped fixed defaults without per-fold re-tuning; the
       default parameters (along with its three features and heuristic structure)
       were originally optimized on the SUSTAIN wear-time dataset.
-    - **``WtdMegaritisSignal`` (Optuna) and ``WtdMegaritisXGBoost`` —
-      multistep-pipeline / feature-selection leak:** Although Signal's decision
-      thresholds and XGBoost's hyperparameters and trees are tuned inside each
-      outer fold, their feature sets (Signal's three features and heuristic
-      structure; XGBoost's frozen 79-feature SHAP list) were originally
-      developed and selected on the entire SUSTAIN dataset.
+    - **``WtdMegaritisSignal`` (threshold-optimized) and
+      ``WtdMegaritisXGBoost`` — multistep-pipeline / feature-selection leak:**
+      Although Signal's decision thresholds and XGBoost's hyperparameters and
+      trees are tuned inside each outer fold, their feature sets (Signal's three
+      features and heuristic structure; XGBoost's frozen 79-feature SHAP list)
+      were originally developed and selected on the entire SUSTAIN dataset.
     - **Independent revalidation strictly required:** In general, wear-time
       datasets and algorithm performance can depend heavily on how exactly the
       sensor is attached, as well as sensor hardware, target population, sleep
@@ -90,11 +90,17 @@ from mobgap.weartime.evaluation import (
 from scipy.stats import t
 
 algorithms = {
-    "WtdMegaritisSignal": ("WtdMegaritisSignal", "MobGap (default)"),
-    "WtdMegaritisSignal__optuna": ("WtdMegaritisSignal", "MobGap (Optuna)"),
-    "WtdMegaritisXGBoost": ("WtdMegaritisXGBoost", "MobGap"),
-    "WtdMegaritisCNN": ("WtdMegaritisCNN", "MobGap"),
-    "WtdMegaritisCNNLSTM": ("WtdMegaritisCNNLSTM", "MobGap"),
+    "WtdMegaritisSignal": ("WtdMegaritisSignal", "default"),
+    "WtdMegaritisSignal__optuna": (
+        "WtdMegaritisSignal",
+        "threshold-optimized",
+    ),
+    "WtdMegaritisXGBoost": (
+        "WtdMegaritisXGBoost",
+        "optimized and retrained",
+    ),
+    "WtdMegaritisCNN": ("WtdMegaritisCNN", "retrained"),
+    "WtdMegaritisCNNLSTM": ("WtdMegaritisCNNLSTM", "retrained"),
 }
 
 results_base_path = (
