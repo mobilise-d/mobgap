@@ -8,7 +8,6 @@ from numpy.testing import assert_array_equal
 from pandas.testing import assert_frame_equal
 
 from mobgap.gait_sequences.evaluation import (
-    _get_tn_intervals,
     calculate_matched_gsd_performance_metrics,
     calculate_unmatched_gsd_performance_metrics,
     categorize_intervals,
@@ -213,6 +212,130 @@ class TestCategorizeIntervalsPerSample:
             tn_overlap,
             n_overall_samples=12,
         )
+
+    def test_touching_intervals_within_inputs_merge_without_zero_length_artifacts(self):
+        detected = [[0, 5], [5, 10]]
+        reference = [[0, 10]]
+        self._assert_equal_tp_fp_fn(detected, reference, [[0, 10]], [], [])
+        self._assert_equal_tp_fp_fn(reference, detected, [[0, 10]], [], [])
+
+        detected_multi = [[0, 5], [5, 10]]
+        reference_multi = [[0, 3], [3, 7], [7, 10]]
+        self._assert_equal_tp_fp_fn(detected_multi, reference_multi, [[0, 10]], [], [])
+
+    def test_overlapping_and_unsorted_intervals_within_inputs(self):
+        detected = [[4, 10], [0, 6]]
+        reference = [[2, 8]]
+        self._assert_equal_tp_fp_fn(detected, reference, [[2, 8]], [[0, 2], [8, 10]], [])
+
+    @pytest.mark.parametrize(
+        ("detected", "reference"),
+        [
+            ([[5, 5]], [[0, 10]]),
+            ([[6, 4]], [[0, 10]]),
+            ([[0, 10]], [[3, 3]]),
+            ([[0, 10]], [[7, 2]]),
+        ],
+    )
+    def test_invalid_interval_bounds_raise(self, detected, reference):
+        with pytest.raises(ValueError, match="start < end"):
+            categorize_intervals_per_sample(
+                gsd_list_detected=pd.DataFrame(detected, columns=["start", "end"]),
+                gsd_list_reference=pd.DataFrame(reference, columns=["start", "end"]),
+            )
+
+    @pytest.mark.parametrize(
+        ("detected", "reference", "n_overall_samples", "expected_tn"),
+        [
+            ([[0, 2]], [[0, 1], [2, 4]], 5, []),
+            ([[1, 2]], [[2, 4]], 5, [[0, 1]]),
+            ([[0, 2]], [[0, 1]], 5, [[2, 4]]),
+            ([[1, 2], [7, 8]], [[3, 4], [10, 12]], 15, [[0, 1], [2, 3], [4, 7], [8, 10], [12, 14]]),
+            ([], [], 10, [[0, 9]]),
+            ([], [], 1, [[0, 0]]),
+            ([], [], 0, []),
+            ([[1, 3]], [[1, 3]], 3, [[0, 1]]),
+            ([[1, 3]], [[1, 3]], 4, [[0, 1]]),
+            ([[1, 3]], [[1, 3]], 5, [[0, 1], [3, 4]]),
+        ],
+    )
+    def test_tn_intervals_edge_cases(self, detected, reference, n_overall_samples, expected_tn):
+        result = categorize_intervals_per_sample(
+            gsd_list_detected=pd.DataFrame(detected, columns=["start", "end"]),
+            gsd_list_reference=pd.DataFrame(reference, columns=["start", "end"]),
+            n_overall_samples=n_overall_samples,
+        )
+        tn = result.query("match_type == 'tn'").drop(columns=["match_type"]).reset_index(drop=True)
+        expected_tn_df = pd.DataFrame(expected_tn, columns=["start", "end"])
+        assert_frame_equal(tn, expected_tn_df, check_dtype=False)
+        assert result["start"].is_monotonic_increasing
+
+    @pytest.mark.parametrize(
+        ("detected", "reference", "n_overall_samples"),
+        [
+            ([[1, 5]], [], 4),
+            ([], [[1, 5]], 4),
+            ([[1, 5]], [[1, 5]], 0),
+            ([], [], -1),
+        ],
+    )
+    def test_n_overall_samples_validation(self, detected, reference, n_overall_samples):
+        with pytest.raises(ValueError):
+            categorize_intervals_per_sample(
+                gsd_list_detected=pd.DataFrame(detected, columns=["start", "end"]),
+                gsd_list_reference=pd.DataFrame(reference, columns=["start", "end"]),
+                n_overall_samples=n_overall_samples,
+            )
+
+    def test_randomized_parity_against_sample_mask_oracle(self):
+        rng = np.random.default_rng(12345)
+        n_samples = 80
+        label_map = {0: "tn", 1: "fn", 2: "fp", 3: "tp"}
+
+        for _ in range(30):
+            det_intervals = [
+                sorted(rng.choice(n_samples - 1, size=2, replace=False).tolist())
+                for _ in range(int(rng.integers(0, 6)))
+            ]
+            ref_intervals = [
+                sorted(rng.choice(n_samples - 1, size=2, replace=False).tolist())
+                for _ in range(int(rng.integers(0, 6)))
+            ]
+            det_df = pd.DataFrame(det_intervals, columns=["start", "end"])
+            ref_df = pd.DataFrame(ref_intervals, columns=["start", "end"])
+
+            # Independent per-unit-interval brute-force oracle over half-open [k, k+1)
+            det_mask = np.zeros(n_samples - 1, dtype=np.int8)
+            ref_mask = np.zeros(n_samples - 1, dtype=np.int8)
+            for s, e in det_intervals:
+                det_mask[s:e] = 1
+            for s, e in ref_intervals:
+                ref_mask[s:e] = 1
+            states = (det_mask << 1) | ref_mask
+
+            boundaries = np.r_[0, np.flatnonzero(states[1:] != states[:-1]) + 1, n_samples - 1]
+            expected_all = pd.DataFrame(
+                {
+                    "start": boundaries[:-1],
+                    "end": boundaries[1:],
+                    "match_type": [label_map[int(s)] for s in states[boundaries[:-1]]],
+                }
+            )
+            expected_no_tn = expected_all.query("match_type != 'tn'").reset_index(drop=True)
+
+            actual_with_tn = categorize_intervals_per_sample(
+                gsd_list_detected=det_df,
+                gsd_list_reference=ref_df,
+                n_overall_samples=n_samples,
+            )
+            actual_no_tn = categorize_intervals_per_sample(
+                gsd_list_detected=det_df,
+                gsd_list_reference=ref_df,
+                n_overall_samples=None,
+            )
+
+            assert_frame_equal(actual_with_tn, expected_all, check_dtype=False)
+            assert_frame_equal(actual_no_tn, expected_no_tn, check_dtype=False)
 
     @staticmethod
     def _assert_equal_tp_fp_fn(
@@ -465,40 +588,6 @@ class TestCategorizeIntervals:
     @staticmethod
     def _to_interval_df(array):
         return pd.DataFrame(array, columns=["start", "end"])
-
-
-class TestGetTnIntervals:
-    """Tests for get_tn_intervals method for gsd validation."""
-
-    def test_no_tn(self):
-        categorized_intervals = pd.DataFrame(
-            [[0, 1, "tp"], [1, 2, "fp"], [2, 4, "fn"]], columns=["start", "end", "match_type"]
-        )
-        tn_intervals = _get_tn_intervals(categorized_intervals, n_overall_samples=5)
-        assert tn_intervals.empty
-
-    def test_start_tn(self):
-        categorized_intervals = pd.DataFrame([[1, 2, "fp"], [2, 4, "fn"]], columns=["start", "end", "match_type"])
-        tn_expected = pd.DataFrame([[0, 1, "tn"]], columns=["start", "end", "match_type"])
-        tn_intervals = _get_tn_intervals(categorized_intervals, n_overall_samples=5)
-        assert_frame_equal(tn_intervals, tn_expected)
-
-    def test_end_tn(self):
-        categorized_intervals = pd.DataFrame([[0, 1, "tp"], [1, 2, "fp"]], columns=["start", "end", "match_type"])
-        tn_expected = pd.DataFrame([[2, 4, "tn"]], columns=["start", "end", "match_type"])
-        tn_intervals = _get_tn_intervals(categorized_intervals, n_overall_samples=5)
-        assert_frame_equal(tn_intervals, tn_expected)
-
-    def test_several_tn(self):
-        categorized_intervals = pd.DataFrame(
-            [[1, 2, "fp"], [3, 4, "fn"], [7, 8, "fp"], [10, 12, "fn"]], columns=["start", "end", "match_type"]
-        )
-        tn_expected = pd.DataFrame(
-            [[0, 1, "tn"], [2, 3, "tn"], [4, 7, "tn"], [8, 10, "tn"], [12, 14, "tn"]],
-            columns=["start", "end", "match_type"],
-        )
-        tn_intervals = _get_tn_intervals(categorized_intervals, n_overall_samples=15)
-        assert_frame_equal(tn_intervals, tn_expected)
 
 
 class TestGeneralGsdPerformanceMetrics:
