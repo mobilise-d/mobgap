@@ -24,6 +24,6 @@ Types
 
 .. autosummary::
    :toctree: ../generated/utils/dtypes
-   :template: class.rst
+   :template: data.rst
 
     DfLike

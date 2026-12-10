@@ -131,7 +131,7 @@ class Evaluation(Algorithm, Generic[T]):
         ----------
         columns
             List of columns that should be included in the DataFrame.
-            These need to be specified WITHOUT the "single__" prefix.
+            These need to be specified WITHOUT the ``single__`` prefix.
             (e.g. `f1_score` instead of `single__f1_score`).
             If not specified, all columns are included.
 
@@ -344,7 +344,7 @@ class EvaluationCV(Algorithm, Generic[T]):
         ----------
         columns
             List of columns that should be included in the DataFrame.
-            These need to be specified WITHOUT the "single__" and the `test/train__` prefix.
+            These need to be specified WITHOUT the ``single__`` and the ``test/train__`` prefix.
             (e.g. `f1_score` instead of `test__single__f1_score`).
             If not specified, all columns are included.
         group

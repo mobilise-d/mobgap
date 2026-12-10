@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 import tomllib
-from sphinx_gallery.sorting import ExplicitOrder, FileNameSortKey
+from sphinx_gallery.sorting import ExplicitOrder
 
 HERE = Path(__file__)
 
@@ -173,33 +173,39 @@ html_css_files = [
 # intersphinx configuration
 intersphinx_module_mapping = {
     "numpy": ("https://numpy.org/doc/stable/", None),
-    "scipy": ("https://docs.scipy.org/doc/scipy/reference/", None),
-    "matplotlib": ("https://matplotlib.org/", None),
-    "pandas": ("https://pandas.pydata.org/pandas-docs/stable/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
+    "matplotlib": ("https://matplotlib.org/stable/", None),
+    "pandas": ("https://pandas.pydata.org/docs/", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
-    "tpcp": ("https://tpcp.readthedocs.io/en/latest/", None),
-    "pywt": ("https://pywavelets.readthedocs.io/en/latest/", None),
+    "seaborn": ("https://seaborn.pydata.org/", None),
+    "joblib": ("https://joblib.readthedocs.io/en/stable/", None),
+    "tpcp": ("https://tpcp.readthedocs.io/en/stable/", None),
+    "pywt": ("https://pywavelets.readthedocs.io/en/stable/", None),
+    "numba": ("https://numba.readthedocs.io/en/stable/", None),
+    "pooch": ("https://www.fatiando.org/pooch/latest/", None),
 }
 
 user_agent = "Mozilla/5.0 (X11; Linux x86_64; rv:25.0) Gecko/20100101 Firefox/25.0"
 
 intersphinx_mapping = {
-    "python": (f"https://docs.python.org/{sys.version_info.major}", None),
+    "python": (f"https://docs.python.org/{sys.version_info.major}/", None),
     **intersphinx_module_mapping,
 }
+intersphinx_timeout = 30
 
 # Sphinx Gallary
 sphinx_gallery_conf = {
     "examples_dirs": ["../examples", "../revalidation"],
     "gallery_dirs": ["./auto_examples", "./auto_revalidation"],
-    "reference_url": {"mobgap": None},
     # 'default_thumb_file': 'fig/logo.png',
     "backreferences_dir": "modules/generated/backreferences",
     "doc_module": ("mobgap",),
     "filename_pattern": r"^(?!.*_no_exc\.py$).*\.py$",  # ignore files with _no_exc
-    "ignore_pattern": r"(__init__|_orientation_dataset)\.py$",
+    "ignore_pattern": r"(__init__|_orientation_dataset|_utils)\.py$",
     "remove_config_comments": True,
-    "show_memory": True,
+    # Disabled because memory_profiler forks per code block in a multithreaded process,
+    # causing 2x+ slowdowns and intermittent fork deadlocks on RTD (sphinx-gallery#612).
+    "show_memory": False,
     "subsection_order": ExplicitOrder(
         [
             "../examples/data",
@@ -217,7 +223,6 @@ sphinx_gallery_conf = {
             "../examples/data_transform",
             "../examples/dev_guides",
             "../revalidation/full_pipeline",
-            "../revalidation/full_pipeline",
             "../revalidation/gait_sequences",
             "../revalidation/weartime",
             "../revalidation/initial_contacts",
@@ -227,7 +232,7 @@ sphinx_gallery_conf = {
             "../revalidation/re_orientation",
         ]
     ),
-    "within_subsection_order": FileNameSortKey,
+    "within_subsection_order": "FileNameSortKey",
 }
 
 
@@ -237,3 +242,16 @@ linkcode_resolve = make_linkcode_resolve(
     "mobgap",
     "https://github.com/mobilise-d/mobgap/blob/{revision}/{path}#L{lineno}",
 )
+
+
+def _skip_inherited_units(app, what, name, obj, skip, options):
+    """Avoid duplicate py:class index entries for the inherited nested BaseGaitDataset.UNITS class."""
+    if name == "UNITS" and getattr(obj, "__qualname__", None) == "BaseGaitDataset.UNITS":
+        docname = getattr(getattr(app, "env", None), "docname", "")
+        if docname and not docname.endswith(".BaseGaitDataset"):
+            return True
+    return skip
+
+
+def setup(app):
+    app.connect("autodoc-skip-member", _skip_inherited_units)
