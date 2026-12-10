@@ -68,9 +68,6 @@ artifacts directly into the package's model directories:
 | XGBoost | `src/mobgap/weartime/xgboost/_models/` |
 | CNN and CNN-LSTM | `src/mobgap/weartime/cnn/_models/` |
 
-The CNN-LSTM search fits each tuning fold for 20 epochs and refits the winner
-for 60 epochs.
-
 Existing files with matching names are overwritten. Back up any production
 artifacts you need to retain before retraining. Keep the exported files and
 filenames together; the packaged model loaders expect them. Retraining does not
