@@ -141,7 +141,10 @@ wb_dmos = pd.concat(
 # ---------------------------------------------
 # Apply Mobilise-D plausibility thresholds per participant (since thresholds
 # depend on cohort and height) and aggregate walking bouts to one row per day
-# with :class:`~mobgap.aggregation.MobilisedAggregator`.
+# with :class:`~mobgap.aggregation.MobilisedAggregator`. Passing
+# ``expected_groups=processed_days`` ensures processed days with zero detected
+# walking bouts are retained with ``0`` counts/duration and ``NaN`` gait-quality
+# metrics.
 thresholds = get_mobilised_dmo_thresholds()
 data_mask = pd.concat(
     {
@@ -157,6 +160,10 @@ data_mask = pd.concat(
     names=["participant_id"],
 )
 
+processed_days = pd.MultiIndex.from_tuples(
+    per_day_wb_results.keys(),
+    names=["participant_id", "recording_day"],
+)
 aggregator = MobilisedAggregator(
     **(
         MobilisedAggregator.PredefinedParameters.cvs_dmo_data
@@ -164,7 +171,9 @@ aggregator = MobilisedAggregator(
     )
 )
 daily_dmos = aggregator.aggregate(
-    wb_dmos, wb_dmos_mask=data_mask
+    wb_dmos,
+    wb_dmos_mask=data_mask,
+    expected_groups=processed_days,
 ).aggregated_data_
 
 # %%
@@ -200,12 +209,3 @@ weekly_dmos = (
 weekly_dmos_valid = weekly_dmos.loc[
     weekly_dmos["n_valid_days"] >= MIN_VALID_DAYS_PER_WEEK
 ]
-
-# %%
-# Notes on valid days without walking bouts
-# -----------------------------------------
-# A participant can wear the sensor for ``>= 12 h`` on a day with zero detected
-# walking bouts. If your study counts such days as valid zero-activity days in
-# weekly averages, reindex ``daily_dmos`` to ``daily_weartime.index`` (filling
-# count/duration sums with ``0`` and leaving gait-quality averages as ``NaN``)
-# before computing ``weekly_dmos``.
