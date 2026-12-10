@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import time
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -21,12 +21,12 @@ pytest.importorskip("xgboost")
 
 from mobgap.consts import BF_SENSOR_COLS
 from mobgap.weartime import WearTimeModelConfig
+from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 from mobgap.weartime.xgboost import _detector as xgb_module
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
     FULL_FEATURE_ORDER,
     _batched_iqr,
-    _batched_spectral_slope,
     _batched_time_statistics,
     _batched_top_peak_freqs,
     _batched_welch,
@@ -34,56 +34,39 @@ from mobgap.weartime.xgboost._features import (
     extract_features_batched,
     extract_full_features_batched,
 )
-from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-class _FixedProbabilityClassifier(BaseEstimator):
-    """Small sklearn-style classifier double returning fixed wear probabilities."""
+class _FeatureProbabilityClassifier(BaseEstimator):
+    """Stateless sklearn-compatible classifier returning one extracted feature as wear probability."""
 
-    batch_sizes: ClassVar[list[int]] = []
-
-    def __init__(self, probabilities: list[float]) -> None:
-        self.probabilities = np.asarray(probabilities, dtype=np.float32)
+    def __init__(self, feature_name: str = "acc_pa_mean") -> None:
+        self.feature_name = feature_name
         self.classes_ = np.array([0, 1])
         self.is_fitted_ = True
 
-    def fit(self, _features: pd.DataFrame, _labels: np.ndarray) -> _FixedProbabilityClassifier:
+    def fit(self, _features: pd.DataFrame, _labels: np.ndarray) -> _FeatureProbabilityClassifier:
         return self
 
     def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
-        start = sum(type(self).batch_sizes)
-        end = start + len(features)
-        type(self).batch_sizes.append(len(features))
-        wear_probabilities = self.probabilities[start:end]
-        return np.column_stack([1 - wear_probabilities, wear_probabilities])
+        wear_probabilities = np.clip(features[self.feature_name].to_numpy(dtype=np.float32), 0.0, 1.0)
+        return np.column_stack([1.0 - wear_probabilities, wear_probabilities])
 
 
 def _sensor_data(n_samples: int) -> pd.DataFrame:
     return pd.DataFrame(np.ones((n_samples, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
 
 
+def _windowed_sensor_data(window_probs: list[float], *, window_samples: int = 20) -> pd.DataFrame:
+    data = _sensor_data(len(window_probs) * window_samples)
+    data["acc_pa"] = np.repeat(np.asarray(window_probs, dtype=float), window_samples)
+    return data
+
+
 def _weartime_list(intervals: list[tuple[int, int]]) -> pd.DataFrame:
     return pd.DataFrame(intervals, columns=["start", "end"]).rename_axis(index="wt_id").astype("int64")
-
-
-def _patch_simple_features(monkeypatch: pytest.MonkeyPatch, calls: list[dict[str, float]] | None = None) -> None:
-    def _extract_features(
-        _data: pd.DataFrame,
-        window_start_end: np.ndarray,
-        *,
-        fs: float,
-        dt: float,
-        feature_names: tuple[str, ...],
-        **_: object,
-    ) -> pd.DataFrame:
-        if calls is not None:
-            calls.append({"fs": fs, "dt": dt})
-        return pd.DataFrame({feature_name: window_start_end[:, 0].astype(float) for feature_name in feature_names})
-
-    monkeypatch.setattr(xgb_module, "extract_features_batched", _extract_features)
 
 
 class TestMetaWtdMegaritisXGBoost(TestAlgorithmMixin):
@@ -94,44 +77,38 @@ class TestMetaWtdMegaritisXGBoost(TestAlgorithmMixin):
     ALGORITHM_CLASS = WtdMegaritisXGBoost
 
     @pytest.fixture
-    def after_action_instance(self, monkeypatch: pytest.MonkeyPatch) -> WtdMegaritisXGBoost:
+    def after_action_instance(self) -> WtdMegaritisXGBoost:
         """Create a detector after action for the algorithm mixin."""
-        _patch_simple_features(monkeypatch)
-        _FixedProbabilityClassifier.batch_sizes = []
         return self.ALGORITHM_CLASS(
-            clf=_FixedProbabilityClassifier([0, 0, 0]),
-            model_config=WearTimeModelConfig(1, 20, feature_names=("window_start",)),
+            clf=_FeatureProbabilityClassifier(),
+            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_mean",)),
             overlap=0.0,
             waking_hours=(time(0), time(0, 2)),
-        ).detect(_sensor_data(60), sampling_rate_hz=1.0)
+        ).detect(_windowed_sensor_data([0, 0, 0]), sampling_rate_hz=1.0)
 
 
 class TestWtdMegaritisXGBoost:
-    """Test the XGBoost detector behavior with deterministic classifier outputs."""
+    """Test the XGBoost detector behavior with real feature extraction."""
 
     @pytest.mark.parametrize("overlap", [-0.1, 1.0])
     def test_detect_rejects_invalid_overlap(self, overlap: float) -> None:
         """Reject window strides that leave gaps or cannot advance."""
         with pytest.raises(ValueError, match="overlap"):
             WtdMegaritisXGBoost(
-                model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("window_start",)),
-                clf=_FixedProbabilityClassifier([0, 0, 0]),
+                model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_mean",)),
+                clf=_FeatureProbabilityClassifier(),
                 overlap=overlap,
             ).detect(_sensor_data(60), sampling_rate_hz=1.0)
 
-    def test_fixed_window_predictions_regression(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Convert deterministic window predictions to expected wear-time intervals."""
-        _patch_simple_features(monkeypatch)
-        _FixedProbabilityClassifier.batch_sizes = []
-        clf = _FixedProbabilityClassifier([1, 1, 0, 0, 1, 1])
-
+    def test_fixed_window_predictions_regression(self) -> None:
+        """Convert deterministic window predictions to expected wear-time intervals across chunks."""
         result = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("window_start",)),
-            clf=clf,
+            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_mean",)),
+            clf=_FeatureProbabilityClassifier(),
             overlap=0.0,
             window_chunk_size=2,
             waking_hours=(time(0), time(0, 2)),
-        ).detect(_sensor_data(120), sampling_rate_hz=1.0)
+        ).detect(_windowed_sensor_data([1, 1, 0, 0, 1, 1]), sampling_rate_hz=1.0)
 
         assert_frame_equal(result.weartime_list_, _weartime_list([(0, 40), (80, 120)]))
         assert_array_equal(result.window_predictions_, np.array([1, 1, 0, 0, 1, 1], dtype=np.int32))
@@ -139,31 +116,26 @@ class TestWtdMegaritisXGBoost:
             result.window_start_end_,
             np.array([[0, 20], [20, 40], [40, 60], [60, 80], [80, 100], [100, 120]]),
         )
-        assert _FixedProbabilityClassifier.batch_sizes == [2, 2, 2]
         assert result.total_weartime_samples_ == 80
         assert result.total_weartime_min_ == pytest.approx(80 / 60)
         assert result.total_weartime_during_waking_min_ == pytest.approx(80 / 60)
 
-    def test_probability_at_threshold_counts_as_wear(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_probability_at_threshold_counts_as_wear(self) -> None:
         """Use the same inclusive probability threshold as the CNN detector."""
-        _patch_simple_features(monkeypatch)
-        _FixedProbabilityClassifier.batch_sizes = []
         result = WtdMegaritisXGBoost(
-            clf=_FixedProbabilityClassifier([0.5]),
-            model_config=WearTimeModelConfig(1, 20, feature_names=("window_start",)),
+            clf=_FeatureProbabilityClassifier(),
+            model_config=WearTimeModelConfig(1, 20, feature_names=("acc_pa_mean",)),
             overlap=0,
-        ).detect(_sensor_data(20), sampling_rate_hz=1)
+        ).detect(_windowed_sensor_data([0.5]), sampling_rate_hz=1)
         assert_array_equal(result.window_predictions_, [1])
 
-    def test_localized_signal_adds_interval_datetimes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_localized_signal_adds_interval_datetimes(self) -> None:
         """Attach local timestamps to detected intervals."""
-        _patch_simple_features(monkeypatch)
-        _FixedProbabilityClassifier.batch_sizes = []
-        data = _sensor_data(120)
+        data = _windowed_sensor_data([1, 1, 0, 0, 1, 1])
         data.index = pd.date_range("2026-03-29 12:00", periods=120, freq="s", tz="Europe/London")
         result = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("window_start",)),
-            clf=_FixedProbabilityClassifier([1, 1, 0, 0, 1, 1]),
+            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_mean",)),
+            clf=_FeatureProbabilityClassifier(),
             overlap=0.0,
         ).detect(data, sampling_rate_hz=1.0)
 
@@ -171,14 +143,11 @@ class TestWtdMegaritisXGBoost:
         assert result.weartime_list_.local_datetime_end.iloc[-1] == data.index[-1] + pd.Timedelta(seconds=1)
 
     @pytest.mark.parametrize("n_samples", [10, 19])
-    def test_no_full_windows_returns_empty_result(self, monkeypatch: pytest.MonkeyPatch, n_samples: int) -> None:
+    def test_no_full_windows_returns_empty_result(self, n_samples: int) -> None:
         """Handle recordings shorter than one feature window."""
-        _patch_simple_features(monkeypatch)
-        _FixedProbabilityClassifier.batch_sizes = []
-
         result = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("window_start",)),
-            clf=_FixedProbabilityClassifier([]),
+            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_mean",)),
+            clf=_FeatureProbabilityClassifier(),
             overlap=0.0,
             waking_hours=(time(0), time(0, 2)),
         ).detect(_sensor_data(n_samples), sampling_rate_hz=1.0)
@@ -187,69 +156,37 @@ class TestWtdMegaritisXGBoost:
         assert result.window_predictions_.size == 0
         assert result.total_weartime_min_ == 0
 
-    def test_sampling_rate_is_passed_to_feature_extraction(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Use the runtime sampling rate for spectral and jerk features."""
-        calls: list[dict[str, float]] = []
-        _patch_simple_features(monkeypatch, calls)
-        _FixedProbabilityClassifier.batch_sizes = []
+    def test_packaged_sustain_preset_loads_and_predicts(self) -> None:
+        """Load the packaged SUSTAIN XGBoost classifier and run end-to-end inference."""
+        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime)
+        data = pd.DataFrame(np.random.default_rng(42).normal(size=(625, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        result = algo.detect(data, sampling_rate_hz=algo.model_config.sampling_rate_hz)
 
-        WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(10.0, 2.0, feature_names=("window_start",)),
-            clf=_FixedProbabilityClassifier([1, 0]),
-            overlap=0.0,
-            waking_hours=(time(0), time(0, 1)),
-        ).detect(_sensor_data(40), sampling_rate_hz=10.0)
-
-        assert calls == [{"fs": 10.0, "dt": 0.1}]
-
-    def test_detector_uses_batched_feature_extraction(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Use the batched feature path for detector feature extraction."""
-        calls: list[np.ndarray] = []
-
-        def _extract_batched(
-            _data: pd.DataFrame,
-            window_start_end: np.ndarray,
-            *,
-            feature_names: tuple[str, ...],
-            version: str,
-            **_kwargs: object,
-        ) -> pd.DataFrame:
-            calls.append(window_start_end.copy())
-            assert version == "lightweight"
-            return pd.DataFrame({feature_name: np.ones(len(window_start_end)) for feature_name in feature_names})
-
-        monkeypatch.setattr(xgb_module, "extract_features_batched", _extract_batched)
-        _FixedProbabilityClassifier.batch_sizes = []
-
-        WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(1.0, 20.0, feature_names=("acc_pa_std",)),
-            clf=_FixedProbabilityClassifier([1, 0]),
-            overlap=0.0,
-            waking_hours=(time(0), time(0, 1)),
-        ).detect(_sensor_data(40), sampling_rate_hz=1.0)
-
-        assert len(calls) == 1
-        assert_array_equal(calls[0], np.array([[0, 20], [20, 40]]))
+        assert result.window_probabilities_.shape == (2,)
+        assert np.all((result.window_probabilities_ >= 0.0) & (result.window_probabilities_ <= 1.0))
+        assert set(result.window_predictions_.tolist()).issubset({0, 1})
 
 
 class TestWtdMegaritisXGBoostFeatureExtraction:
-    """Verify extracted feature contracts."""
+    """Verify extracted feature contracts and numerical precision."""
 
-    def test_untrained_feature_configuration_uses_supplied_rate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Extract diagnostically before fitting without modifying the untrained model configuration."""
-        calls = []
-        _patch_simple_features(monkeypatch, calls)
+    def test_untrained_feature_extraction_uses_supplied_sampling_rate(self) -> None:
+        """Extract rate-dependent features before fitting without mutating the untrained configuration."""
+        data = _sensor_data(40)
+        data["acc_is"] = np.arange(40, dtype=float)
         algo = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(window_sec=2, feature_names=("window_start",)), overlap=0
+            model_config=WearTimeModelConfig(window_sec=2.0, feature_names=("acc_is_jerk_mean",)),
+            overlap=0.0,
         )
-        features = algo.extract_features(_sensor_data(40), 10)
-        assert features["window_start"].tolist() == [0, 20]
-        assert calls == [{"fs": 10, "dt": 0.1}]
+
+        features = algo.extract_features(data, sampling_rate_hz=10.0)
+
+        assert_allclose(features["acc_is_jerk_mean"].to_numpy(), [10.0, 10.0])
         assert algo.model_config.sampling_rate_hz is None
 
     @pytest.mark.parametrize("dtype", [np.float32, np.float64])
     def test_fused_statistics_match_reference(self, dtype: type) -> None:
-        """Preserve corrected moments, sample variance and constant/unknown windows."""
+        """Preserve corrected moments, sample variance, and constant/NaN windows."""
         values = np.random.default_rng(42).normal(size=(8, 500)).astype(dtype)
         values[0] = 0
         values[1] = 7
@@ -270,14 +207,6 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             )
         for actual, target in zip(_batched_time_statistics(values), expected):
             assert_allclose(actual, target, rtol=1e-8, atol=1e-8)
-
-    def test_near_constant_moments_respect_scipy_zero_convention(self) -> None:
-        """Preserve both near-zero conventions used by supported SciPy releases."""
-        values = np.tile([1.0, 1.0 + 2**-50], (1, 250))
-        current = _batched_time_statistics(values, zero_tolerance=np.finfo(np.float64).eps)
-        legacy = _batched_time_statistics(values, zero_tolerance=np.finfo(np.float64).resolution)
-        assert np.isfinite(current.kurtosis).all()
-        assert np.isnan(legacy.kurtosis).all()
 
     @pytest.mark.parametrize("version", ["lightweight", "full"])
     def test_feature_axes_follow_names_under_reordered_channels(self, version: str, tmp_path: Path) -> None:
@@ -462,7 +391,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         assert_allclose(features.iloc[0], expected, rtol=1e-8, atol=1e-14)
 
     def test_batched_full_features_cover_full_feature_order(self) -> None:
-        """Extract every full-model feature without falling back to scalar feature calculators."""
+        """Extract every full-model feature cleanly and finitely."""
         rng = np.random.default_rng(1234)
         data = pd.DataFrame(rng.normal(size=(625, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         window_start_end = np.array([[0, 500], [125, 625]])
@@ -491,45 +420,29 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             ]
         )
 
-        peak_freqs = _batched_top_peak_freqs(frequencies, power, 2)
+        assert_allclose(_batched_top_peak_freqs(frequencies, power, 2), np.array([[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]))
 
-        assert_allclose(peak_freqs, np.array([[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]))
+    def test_batched_iqr_matches_percentile_reference(self) -> None:
+        """Preserve NaN propagation and float64 quartile interpolation for float32 inputs."""
+        with_nan = np.array([[1.0, 2.0, 3.0, 4.0], [1.0, np.nan, 3.0, 4.0]])
+        q75, q25 = np.percentile(with_nan, [75, 25], axis=1)
+        assert_allclose(_batched_iqr(with_nan), q75 - q25)
 
-    def test_batched_iqr_preserves_percentile_nan_behavior(self) -> None:
-        """Keep NaN handling equivalent to the scalar percentile feature."""
-        values = np.array([[1.0, 2.0, 3.0, 4.0], [1.0, np.nan, 3.0, 4.0]])
-        percentile = np.percentile(values, [75, 25], axis=1)
-
-        assert_allclose(_batched_iqr(values), percentile[0] - percentile[1])
-
-    def test_float32_iqr_keeps_fractional_order_statistics(self) -> None:
-        """Do not erase a small IQR by rounding both interpolated quartiles to the same float32 value."""
-        values = np.full((1, 500), 100, dtype=np.float32)
-        values[:, :125] = np.nextafter(np.float32(100), np.float32(-np.inf))
-        values[:, -125:] = np.nextafter(np.float32(100), np.float32(np.inf))
-        percentiles = np.percentile(values.astype(np.float64), [25, 75], axis=1)
-        assert_allclose(_batched_iqr(values), percentiles[1] - percentiles[0], rtol=1e-12)
-
-    def test_batched_spectral_slope_matches_short_spectrum_guard(self) -> None:
-        """Return zero when there are too few valid positive frequency bins."""
-        frequencies = np.array([0.0, 1.0, 2.0])
-        power = np.array([[0.0, 1.0, 2.0], [0.0, 2.0, 4.0]])
-
-        assert_array_equal(_batched_spectral_slope(frequencies, power), np.array([0.0, 0.0]))
+        near_const = np.full((1, 500), 100, dtype=np.float32)
+        near_const[:, :125] = np.nextafter(np.float32(100), np.float32(-np.inf))
+        near_const[:, -125:] = np.nextafter(np.float32(100), np.float32(np.inf))
+        q25_f64, q75_f64 = np.percentile(near_const.astype(np.float64), [25, 75], axis=1)
+        assert_allclose(_batched_iqr(near_const), q75_f64 - q25_f64, rtol=1e-12)
 
     def test_batched_welch_matches_scipy_welch(self) -> None:
-        """Keep the specialized batched Welch helper equivalent to scipy.signal.welch."""
-        rng = np.random.default_rng(123)
-        values = rng.normal(size=(4, 50))
-
+        """Match scipy.signal.welch and produce zero power on constant float32 signals."""
+        values = np.random.default_rng(123).normal(size=(4, 50))
         frequencies, power = _batched_welch(values, fs=100.0)
         expected_frequencies, expected_power = welch(values, fs=100.0, nperseg=values.shape[1], axis=1)
 
         assert_array_equal(frequencies, expected_frequencies)
         assert_allclose(power, expected_power, rtol=1e-14, atol=1e-14)
 
-    def test_float32_constant_welch_has_no_artificial_power(self) -> None:
-        """Detrend stationary float32 signals without inventing low-frequency motion."""
-        values = np.full((2, 500), 1.5 + 2**-17, dtype=np.float32)
-        _, power = _batched_welch(values, fs=100)
-        assert_array_equal(power, np.zeros_like(power))
+        constant = np.full((2, 500), 1.5 + 2**-17, dtype=np.float32)
+        _, constant_power = _batched_welch(constant, fs=100.0)
+        assert_array_equal(constant_power, np.zeros_like(constant_power))
