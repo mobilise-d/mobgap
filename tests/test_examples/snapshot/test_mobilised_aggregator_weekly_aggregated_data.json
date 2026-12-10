@@ -20,7 +20,8 @@
             },
             {
                 "name":"wb_all__n_raw_initial_contacts__sum",
-                "type":"number"
+                "type":"number",
+                "extDtype":"Float64"
             },
             {
                 "name":"wb_all__n_turns__sum",
@@ -57,7 +58,8 @@
             },
             {
                 "name":"wb_10_30__count",
-                "type":"number"
+                "type":"number",
+                "extDtype":"Float64"
             },
             {
                 "name":"wb_10_30__walking_speed_mps__avg",

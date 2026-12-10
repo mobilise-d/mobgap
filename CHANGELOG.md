@@ -43,6 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
+  `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
+  `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set
+  (`groupby=None` continues to work with `expected_groups=None`).
+  Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
+  `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
+  using `groupby` (including `MobilisedAggregator.PredefinedParameters.cvs_dmo_data`) must pass `expected_groups`
+  containing all processed, eligible groups (for example, `daily_weartime.index` or
+  `pd.MultiIndex.from_frame(metadata[groupby])`); to reproduce the previous observed-groups-only behavior, pass
+  `expected_groups=wb_dmos.index.droplevel(unique_wb_id_column)` (or `wb_dmos.reset_index().set_index(groupby).index`).
 - Remove the `intervaltree` runtime dependency by replacing its remaining interval overlap and intersection
   operations in `categorize_intervals_per_sample`, `categorize_intervals`, `GsdIonescu`, and
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
@@ -83,6 +93,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix `MobilisedAggregator` count-column normalization for `wb_1030_sum` (`wb_10_30__count`) and `wbsteps_all_sum`
+  (`wb_all__n_raw_initial_contacts__sum`). Groups with zero 10–30 s walking bouts now report `0` (`Int64`) for
+  `wb_1030_sum` / `wb_10_30__count` instead of `NaN` (`float64`), matching the other walking-bout count columns; note
+  that downstream averages across groups now include those zero-count groups (replace `0` with `NaN` prior to
+  averaging to reproduce the previous rollup). `wbsteps_all_sum` / `wb_all__n_raw_initial_contacts__sum` (summed
+  across all included walking bouts) is now consistently normalized to nullable integer (`Int64`) with `0` for
+  zero-bout groups.
+- Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
+  and total walking duration without requiring additional DMO columns.
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
   converting integer data to floats, rebuilding the index, and spreading NaNs across the signal. Equal-rate calls

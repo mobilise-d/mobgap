@@ -3,23 +3,28 @@
         "fields":[
             {
                 "name":"level_0",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"level_1",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"level_2",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"level_3",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"level_4",
-                "type":"string"
+                "type":"string",
+                "extDtype":"str"
             },
             {
                 "name":"wb_all__count",
@@ -65,7 +70,8 @@
             },
             {
                 "name":"wb_10_30__count",
-                "type":"number"
+                "type":"integer",
+                "extDtype":"Int64"
             },
             {
                 "name":"wb_10_30__walking_speed_mps__avg",
@@ -153,7 +159,7 @@
             "wb_all__stride_duration_s__avg":1.0833333333,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -185,7 +191,7 @@
             "wb_all__stride_duration_s__avg":1.235,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -217,7 +223,7 @@
             "wb_all__stride_duration_s__avg":1.2946224054,
             "wb_all__cadence_spm__var":0.0804128179,
             "wb_all__stride_duration_s__var":0.2128450196,
-            "wb_10_30__count":1.0,
+            "wb_10_30__count":1,
             "wb_10_30__walking_speed_mps__avg":0.5593932533,
             "wb_10_30__stride_length_m__avg":0.8089419349,
             "wb_10__count":1,
@@ -249,7 +255,7 @@
             "wb_all__stride_duration_s__avg":1.1466666667,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -281,7 +287,7 @@
             "wb_all__stride_duration_s__avg":1.23,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -313,7 +319,7 @@
             "wb_all__stride_duration_s__avg":1.3742359307,
             "wb_all__cadence_spm__var":0.0534368191,
             "wb_all__stride_duration_s__var":0.1065832928,
-            "wb_10_30__count":1.0,
+            "wb_10_30__count":1,
             "wb_10_30__walking_speed_mps__avg":0.5741743968,
             "wb_10_30__stride_length_m__avg":0.8546946365,
             "wb_10__count":1,
@@ -345,7 +351,7 @@
             "wb_all__stride_duration_s__avg":1.1275,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -377,7 +383,7 @@
             "wb_all__stride_duration_s__avg":1.04375,
             "wb_all__cadence_spm__var":null,
             "wb_all__stride_duration_s__var":null,
-            "wb_10_30__count":null,
+            "wb_10_30__count":0,
             "wb_10_30__walking_speed_mps__avg":null,
             "wb_10_30__stride_length_m__avg":null,
             "wb_10__count":0,
@@ -409,7 +415,7 @@
             "wb_all__stride_duration_s__avg":1.1880771821,
             "wb_all__cadence_spm__var":0.0786931888,
             "wb_all__stride_duration_s__var":0.0789235087,
-            "wb_10_30__count":2.0,
+            "wb_10_30__count":2,
             "wb_10_30__walking_speed_mps__avg":0.6880038886,
             "wb_10_30__stride_length_m__avg":0.8905499826,
             "wb_10__count":2,
