@@ -9,7 +9,7 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Optional
+from typing import Any, Optional, Self
 
 import numpy as np
 import tensorflow as tf
@@ -23,7 +23,6 @@ from tpcp import (
     make_optimize_safe,
 )
 from tpcp.misc import classproperty, set_defaults
-from typing_extensions import Self
 
 from mobgap.data._sustain_weartime_dataset import SustainWearTimeDataset
 from mobgap.data.base import BaseGaitDataset

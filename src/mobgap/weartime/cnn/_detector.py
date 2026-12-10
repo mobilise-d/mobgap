@@ -18,13 +18,12 @@ import json
 from datetime import time
 from importlib.resources import files
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Self, Unpack
 
 import numpy as np
 import pandas as pd
 from tpcp import cf, clone, make_action_safe
 from tpcp.misc import classproperty, set_defaults
-from typing_extensions import Self, Unpack
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.utils.array_handling import bool_array_to_start_end_array
