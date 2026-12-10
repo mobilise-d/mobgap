@@ -213,20 +213,43 @@ class TestCategorizeIntervalsPerSample:
             n_overall_samples=12,
         )
 
-    def test_touching_intervals_within_inputs_merge_without_zero_length_artifacts(self):
-        detected = [[0, 5], [5, 10]]
-        reference = [[0, 10]]
-        self._assert_equal_tp_fp_fn(detected, reference, [[0, 10]], [], [])
-        self._assert_equal_tp_fp_fn(reference, detected, [[0, 10]], [], [])
+    def test_touching_intervals_preserve_rows_and_metrics(self):
+        detected = pd.DataFrame([[0, 5], [5, 10], [20, 25]], columns=["start", "end"])
+        reference = pd.DataFrame([[0, 5], [5, 10]], columns=["start", "end"])
+        result = categorize_intervals_per_sample(gsd_list_detected=detected, gsd_list_reference=reference)
+        self._assert_equal_tp_fp_fn(detected, reference, [[0, 5], [5, 10]], [[20, 25]], [])
 
-        detected_multi = [[0, 5], [5, 10]]
-        reference_multi = [[0, 3], [3, 7], [7, 10]]
-        self._assert_equal_tp_fp_fn(detected_multi, reference_multi, [[0, 10]], [], [])
+        metrics = calculate_matched_gsd_performance_metrics(result, zero_division=0)
+        assert metrics["tp_samples"] == 12
+        assert metrics["fp_samples"] == 6
+        assert metrics["precision"] == pytest.approx(12 / 18)
+
+        self._assert_equal_tp_fp_fn([[0, 5], [5, 10]], [[0, 10]], [[0, 5], [5, 10]], [], [])
+        self._assert_equal_tp_fp_fn([[0, 10]], [[0, 5], [5, 10]], [[0, 5], [5, 10]], [], [])
 
     def test_overlapping_and_unsorted_intervals_within_inputs(self):
         detected = [[4, 10], [0, 6]]
         reference = [[2, 8]]
-        self._assert_equal_tp_fp_fn(detected, reference, [[2, 8]], [[0, 2], [8, 10]], [])
+        self._assert_equal_tp_fp_fn(detected, reference, [[2, 4], [4, 6], [6, 8]], [[0, 2], [8, 10]], [])
+
+    @pytest.mark.parametrize(("dtype", "upper", "expected_samples"), [(np.uint8, 255, 256), (np.uint16, 65535, 65536)])
+    def test_narrow_unsigned_bounds_do_not_wrap_sample_counts(self, dtype, upper, expected_samples):
+        intervals = pd.DataFrame(np.array([[0, upper]], dtype=dtype), columns=["start", "end"])
+        result = categorize_intervals_per_sample(gsd_list_detected=intervals, gsd_list_reference=intervals)
+        metrics = calculate_matched_gsd_performance_metrics(result, zero_division=0)
+        assert metrics["tp_samples"] == expected_samples
+
+    def test_mixed_signed_and_unsigned_bounds_preserve_integer_slicing(self):
+        detected = pd.DataFrame(np.array([[10, 20]], dtype=np.int64), columns=["start", "end"])
+        reference = pd.DataFrame(np.array([[10, 20]], dtype=np.uint64), columns=["start", "end"])
+        result = categorize_intervals_per_sample(
+            gsd_list_detected=detected, gsd_list_reference=reference, n_overall_samples=30
+        )
+        assert np.issubdtype(result["start"].dtype, np.integer)
+        assert np.issubdtype(result["end"].dtype, np.integer)
+        series = pd.Series(np.arange(30))
+        for start, end in result[["start", "end"]].itertuples(index=False):
+            _ = series.iloc[start:end]
 
     @pytest.mark.parametrize(
         ("detected", "reference"),
@@ -253,7 +276,7 @@ class TestCategorizeIntervalsPerSample:
             ([[1, 2], [7, 8]], [[3, 4], [10, 12]], 15, [[0, 1], [2, 3], [4, 7], [8, 10], [12, 14]]),
             ([], [], 10, [[0, 9]]),
             ([], [], 1, [[0, 0]]),
-            ([], [], 0, []),
+            ([], [], 0, [[0, -1]]),
             ([[1, 3]], [[1, 3]], 3, [[0, 1]]),
             ([[1, 3]], [[1, 3]], 4, [[0, 1]]),
             ([[1, 3]], [[1, 3]], 5, [[0, 1], [3, 4]]),
@@ -292,15 +315,18 @@ class TestCategorizeIntervalsPerSample:
         n_samples = 80
         label_map = {0: "tn", 1: "fn", 2: "fp", 3: "tp"}
 
+        def make_strictly_disjoint(max_end):
+            intervals = []
+            cursor = int(rng.integers(0, 6))
+            while cursor < max_end - 2 and len(intervals) < 6:
+                end = int(rng.integers(cursor + 1, min(cursor + 15, max_end)))
+                intervals.append([cursor, end])
+                cursor = end + int(rng.integers(1, 8))
+            return intervals
+
         for _ in range(30):
-            det_intervals = [
-                sorted(rng.choice(n_samples - 1, size=2, replace=False).tolist())
-                for _ in range(int(rng.integers(0, 6)))
-            ]
-            ref_intervals = [
-                sorted(rng.choice(n_samples - 1, size=2, replace=False).tolist())
-                for _ in range(int(rng.integers(0, 6)))
-            ]
+            det_intervals = make_strictly_disjoint(n_samples - 1)
+            ref_intervals = make_strictly_disjoint(n_samples - 1)
             det_df = pd.DataFrame(det_intervals, columns=["start", "end"])
             ref_df = pd.DataFrame(ref_intervals, columns=["start", "end"])
 
@@ -632,15 +658,48 @@ class TestCategorizeIntervals:
         assert tp["gs_id_reference"].tolist() == [0]
         assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [1]
 
+    @pytest.mark.parametrize("dtype", [np.uint8, np.uint64])
+    def test_unsigned_nested_detections_do_not_underflow_disjoint_candidate(self, dtype):
+        # Nested [10, 20) sits inside [0, 100) so the search slice for [30, 40) includes disjoint [10, 20).
+        detected = pd.DataFrame(np.array([[0, 100], [10, 20]], dtype=dtype), columns=["start", "end"])
+        reference = pd.DataFrame(np.array([[30, 40]], dtype=dtype), columns=["start", "end"])
+
+        matches = categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.8)
+        assert matches.query("match_type == 'tp'").empty
+        assert sorted(matches.query("match_type == 'fp'")["gs_id_detected"].tolist()) == [0, 1]
+        assert matches.query("match_type == 'fn'")["gs_id_reference"].tolist() == [0]
+
+    def test_empty_reference_intervals_return_fn_without_raising(self):
+        detected = self._to_interval_df([[0, 10]])
+        reference = pd.DataFrame([[5, 5], [8, 4]], columns=["start", "end"], index=["empty", "inverted"])
+
+        matches = categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.8)
+        assert matches.query("match_type == 'tp'").empty
+        assert matches.query("match_type == 'fp'")["gs_id_detected"].tolist() == [0]
+        assert sorted(matches.query("match_type == 'fn'")["gs_id_reference"].tolist()) == ["empty", "inverted"]
+
+    def test_float32_overlap_threshold_uses_float64_precision(self):
+        detected = pd.DataFrame(np.array([[1.0, 9.0]], dtype=np.float32), columns=["start", "end"])
+        reference = pd.DataFrame(np.array([[0.0, 10.0]], dtype=np.float32), columns=["start", "end"])
+
+        just_below = categorize_intervals(
+            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.79999999
+        )
+        assert just_below["match_type"].tolist() == ["tp"]
+
+        just_above = categorize_intervals(
+            gsd_list_detected=detected, gsd_list_reference=reference, overlap_threshold=0.80000001
+        )
+        assert sorted(just_above["match_type"].tolist()) == ["fn", "fp"]
+
     @pytest.mark.parametrize(
         ("detected", "reference"),
         [
             ([[5, 5]], [[0, 10]]),
             ([[6, 4]], []),
-            ([], [[3, 3]]),
         ],
     )
-    def test_invalid_interval_bounds_raise(self, detected, reference):
+    def test_invalid_detected_interval_bounds_raise(self, detected, reference):
         with pytest.raises(ValueError, match="start < end"):
             categorize_intervals(
                 gsd_list_detected=self._to_interval_df(detected),

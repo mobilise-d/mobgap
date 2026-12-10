@@ -14,7 +14,7 @@ from mobgap.gait_sequences._evaluation_scorer import (
     gsd_per_datapoint_score,
     gsd_score,
 )
-from mobgap.gait_sequences._intervals import _sweep_interval_states
+from mobgap.gait_sequences._intervals import _coerce_common_interval_dtype, _sweep_interval_states
 from mobgap.utils.evaluation import (
     accuracy_score,
     combine_detected_and_reference_metrics,
@@ -297,12 +297,14 @@ def categorize_intervals_per_sample(
     ref = reference.to_numpy()
     _validate_n_overall_samples(det, ref, n_overall_samples)
 
-    seg_starts, seg_ends, seg_states = _sweep_interval_states(det, ref)
+    seg_starts, seg_ends, seg_states = _sweep_interval_states(det, ref, merge_adjacent=False)
 
     if len(seg_states) == 0:
-        if n_overall_samples is not None and n_overall_samples > 0:
+        if n_overall_samples is not None:
             return pd.DataFrame([[0, n_overall_samples - 1, "tn"]], columns=["start", "end", "match_type"])
         return pd.DataFrame(columns=["start", "end", "match_type"])
+
+    seg_starts, seg_ends = _promote_integer_bounds(seg_starts, seg_ends, n_overall_samples)
 
     if n_overall_samples is None:
         mask = seg_states != 0
@@ -349,9 +351,30 @@ def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samp
     max_ends = [arr[:, 1].max() for arr in (det, ref) if len(arr) > 0]
     if max_ends and n_overall_samples < max(max_ends):
         raise ValueError(
-            "The provided `n_samples` parameter is implausible. The number of samples must be larger than the "
+            "The provided `n_overall_samples` parameter is implausible. The number of samples must be at least the "
             "highest end value in the detected and reference gait sequences."
         )
+
+
+def _promote_integer_bounds(
+    starts: np.ndarray,
+    ends: np.ndarray,
+    n_overall_samples: Optional[int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Promote narrow or unsigned integer bounds so ``end - start + 1`` cannot wrap."""
+    if not np.issubdtype(starts.dtype, np.integer):
+        return starts, ends
+    int64_max = np.iinfo(np.int64).max
+    max_val = int(ends.max())
+    if n_overall_samples is not None:
+        max_val = max(max_val, n_overall_samples)
+    if np.issubdtype(starts.dtype, np.unsignedinteger):
+        target_dtype = np.int64 if max_val < int64_max else object
+        return starts.astype(target_dtype), ends.astype(target_dtype)
+    if starts.dtype.itemsize < 8 or max_val >= int64_max:
+        target_dtype = np.int64 if max_val < int64_max else object
+        return starts.astype(target_dtype), ends.astype(target_dtype)
+    return starts, ends
 
 
 def _add_tn_boundary_segments(
@@ -364,7 +387,7 @@ def _add_tn_boundary_segments(
     end_parts = []
     state_parts = []
     if seg_starts[0] > 0:
-        start_parts.append(np.array([0]))
+        start_parts.append(np.array([0], dtype=seg_starts.dtype))
         end_parts.append(seg_starts[:1])
         state_parts.append(np.array([0], dtype=np.int8))
     start_parts.append(seg_starts)
@@ -372,7 +395,7 @@ def _add_tn_boundary_segments(
     state_parts.append(seg_states)
     if seg_ends[-1] < n_overall_samples - 1:
         start_parts.append(seg_ends[-1:])
-        end_parts.append(np.array([n_overall_samples - 1]))
+        end_parts.append(np.array([n_overall_samples - 1], dtype=seg_ends.dtype))
         state_parts.append(np.array([0], dtype=np.int8))
     if len(start_parts) == 1:
         return seg_starts, seg_ends, seg_states
@@ -592,6 +615,31 @@ def _check_valid_intervals(intervals: np.ndarray) -> None:
         raise ValueError("All intervals must satisfy `start < end`.")
 
 
+def _compute_overlap_valid(
+    d_s: np.ndarray,
+    d_e: np.ndarray,
+    r_s: np.ndarray,
+    r_e: np.ndarray,
+    overlap_threshold: float,
+) -> np.ndarray:
+    """Return boolean mask of candidate pairs meeting the mutual relative overlap threshold."""
+    if np.issubdtype(d_s.dtype, np.floating) or np.issubdtype(r_s.dtype, np.floating):
+        d_s = d_s.astype(np.float64, copy=False)
+        d_e = d_e.astype(np.float64, copy=False)
+        r_s = r_s.astype(np.float64, copy=False)
+        r_e = r_e.astype(np.float64, copy=False)
+
+    ov_start = np.maximum(d_s, r_s)
+    ov_end = np.minimum(d_e, r_e)
+    has_overlap = ov_end > ov_start
+    # Clamp ov_end >= ov_start before subtracting so unsigned dtypes never underflow.
+    overlap = (np.maximum(ov_end, ov_start) - ov_start).astype(np.float64)
+    ref_len = (r_e - r_s).astype(np.float64)
+    det_len = (d_e - d_s).astype(np.float64)
+    threshold = float(overlap_threshold)
+    return has_overlap & (overlap / ref_len >= threshold) & (overlap / det_len >= threshold)
+
+
 def _match_single_candidates(
     *,
     counts: np.ndarray,
@@ -607,10 +655,13 @@ def _match_single_candidates(
         return empty, empty
 
     det_pos = left[single_ref]
-    r_s, r_e = ref[single_ref, 0], ref[single_ref, 1]
-    d_s, d_e = sorted_det[det_pos, 0], sorted_det[det_pos, 1]
-    overlap = np.minimum(d_e, r_e) - np.maximum(d_s, r_s)
-    valid = (overlap / (r_e - r_s) >= overlap_threshold) & (overlap / (d_e - d_s) >= overlap_threshold)
+    valid = _compute_overlap_valid(
+        sorted_det[det_pos, 0],
+        sorted_det[det_pos, 1],
+        ref[single_ref, 0],
+        ref[single_ref, 1],
+        overlap_threshold,
+    )
     return det_order[det_pos[valid]], single_ref[valid]
 
 
@@ -629,10 +680,13 @@ def _match_multi_candidates(
     for ref_idx in multi_ref:
         l_idx = left[ref_idx]
         r_idx = right[ref_idx]
-        r_s, r_e = ref[ref_idx, 0], ref[ref_idx, 1]
-        cand_s, cand_e = sorted_det[l_idx:r_idx, 0], sorted_det[l_idx:r_idx, 1]
-        overlaps = np.minimum(cand_e, r_e) - np.maximum(cand_s, r_s)
-        valid = (overlaps / (r_e - r_s) >= overlap_threshold) & (overlaps / (cand_e - cand_s) >= overlap_threshold)
+        valid = _compute_overlap_valid(
+            sorted_det[l_idx:r_idx, 0],
+            sorted_det[l_idx:r_idx, 1],
+            ref[ref_idx : ref_idx + 1, 0],
+            ref[ref_idx : ref_idx + 1, 1],
+            overlap_threshold,
+        )
         if np.any(valid):
             match_pos = l_idx + int(np.argmax(valid))
             matched_det.append(int(det_order[match_pos]))
@@ -646,17 +700,23 @@ def _match_intervals_by_overlap(
     overlap_threshold: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     _check_valid_intervals(det)
-    _check_valid_intervals(ref)
     if len(det) == 0 or len(ref) == 0:
         empty = np.empty(0, dtype=np.intp)
         return empty, empty
+
+    valid_ref_idx = np.flatnonzero(ref[:, 0] < ref[:, 1])
+    if len(valid_ref_idx) == 0:
+        empty = np.empty(0, dtype=np.intp)
+        return empty, empty
+
+    det, valid_ref = _coerce_common_interval_dtype(det, ref[valid_ref_idx])
 
     det_order = np.argsort(det[:, 0], kind="mergesort")
     sorted_det = det[det_order]
     prefix_max_ends = np.maximum.accumulate(sorted_det[:, 1])
 
-    left = np.searchsorted(prefix_max_ends, ref[:, 0], side="right")
-    right = np.searchsorted(sorted_det[:, 0], ref[:, 1], side="left")
+    left = np.searchsorted(prefix_max_ends, valid_ref[:, 0], side="right")
+    right = np.searchsorted(sorted_det[:, 0], valid_ref[:, 1], side="left")
     counts = right - left
 
     matched_det, matched_ref = _match_single_candidates(
@@ -664,12 +724,12 @@ def _match_intervals_by_overlap(
         left=left,
         det_order=det_order,
         sorted_det=sorted_det,
-        ref=ref,
+        ref=valid_ref,
         overlap_threshold=overlap_threshold,
     )
     multi_ref = np.flatnonzero(counts > 1)
     if len(multi_ref) == 0:
-        return matched_det, matched_ref
+        return matched_det, valid_ref_idx[matched_ref]
 
     extra_det, extra_ref = _match_multi_candidates(
         multi_ref=multi_ref,
@@ -677,10 +737,10 @@ def _match_intervals_by_overlap(
         right=right,
         det_order=det_order,
         sorted_det=sorted_det,
-        ref=ref,
+        ref=valid_ref,
         overlap_threshold=overlap_threshold,
     )
-    return np.concatenate((matched_det, extra_det)), np.concatenate((matched_ref, extra_ref))
+    return np.concatenate((matched_det, extra_det)), valid_ref_idx[np.concatenate((matched_ref, extra_ref))]
 
 
 def get_matching_intervals(

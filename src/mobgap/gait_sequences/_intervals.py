@@ -3,11 +3,32 @@
 import numpy as np
 
 
+def _coerce_common_interval_dtype(
+    intervals_a: np.ndarray,
+    intervals_b: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Avoid silent float64 promotion when combining signed and unsigned integer intervals."""
+    if len(intervals_a) == 0 or len(intervals_b) == 0:
+        return intervals_a, intervals_b
+    if not (np.issubdtype(intervals_a.dtype, np.integer) and np.issubdtype(intervals_b.dtype, np.integer)):
+        return intervals_a, intervals_b
+    if np.issubdtype(np.result_type(intervals_a.dtype, intervals_b.dtype), np.integer):
+        return intervals_a, intervals_b
+
+    int64_max = np.iinfo(np.int64).max
+    a_fits = np.issubdtype(intervals_a.dtype, np.signedinteger) or int(intervals_a.max()) <= int64_max
+    b_fits = np.issubdtype(intervals_b.dtype, np.signedinteger) or int(intervals_b.max()) <= int64_max
+    target_dtype = np.int64 if (a_fits and b_fits) else object
+    return intervals_a.astype(target_dtype), intervals_b.astype(target_dtype)
+
+
 def _sweep_interval_states(
     intervals_a: np.ndarray,
     intervals_b: np.ndarray,
+    *,
+    merge_adjacent: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sweep two sets of half-open ``[start, end)`` intervals into merged state segments.
+    """Sweep two sets of half-open ``[start, end)`` intervals into state segments.
 
     Returns ``(starts, ends, states)`` where each segment ``[starts[i], ends[i])``
     satisfies ``starts[i] < ends[i]`` and ``states[i]`` is a bitmask:
@@ -17,7 +38,7 @@ def _sweep_interval_states(
     - ``2``: only ``intervals_a`` is active
     - ``3``: both ``intervals_a`` and ``intervals_b`` are active
 
-    Adjacent segments with the same state are merged.
+    When ``merge_adjacent`` is True, adjacent segments with the same state are merged.
     """
     n_a = len(intervals_a)
     n_b = len(intervals_b)
@@ -29,6 +50,8 @@ def _sweep_interval_states(
         n_b > 0 and not np.all(intervals_b[:, 0] < intervals_b[:, 1])
     ):
         raise ValueError("All intervals must satisfy `start < end`.")
+
+    intervals_a, intervals_b = _coerce_common_interval_dtype(intervals_a, intervals_b)
 
     point_parts = []
     delta_a_parts = []
@@ -58,7 +81,7 @@ def _sweep_interval_states(
     seg_ends = sorted_points[change_idx + 1]
     seg_states = (active_a[change_idx].astype(np.int8) << 1) | active_b[change_idx].astype(np.int8)
 
-    if len(seg_states) > 1:
+    if merge_adjacent and len(seg_states) > 1:
         run_starts = np.r_[0, np.flatnonzero(seg_states[1:] != seg_states[:-1]) + 1]
         run_ends = np.r_[run_starts[1:] - 1, len(seg_states) - 1]
         seg_starts = seg_starts[run_starts]

@@ -65,6 +65,13 @@ class TestIntersect:
         assert np.array_equal(result, expected)
         assert result.dtype == np.int32
 
+    def test_mixed_signed_and_unsigned_inputs_stay_integer(self):
+        a = np.array([[10, 20]], dtype=np.int64)
+        b = np.array([[15, 25]], dtype=np.uint64)
+        result = find_intersections(a, b)
+        assert np.array_equal(result, np.array([[15, 20]], dtype=np.int64))
+        assert np.issubdtype(result.dtype, np.integer)
+
     def test_invalid_interval_bounds_raise(self):
         with pytest.raises(ValueError, match="start < end"):
             find_intersections(np.array([[5, 5]]), np.array([[0, 10]]))
