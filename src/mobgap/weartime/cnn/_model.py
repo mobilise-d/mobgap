@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence  # noqa: TC003 - tpcp resolves parameter annotations.
 from functools import lru_cache
 from importlib.resources import files
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Self
 
 import numpy as np
 import pandas as pd  # noqa: TC002 - tpcp resolves class annotations at runtime.
@@ -13,7 +13,6 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from tpcp import Algorithm, cf, make_action_safe
-from typing_extensions import Self
 
 from mobgap.utils.array_handling import sliding_window_view
 from mobgap.weartime._model_config import WearTimeModelConfig

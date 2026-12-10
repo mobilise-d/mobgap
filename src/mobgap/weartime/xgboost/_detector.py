@@ -22,7 +22,7 @@ from datetime import time
 from functools import lru_cache
 from importlib.resources import files
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, Self, TypedDict, Unpack
 
 import numpy as np
 import pandas as pd
@@ -33,7 +33,6 @@ from tpcp import cf, clone, make_action_safe
 from tpcp.caching import hybrid_cache
 from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
-from typing_extensions import Self, TypedDict, Unpack
 from xgboost import XGBClassifier
 
 from mobgap._utils_internal.misc import timed_action_method

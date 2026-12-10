@@ -9,7 +9,7 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Optional
+from typing import Any, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
@@ -28,7 +28,6 @@ from tpcp import (
 )
 from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
-from typing_extensions import Self, Unpack
 
 from mobgap.data.base import BaseGaitDataset
 from mobgap.weartime._model_config import WearTimeModelConfig  # noqa: TC001 - tpcp evaluates field annotations.
