@@ -40,13 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
-  `expected_groups` parameter (accepting a `pandas.Index`, `pandas.MultiIndex`, or `pandas.DataFrame` matching
-  `groupby`) and require it whenever `groupby` is set (`groupby=None` continues to work with `expected_groups=None`).
+  `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
+  `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set
+  (`groupby=None` continues to work with `expected_groups=None`).
   Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
   `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
   using `groupby` (including `MobilisedAggregator.PredefinedParameters.cvs_dmo_data`) must pass `expected_groups`
-  containing all processed, eligible groups (for example, valid wear-time days); to reproduce the previous
-  observed-groups-only behavior, pass `expected_groups=wb_dmos`.
+  containing all processed, eligible groups (for example, `daily_weartime.index` or
+  `pd.MultiIndex.from_frame(metadata[groupby])`); to reproduce the previous observed-groups-only behavior, pass
+  `expected_groups=wb_dmos.index.droplevel(unique_wb_id_column)` (or `wb_dmos.reset_index().set_index(groupby).index`).
 - Remove the `intervaltree` runtime dependency by replacing its remaining interval overlap and intersection
   operations in `categorize_intervals_per_sample`, `categorize_intervals`, `GsdIonescu`, and
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now

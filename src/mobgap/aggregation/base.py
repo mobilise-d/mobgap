@@ -1,7 +1,7 @@
 """Base class for aggregators."""
 
 import contextlib
-from typing import Any, Optional, Self, Union, Unpack
+from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
 from tpcp import Algorithm
@@ -17,10 +17,9 @@ base_aggregator_docfiller = make_filldoc(
         The expected groups to include in ``aggregated_data_``, including groups that have zero walking bouts in
         ``wb_dmos`` (e.g., valid worn days with no detected walking bouts).
         Required whenever ``groupby`` is set; must be ``None`` when ``groupby`` is ``None`` (or empty).
-        Can be a :class:`pandas.Index` / :class:`pandas.MultiIndex` whose level names match ``groupby``, or a
-        :class:`pandas.DataFrame` whose index levels and/or columns contain all ``groupby`` names.
-        When a ``groupby`` key appears in both the columns and index of a DataFrame, the column takes precedence.
-        Group keys must not contain missing (``NaN``/``<NA>``) values, and duplicate group entries are deduplicated.
+        Must be a :class:`pandas.Index` (for a single ``groupby`` column) or :class:`pandas.MultiIndex` (for multiple
+        ``groupby`` columns) whose level names exactly match ``groupby`` in order.
+        Group keys must not contain missing (``NaN``/``<NA>``) values, and duplicate entries are deduplicated.
         Only pass groups that completed walking-bout processing and meet your study's validity/eligibility criteria
         (e.g., valid wear-time days derived independently from recording or wear-time metadata); including unprocessed
         or invalid days will introduce zero-walking rows into downstream averages.
@@ -45,9 +44,8 @@ base_aggregator_docfiller = make_filldoc(
         The groups that should appear in ``aggregated_data_``, including groups with zero walking bouts in
         ``wb_dmos``.
         Required whenever ``groupby`` is set; must be ``None`` when ``groupby`` is ``None`` (or empty).
-        Accepts a :class:`pandas.Index` / :class:`pandas.MultiIndex` matching ``groupby`` or a
-        :class:`pandas.DataFrame` containing all ``groupby`` names in its index and/or columns (columns take
-        precedence if a name appears in both).
+        Must be a :class:`pandas.Index` (for a single ``groupby`` column) or :class:`pandas.MultiIndex` (for multiple
+        ``groupby`` columns) whose level names exactly match ``groupby`` in order.
         Must not contain missing (``NaN``/``<NA>``) group keys.
         Supply only processed, eligible groups (e.g., valid wear-time days).
     """,
@@ -98,7 +96,7 @@ class BaseAggregator(Algorithm):
 
     # Other Parameters
     wb_dmos: pd.DataFrame
-    expected_groups: Optional[Union[pd.Index, pd.DataFrame]]
+    expected_groups: Optional[pd.Index]
 
     # results
     aggregated_data_: pd.DataFrame
@@ -108,7 +106,7 @@ class BaseAggregator(Algorithm):
         self,
         wb_dmos: pd.DataFrame,
         *,
-        expected_groups: Optional[Union[pd.Index, pd.DataFrame]] = None,
+        expected_groups: Optional[pd.Index] = None,
         **kwargs: Unpack[dict[str, Any]],
     ) -> Self:
         """%(aggregate_short)s.
@@ -121,10 +119,9 @@ class BaseAggregator(Algorithm):
         """
         raise NotImplementedError
 
-    @classmethod
+    @staticmethod
     def _normalize_expected_groups(
-        cls,
-        expected_groups: Optional[Union[pd.Index, pd.DataFrame]],
+        expected_groups: Optional[pd.Index],
         groupby: Optional[list[str]],
     ) -> Optional[pd.Index]:
         if not groupby:
@@ -135,65 +132,32 @@ class BaseAggregator(Algorithm):
         if expected_groups is None:
             raise ValueError(
                 "`expected_groups` must be provided when `groupby` is set. "
-                "Pass a pandas Index, MultiIndex, or DataFrame containing all expected processed groups "
+                "Pass a pandas Index or MultiIndex whose level names match `groupby` "
                 "(e.g., valid worn days) so groups with zero detected walking bouts are not silently dropped, "
                 "or set `groupby=None` to aggregate all walking bouts together."
             )
 
-        if isinstance(expected_groups, pd.Index):
-            index = cls._normalize_expected_groups_index(expected_groups, groupby)
-        elif isinstance(expected_groups, pd.DataFrame):
-            index = cls._normalize_expected_groups_dataframe(expected_groups, groupby)
-        else:
+        if not isinstance(expected_groups, pd.Index):
             raise TypeError(
-                f"`expected_groups` must be a pandas Index, MultiIndex, or DataFrame, "
-                f"got {type(expected_groups).__name__}."
+                f"`expected_groups` must be a pandas Index or MultiIndex, got {type(expected_groups).__name__}."
             )
 
-        if any(index.get_level_values(i).isna().any() for i in range(index.nlevels)):
+        if len(groupby) == 1 and isinstance(expected_groups, pd.MultiIndex):
+            raise ValueError(
+                f"`expected_groups` must be a single-level pandas Index when `groupby` has one column ({groupby}), "
+                "got a MultiIndex."
+            )
+
+        if list(expected_groups.names) != groupby:
+            raise ValueError(
+                f"`expected_groups` index level names {list(expected_groups.names)} must exactly match `groupby` "
+                f"({groupby})."
+            )
+
+        if any(expected_groups.get_level_values(i).isna().any() for i in range(expected_groups.nlevels)):
             raise ValueError("`expected_groups` must not contain missing (NaN/NA) group keys.")
 
-        return index.unique()
-
-    @staticmethod
-    def _normalize_expected_groups_index(expected_groups: pd.Index, groupby: list[str]) -> pd.Index:
-        level_names = list(expected_groups.names)
-        if any(name is None for name in level_names):
-            raise ValueError(
-                f"`expected_groups` index levels must all be named and match `groupby` ({groupby}), got {level_names}."
-            )
-        if len(level_names) != len(groupby) or set(level_names) != set(groupby):
-            raise ValueError(f"`expected_groups` index level names {level_names} do not match `groupby` ({groupby}).")
-        if len(groupby) == 1:
-            return (
-                expected_groups.get_level_values(0) if isinstance(expected_groups, pd.MultiIndex) else expected_groups
-            )
-        return expected_groups.reorder_levels(groupby) if level_names != groupby else expected_groups
-
-    @staticmethod
-    def _normalize_expected_groups_dataframe(expected_groups: pd.DataFrame, groupby: list[str]) -> pd.Index:
-        available = set(expected_groups.columns) | {n for n in expected_groups.index.names if n is not None}
-        missing = [col for col in groupby if col not in available]
-        if missing:
-            raise ValueError(f"Not all groupby columns {groupby} found in `expected_groups` (missing: {missing}).")
-
-        arrays = []
-        for col in groupby:
-            if col in expected_groups.columns:
-                col_values = expected_groups[col]
-                if isinstance(col_values, pd.DataFrame):
-                    raise ValueError(f"Column '{col}' appears multiple times in `expected_groups`.")
-                arrays.append(col_values)
-            else:
-                if expected_groups.index.names.count(col) > 1:
-                    raise ValueError(f"Index level '{col}' appears multiple times in `expected_groups`.")
-                arrays.append(expected_groups.index.get_level_values(col))
-
-        return (
-            pd.Index(arrays[0], name=groupby[0])
-            if len(groupby) == 1
-            else pd.MultiIndex.from_arrays(arrays, names=groupby)
-        )
+        return expected_groups.unique()
 
     @staticmethod
     def _align_expected_categorical_levels(observed_index: pd.Index, expected_index: pd.Index) -> pd.Index:

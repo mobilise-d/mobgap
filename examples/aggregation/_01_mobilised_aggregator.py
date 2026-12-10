@@ -94,17 +94,16 @@ agg_data
 # Because that day has no rows in ``data``, omitting ``expected_groups`` would drop it completely and bias downstream
 # weekly averages upward.
 #
-# Passing a :class:`pandas.DataFrame` (or :class:`pandas.Index` / :class:`pandas.MultiIndex`) containing all processed,
-# valid days via ``expected_groups`` retains that day with ``0`` for all walking-bout counts, step/turn sums, and total
-# walking duration, while leaving gait-quality metrics as ``NaN``.
+# Passing a :class:`pandas.MultiIndex` (or :class:`pandas.Index` for a single ``groupby`` column) containing all
+# processed, valid days via ``expected_groups`` retains that day with ``0`` for all walking-bout counts, step/turn
+# sums, and total walking duration, while leaving gait-quality metrics as ``NaN``.
+# If your metadata starts as a :class:`pandas.DataFrame`, convert the grouping columns with
+# ``pd.MultiIndex.from_frame(...)`` (or pass ``df.index`` if already indexed by ``groupby``).
 # Only include groups that actually completed processing and meet your study's eligibility criteria (e.g., wear-time
 # requirements) so unprocessed or invalid days are not turned into zero-walking rows.
-expected_days = pd.DataFrame(
-    {
-        "visit_type": ["T1", "T1"],
-        "participant_id": [12345, 12345],
-        "measurement_date": ["2023-01-01", "2023-01-02"],
-    }
+expected_days = pd.MultiIndex.from_tuples(
+    [("T1", 12345, "2023-01-01"), ("T1", 12345, "2023-01-02")],
+    names=["visit_type", "participant_id", "measurement_date"],
 )
 agg_with_zero_wb_day = agg.clone().aggregate(
     data, wb_dmos_mask=data_mask, expected_groups=expected_days

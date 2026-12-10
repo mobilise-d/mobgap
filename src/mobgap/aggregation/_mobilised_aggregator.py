@@ -313,7 +313,7 @@ class MobilisedAggregator(BaseAggregator):
         wb_dmos: pd.DataFrame,
         *,
         wb_dmos_mask: typing.Optional[pd.DataFrame] = None,
-        expected_groups: typing.Optional[typing.Union[pd.Index, pd.DataFrame]] = None,
+        expected_groups: typing.Optional[pd.Index] = None,
         **_: Unpack[dict[str, typing.Any]],
     ) -> Self:
         """%(aggregate_short)s.

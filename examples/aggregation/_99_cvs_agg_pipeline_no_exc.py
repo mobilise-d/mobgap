@@ -70,7 +70,7 @@ if not duplicated_dmos.empty:
 #    ``ds.weartime_daily`` is aligned to ``ds.index`` (which is derived from the CVS walking-bout DMO file) and
 #    therefore only contains days already present in the DMO export.
 #    If you have an independent processed-day / wear-time table that also lists valid worn days with zero detected
-#    walking bouts, pass that full table as ``expected_groups`` (and merge against it below) so those zero-bout days
+#    walking bouts, pass its index as ``expected_groups`` (and merge against that table below) so those zero-bout days
 #    are retained with ``0`` counts and ``0.0`` walking duration through daily and weekly aggregation.
 #
 # .. note::
@@ -87,7 +87,7 @@ daily_agg = MobilisedAggregator(
 daily_agg.aggregate(
     data,
     wb_dmos_mask=ds.data_mask,
-    expected_groups=daily_weartime,
+    expected_groups=daily_weartime.index,
 )
 
 # %%
