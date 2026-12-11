@@ -48,11 +48,14 @@ We compare five detector setups:
       features and heuristic rules, and XGBoost's fixed 79-feature SHAP list)
       were developed and selected on the full SUSTAIN cohort.
 
-    Beyond these leaks, wear-time detection depends heavily on the specifics of
-    a study, including how the sensor is attached, the sensor hardware, the
-    target population, sleep and sedentary behavior, and motion artifacts
-    during non-wear. Always revalidate on an independent dataset that matches
-    your actual use case before relying on any of these algorithms.
+    These results are still useful as a ballpark estimate and a rough relative
+    comparison of which approach is likely to work best. That said, all of the
+    detectors perform well here, and wear-time detection depends heavily on the
+    specifics of a study, including how the sensor is attached, the sensor
+    hardware, the target population, sleep and sedentary behavior, and motion
+    artifacts during non-wear. In practice, rechecking the algorithms on an
+    independent dataset that matches your actual use case is what really
+    matters.
 
 .. note::
     Well-annotated wear-time datasets are hard to come by. If you have an
