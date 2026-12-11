@@ -315,57 +315,156 @@ human_movement_summary_by_fold
 # Human movement plots
 # --------------------
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import seaborn as sns
 
-fig_human, axes = plt.subplots(2, 2, figsize=(13, 9))
-
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="abs_weartime_error_min",
-    ax=axes[0, 0],
-    showmeans=True,
+algo_order = [f"{algo} ({ver})" for algo, ver in algorithms.values()]
+algo_palette = dict(
+    zip(algo_order, sns.color_palette("colorblind", n_colors=len(algo_order)))
 )
-axes[0, 0].set_title("Absolute overall wear-time error")
-axes[0, 0].set_xlabel("")
+mean_marker_props = {
+    "marker": "D",
+    "markerfacecolor": "white",
+    "markeredgecolor": "#222222",
+    "markeredgewidth": 1.2,
+    "markersize": 5.5,
+}
 
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="abs_waking_weartime_error_min",
-    ax=axes[0, 1],
-    showmeans=True,
+
+def _plot_horizontal_distribution(
+    ax: plt.Axes,
+    data: pd.DataFrame,
+    metric_col: str,
+    xlabel: str,
+    title: str,
+    *,
+    show_ylabels: bool = True,
+) -> None:
+    sns.boxplot(
+        data=data,
+        y="algo_with_version",
+        x=metric_col,
+        order=algo_order,
+        hue="algo_with_version",
+        hue_order=algo_order,
+        palette=algo_palette,
+        legend=False,
+        width=0.55,
+        showfliers=False,
+        showmeans=True,
+        meanprops=mean_marker_props,
+        boxprops={"alpha": 0.78},
+        ax=ax,
+    )
+    sns.stripplot(
+        data=data,
+        y="algo_with_version",
+        x=metric_col,
+        order=algo_order,
+        hue="algo_with_version",
+        hue_order=algo_order,
+        palette=algo_palette,
+        legend=False,
+        size=3.5,
+        alpha=0.45,
+        jitter=0.22,
+        edgecolor="white",
+        linewidth=0.3,
+        ax=ax,
+    )
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("")
+    if not show_ylabels:
+        ax.tick_params(axis="y", labelleft=False)
+    ax.grid(axis="x", alpha=0.3, linestyle="--")
+    sns.despine(ax=ax)
+
+
+fig_human, axes = plt.subplots(
+    2, 2, figsize=(13.5, 9.0), constrained_layout=True
 )
-axes[0, 1].set_title("Absolute waking-hours wear-time error")
-axes[0, 1].set_xlabel("")
 
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="f1_score",
-    ax=axes[1, 0],
-    showmeans=True,
+error_ticks = [0, 5, 10, 25, 50, 100, 250]
+for ax, col, title, xlabel, show_y in (
+    (
+        axes[0, 0],
+        "abs_weartime_error_min",
+        "Absolute overall wear-time error",
+        "Absolute wear-time error [min] (symlog scale)",
+        True,
+    ),
+    (
+        axes[0, 1],
+        "abs_waking_weartime_error_min",
+        "Absolute waking-hours wear-time error",
+        "Absolute waking wear-time error [min] (symlog scale)",
+        False,
+    ),
+):
+    _plot_horizontal_distribution(
+        ax, human_movement_results, col, xlabel, title, show_ylabels=show_y
+    )
+    ax.set_xscale("symlog", linthresh=10, linscale=1.0)
+    ax.set_xticks(error_ticks)
+    ax.xaxis.set_major_formatter(mticker.ScalarFormatter())
+    ax.set_xlim(-0.5, 320)
+
+_plot_horizontal_distribution(
+    axes[1, 0],
+    human_movement_results,
+    "f1_score",
+    "Daily F1 score",
+    "Daily F1 score",
+    show_ylabels=True,
 )
-axes[1, 0].set_title("F1 score")
-axes[1, 0].set_xlabel("")
+axes[1, 0].set_xlim(0.75, 1.008)
 
+max_wt = (
+    max(
+        human_movement_results["reference_weartime_min"].max(),
+        human_movement_results["detected_weartime_min"].max(),
+    )
+    * 1.04
+)
+axes[1, 1].plot(
+    [0, max_wt],
+    [0, max_wt],
+    linestyle="--",
+    color="#666666",
+    linewidth=1.1,
+    label="Identity (y = x)",
+    zorder=1,
+)
 sns.scatterplot(
     data=human_movement_results,
     x="reference_weartime_min",
     y="detected_weartime_min",
     hue="algo_with_version",
+    hue_order=algo_order,
+    palette=algo_palette,
+    alpha=0.55,
+    s=28,
+    edgecolor="white",
+    linewidth=0.35,
     ax=axes[1, 1],
+    zorder=2,
 )
-axes[1, 1].set_title("Detected vs reference wear-time")
+axes[1, 1].set_title("Detected vs. reference daily wear-time")
 axes[1, 1].set_xlabel("Reference wear-time [min]")
 axes[1, 1].set_ylabel("Detected wear-time [min]")
+axes[1, 1].set_xlim(0, max_wt)
+axes[1, 1].set_ylim(0, max_wt)
+axes[1, 1].grid(alpha=0.3, linestyle="--")
+axes[1, 1].legend(
+    title="", loc="lower right", frameon=True, framealpha=0.9, fontsize=8.5
+)
+sns.despine(ax=axes[1, 1])
 
-for ax in axes.flatten():
-    legend = ax.get_legend()
-    if legend is not None:
-        legend.set_title("")
-
-plt.tight_layout()
+fig_human.suptitle(
+    "Human movement performance per day (white diamonds = means, dots = days)",
+    fontsize=12.5,
+)
 fig_human.show()
 
 
@@ -431,8 +530,52 @@ simulated_non_wear_summary_overall
 
 # %%
 # Simulated non-wear: per recording, averaged across fold models
-# -------------------------------------------------------------
+# --------------------------------------------------------------
 simulated_non_wear_recording_results
+
+# %%
+# Simulated non-wear plots
+# ------------------------
+sim_plot_df = simulated_non_wear_recording_results.reset_index().assign(
+    algo_with_version=lambda df: df["algo"] + " (" + df["version"] + ")"
+)
+
+fig_sim, sim_axes = plt.subplots(
+    1, 2, figsize=(13.5, 4.4), constrained_layout=True
+)
+
+_plot_horizontal_distribution(
+    sim_axes[0],
+    sim_plot_df,
+    "combined__specificity",
+    "Recording specificity",
+    "Simulated non-wear specificity",
+    show_ylabels=True,
+)
+sim_axes[0].set_xlim(
+    min(0.85, sim_plot_df["combined__specificity"].min() - 0.01), 1.005
+)
+
+_plot_horizontal_distribution(
+    sim_axes[1],
+    sim_plot_df,
+    "day_mean__false_wear_min",
+    "Mean false wear per day [min] (symlog scale)",
+    "Simulated non-wear false wear duration",
+    show_ylabels=False,
+)
+sim_axes[1].set_xscale("symlog", linthresh=2, linscale=1.0)
+sim_axes[1].set_xticks([0, 1, 2, 5, 15, 50, 150])
+sim_axes[1].xaxis.set_major_formatter(mticker.ScalarFormatter())
+sim_axes[1].set_xlim(
+    -0.15, max(160, sim_plot_df["day_mean__false_wear_min"].max() * 1.15)
+)
+
+fig_sim.suptitle(
+    "Simulated non-wear performance per recording (white diamonds = means, dots = recordings)",
+    fontsize=12.5,
+)
+fig_sim.show()
 
 # %%
 # Simulated non-wear: per fold

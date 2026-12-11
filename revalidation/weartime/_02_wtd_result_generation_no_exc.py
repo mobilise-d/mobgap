@@ -209,7 +209,7 @@ optimizers = {
 
 # %%
 # Hold out every day of one human participant per fold
-# ---------------------------------------------------
+# ----------------------------------------------------
 # The dataset contains human recordings and simulated non-wear recordings.
 # Human recordings are the main evaluation population. Participant LOSO holds
 # out all days from one person to estimate performance on unseen participants.
@@ -270,7 +270,7 @@ splitter = CombinedSplitter(
 
 # %%
 # Evaluate held-out days and save the standard result tables
-# ---------------------------------------------------------
+# ----------------------------------------------------------
 results_sustain_weartime = {
     name: EvaluationCV(
         dataset_sustain_weartime,
