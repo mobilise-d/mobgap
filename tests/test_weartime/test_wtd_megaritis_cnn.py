@@ -352,6 +352,32 @@ class TestWtdMegaritisCNN:
         assert result.model_.window_predictions_.size == 0
         assert result.total_weartime_samples_ == 0
 
+    def test_bn_folding_falls_back_cleanly_for_unfoldable_batch_norm(self) -> None:
+        """Skip BN folding without mutating the source graph when BatchNormalization disables centering."""
+        tf = pytest.importorskip("tensorflow")
+        tf.keras.utils.set_random_seed(42)
+        config = WearTimeModelConfig(1, 20)
+        native = tf.keras.Sequential(
+            [
+                tf.keras.layers.Input((20, len(BF_SENSOR_COLS))),
+                tf.keras.layers.Conv1D(4, 3, padding="same"),
+                tf.keras.layers.BatchNormalization(center=False),
+                tf.keras.layers.Activation("relu"),
+                tf.keras.layers.Flatten(),
+                tf.keras.layers.Dense(1, activation="sigmoid"),
+            ]
+        )
+        data = pd.DataFrame(np.random.default_rng(42).normal(size=(80, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        reference = KerasWeartimeModel(model=native, model_config=config, predict_batch_size=4).run(
+            data, sampling_rate_hz=1
+        )
+        actual = MegaritisCnnWeartimeModel(model=native, model_config=config, predict_batch_size=4).run(
+            data, sampling_rate_hz=1
+        )
+
+        assert_allclose(actual.window_probabilities_, reference.window_probabilities_, rtol=1e-6, atol=1e-7)
+        assert_array_equal(actual.window_predictions_, reference.window_predictions_)
+
     def test_localized_signal_adds_interval_datetimes(self) -> None:
         """Attach local timestamps to detected intervals."""
         data = _sensor_data(120)

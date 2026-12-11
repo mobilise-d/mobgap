@@ -37,7 +37,6 @@ from xgboost import XGBClassifier
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_SENSOR_COLS
-from mobgap.utils.array_handling import bool_array_to_start_end_array
 from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
@@ -48,12 +47,12 @@ from mobgap.weartime.base import (
 from mobgap.weartime.utils._intervals import _validate_waking_hours, _with_local_datetimes
 from mobgap.weartime.utils.ml_feature_extraction import window_start_end
 from mobgap.weartime.utils.windows_to_weartime import (
-    filter_short_wear_bouts_by_confidence,
-    overlapping_window_predictions_to_sample_labels,
+    _overlapping_window_predictions_to_filtered_wear_intervals,
     remove_isolated_short_periods_from_intervals,
 )
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
+    _extract_features_90pct_float32,
     _prepare_lightweight_recording,
     extract_features_batched,
 )
@@ -106,6 +105,15 @@ def _extract_recording_feature_batches(
     )
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
+        if version == "lightweight":
+            return _extract_features_90pct_float32(
+                sensor_data,
+                batch_start_end,
+                fs=sampling_rate_hz,
+                dt=dt,
+                feature_names=feature_names,
+                _prepared=prepared,
+            )
         return extract_features_batched(
             sensor_data,
             batch_start_end,
@@ -274,14 +282,33 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         window_samples, step_samples = self._window_parameters(sampling_rate_hz)
         self.window_start_end_ = window_start_end(len(data), window_samples, step_samples)
 
-        probability_batches: list[np.ndarray] = []
-        for features in self._iter_feature_batches(
+        raw_batches = self._extract_feature_arrays(
             data,
             sampling_rate_hz=sampling_rate_hz,
             window_start_end_=self.window_start_end_,
             feature_names=feature_names,
-        ):
-            probability_batches.append(clf.predict_proba(features)[:, 1].astype(np.float32, copy=False))
+        )
+        probability_batches: list[np.ndarray] = []
+        predict_chunk_limit = 65_536
+        pending: list[np.ndarray] = []
+        pending_rows = 0
+        for batch in raw_batches:
+            pending.append(batch)
+            pending_rows += len(batch)
+            if pending_rows >= predict_chunk_limit:
+                combined = pending[0] if len(pending) == 1 else np.concatenate(pending, axis=0)
+                probability_batches.append(
+                    clf.predict_proba(pd.DataFrame(combined, columns=feature_names))[:, 1].astype(
+                        np.float32, copy=False
+                    )
+                )
+                pending.clear()
+                pending_rows = 0
+        if pending:
+            combined = pending[0] if len(pending) == 1 else np.concatenate(pending, axis=0)
+            probability_batches.append(
+                clf.predict_proba(pd.DataFrame(combined, columns=feature_names))[:, 1].astype(np.float32, copy=False)
+            )
 
         self.window_probabilities_ = (
             np.concatenate(probability_batches).astype(np.float32, copy=False)
@@ -295,17 +322,11 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             self.weartime_list_ = _with_local_datetimes(self.weartime_list_, data, sampling_rate_hz)
             return self
 
-        weartime_flags, vote_counts = overlapping_window_predictions_to_sample_labels(
-            predictions=self.window_predictions_.tolist(),
+        weartime_intervals = _overlapping_window_predictions_to_filtered_wear_intervals(
+            predictions=self.window_predictions_,
             data_length=len(data),
             window_samples=window_samples,
             step_samples=step_samples,
-        )
-        weartime_intervals = bool_array_to_start_end_array(weartime_flags).astype(np.int64, copy=False).reshape(-1, 2)
-        weartime_intervals = filter_short_wear_bouts_by_confidence(
-            wear_intervals=weartime_intervals,
-            vote_counts=vote_counts,
-            data_length=len(data),
             sampling_rate_hz=sampling_rate_hz,
             min_confidence_short_bouts=0.90,
             short_bout_threshold_minutes=20,
@@ -351,16 +372,16 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         config.validate_sampling_rate(sampling_rate_hz)
         return config.window_parameters(self.overlap)
 
-    def _iter_feature_batches(
+    def _extract_feature_arrays(
         self,
         data: pd.DataFrame,
         *,
         sampling_rate_hz: float,
         window_start_end_: np.ndarray,
         feature_names: Sequence[str],
-    ) -> Iterator[pd.DataFrame]:
+    ) -> list[np.ndarray]:
         if len(window_start_end_) == 0:
-            return
+            return []
         if self.window_chunk_size <= 0:
             raise ValueError("`window_chunk_size` must be a positive integer.")
 
@@ -376,7 +397,22 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             "sensor_cols": self.model_config.sensor_cols,
             "feature_names": tuple(feature_names),
         }
-        for feature_values in _recording_feature_batches(
+        return _recording_feature_batches(
             data, memory=self.memory, feature_kwargs=feature_kwargs, n_jobs=self.n_jobs_features
+        )
+
+    def _iter_feature_batches(
+        self,
+        data: pd.DataFrame,
+        *,
+        sampling_rate_hz: float,
+        window_start_end_: np.ndarray,
+        feature_names: Sequence[str],
+    ) -> Iterator[pd.DataFrame]:
+        for feature_values in self._extract_feature_arrays(
+            data,
+            sampling_rate_hz=sampling_rate_hz,
+            window_start_end_=window_start_end_,
+            feature_names=feature_names,
         ):
             yield pd.DataFrame(feature_values, columns=feature_names)

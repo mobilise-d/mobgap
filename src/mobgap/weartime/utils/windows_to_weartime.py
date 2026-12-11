@@ -1,9 +1,169 @@
 """Utilities for window voting and interval-based wear-time post-processing."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
+from numba import njit
 
 from mobgap.utils.array_handling import merge_intervals
 from mobgap.weartime.utils._intervals import remove_short_interior_intervals
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+
+@njit(cache=True, nogil=True)
+def _sweep_window_predictions_to_filtered_intervals(  # noqa: C901, PLR0912, PLR0915, PLR0917 - Fused O(n_windows) Numba event sweep.
+    predictions: np.ndarray,
+    data_length: int,
+    window_samples: int,
+    step_samples: int,
+    extend_tail: bool,
+    min_confidence_short_bouts: float,
+    short_bout_threshold_samples: float,
+    min_bout_samples: float,
+) -> np.ndarray:
+    """Fuse majority voting, interval extraction, and confidence filtering on piecewise-constant segments."""
+    n_pred = len(predictions)
+    if n_pred == 0 or data_length == 0:
+        return np.empty((0, 2), dtype=np.int64)
+
+    n_valid = min(n_pred, (data_length - 1) // step_samples + 1)
+    if n_valid == 0:
+        return np.empty((0, 2), dtype=np.int64)
+
+    # Merge sorted window-start and window-end event streams directly without materializing sample arrays.
+    intervals = np.empty((n_valid + 1, 2), dtype=np.int64)
+    n_iv = 0
+    in_wear = False
+    bout_start = np.int64(0)
+    bout_end = np.int64(0)
+    bout_v0 = np.int64(0)
+    bout_v1 = np.int64(0)
+
+    i = 0
+    j = 0
+    v0 = np.int32(0)
+    v1 = np.int32(0)
+    cur_pos = np.int64(0)
+
+    while i < n_valid or j < n_valid:
+        next_s = i * step_samples if i < n_valid else data_length + 1
+        next_e = min(j * step_samples + window_samples, data_length) if j < n_valid else data_length + 1
+
+        next_pos = next_s if next_s < next_e else next_e
+        if next_pos > cur_pos:
+            seg_len = next_pos - cur_pos
+            is_wear = (v0 + v1 > 0) and (v1 >= v0)
+            if is_wear:
+                if not in_wear:
+                    in_wear = True
+                    bout_start = cur_pos
+                    bout_v0 = np.int64(v0) * seg_len
+                    bout_v1 = np.int64(v1) * seg_len
+                else:
+                    bout_v0 += np.int64(v0) * seg_len
+                    bout_v1 += np.int64(v1) * seg_len
+                bout_end = next_pos
+            elif in_wear:
+                dur = bout_end - bout_start
+                if dur >= min_bout_samples:
+                    at_boundary = (bout_start == 0) or (bout_end == data_length)
+                    keep = True
+                    if (dur < short_bout_threshold_samples) and not at_boundary:
+                        total_v = bout_v0 + bout_v1
+                        prop = (bout_v1 / total_v) if total_v > 0 else 0.0
+                        if prop < min_confidence_short_bouts:
+                            keep = False
+                    if keep:
+                        intervals[n_iv, 0] = bout_start
+                        intervals[n_iv, 1] = bout_end
+                        n_iv += 1
+                in_wear = False
+            cur_pos = next_pos
+
+        while i < n_valid and i * step_samples == next_pos:
+            if predictions[i] == 1:
+                v1 += 1
+            else:
+                v0 += 1
+            i += 1
+
+        while j < n_valid:
+            ej = min(j * step_samples + window_samples, data_length)
+            if ej == next_pos:
+                if predictions[j] == 1:
+                    v1 -= 1
+                else:
+                    v0 -= 1
+                j += 1
+            else:
+                break
+
+    if cur_pos < data_length and extend_tail and predictions[n_pred - 1] == 1:
+        if not in_wear:
+            in_wear = True
+            bout_start = cur_pos
+            bout_v0 = np.int64(0)
+            bout_v1 = np.int64(0)
+        bout_end = data_length
+
+    if in_wear:
+        dur = bout_end - bout_start
+        if dur >= min_bout_samples:
+            at_boundary = (bout_start == 0) or (bout_end == data_length)
+            keep = True
+            if (dur < short_bout_threshold_samples) and not at_boundary:
+                total_v = bout_v0 + bout_v1
+                prop = (bout_v1 / total_v) if total_v > 0 else 0.0
+                if prop < min_confidence_short_bouts:
+                    keep = False
+            if keep:
+                intervals[n_iv, 0] = bout_start
+                intervals[n_iv, 1] = bout_end
+                n_iv += 1
+
+    return intervals[:n_iv]
+
+
+def _overlapping_window_predictions_to_filtered_wear_intervals(
+    *,
+    predictions: Sequence[int] | np.ndarray,
+    data_length: int,
+    window_samples: int,
+    step_samples: int,
+    sampling_rate_hz: float,
+    min_confidence_short_bouts: float,
+    short_bout_threshold_minutes: float,
+    min_bout_duration_seconds: float,
+    extend_tail: bool = True,
+) -> np.ndarray:
+    """Run majority voting, wear-interval extraction, and confidence filtering in O(n_windows) memory and time."""
+    if data_length < 0:
+        raise ValueError("`data_length` must be non-negative.")
+    if window_samples <= 0:
+        raise ValueError("`window_samples` must be positive.")
+    if step_samples <= 0:
+        raise ValueError("`step_samples` must be positive.")
+
+    pred_array = np.asarray(predictions)
+    if pred_array.ndim != 1:
+        raise ValueError("`predictions` must be one-dimensional.")
+    if np.any((pred_array != 0) & (pred_array != 1)):
+        raise ValueError("`predictions` must only contain binary labels 0 and 1.")
+
+    return _sweep_window_predictions_to_filtered_intervals(
+        np.ascontiguousarray(pred_array, dtype=np.int32),
+        int(data_length),
+        int(window_samples),
+        int(step_samples),
+        bool(extend_tail),
+        float(min_confidence_short_bouts),
+        float(short_bout_threshold_minutes * 60 * sampling_rate_hz),
+        float(min_bout_duration_seconds * sampling_rate_hz),
+    )
 
 
 def overlapping_window_predictions_to_sample_labels(

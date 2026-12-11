@@ -20,13 +20,11 @@ from importlib.resources import files
 from types import MappingProxyType
 from typing import Any, Self, Unpack
 
-import numpy as np
 import pandas as pd
 from tpcp import cf, clone, make_action_safe
 from tpcp.misc import classproperty, set_defaults
 
 from mobgap._utils_internal.misc import timed_action_method
-from mobgap.utils.array_handling import bool_array_to_start_end_array
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
     BaseWeartimeDetector,
@@ -41,8 +39,7 @@ from mobgap.weartime.cnn._model import (
 )
 from mobgap.weartime.utils._intervals import _validate_waking_hours, _with_local_datetimes
 from mobgap.weartime.utils.windows_to_weartime import (
-    filter_short_wear_bouts_by_confidence,
-    overlapping_window_predictions_to_sample_labels,
+    _overlapping_window_predictions_to_filtered_wear_intervals,
     remove_isolated_short_periods_from_intervals,
 )
 
@@ -193,17 +190,11 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         self.model_ = self.model.reset().run(data, sampling_rate_hz=sampling_rate_hz)
 
         # Post-processing: convert window predictions to sample-level weartime
-        weartime_flags, vote_counts = overlapping_window_predictions_to_sample_labels(
-            predictions=self.model_.window_predictions_.tolist(),
+        weartime_intervals = _overlapping_window_predictions_to_filtered_wear_intervals(
+            predictions=self.model_.window_predictions_,
             data_length=data_length,
             window_samples=self.model_.window_samples_,
             step_samples=self.model_.step_samples_,
-        )
-        weartime_intervals = bool_array_to_start_end_array(weartime_flags).astype(np.int64, copy=False).reshape(-1, 2)
-        weartime_intervals = filter_short_wear_bouts_by_confidence(
-            wear_intervals=weartime_intervals,
-            vote_counts=vote_counts,
-            data_length=data_length,
             sampling_rate_hz=sampling_rate_hz,
             min_confidence_short_bouts=0.90,
             short_bout_threshold_minutes=20,
