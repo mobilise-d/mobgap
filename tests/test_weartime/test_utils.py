@@ -15,6 +15,7 @@ from mobgap.weartime.utils.ml_feature_extraction import (
     window_start_end,
 )
 from mobgap.weartime.utils.windows_to_weartime import (
+    _overlapping_window_predictions_to_filtered_wear_intervals,
     filter_short_wear_bouts_by_confidence,
     overlapping_window_predictions_to_sample_labels,
     remove_isolated_short_periods_from_intervals,
@@ -289,6 +290,52 @@ def test_window_voting_only_extends_wear_into_uncovered_tail_when_requested(exte
 
     assert_array_equal(labels, expected)
     assert_array_equal(votes[-1], [0, 0])
+
+
+@pytest.mark.parametrize("extend_tail", [False, True])
+@pytest.mark.parametrize(
+    ("data_length", "window_samples", "step_samples"),
+    [
+        (0, 10, 5),
+        (50, 20, 5),
+        (53, 20, 5),
+        (60, 10, 15),
+        (77, 13, 4),
+        (100, 20, 20),
+    ],
+)
+def test_segment_voting_matches_dense_sample_voting_and_confidence_filter(
+    extend_tail: bool, data_length: int, window_samples: int, step_samples: int
+) -> None:
+    rng = np.random.default_rng(12345 + data_length + window_samples + step_samples + int(extend_tail))
+    n_pred = max(0, (data_length - window_samples) // step_samples + 1) if data_length >= window_samples else 0
+    for trial in range(5):
+        preds = rng.integers(0, 2, size=n_pred + (trial % 2)).astype(np.int32)
+        flags, votes = overlapping_window_predictions_to_sample_labels(
+            preds.tolist(), data_length, window_samples, step_samples, extend_tail=extend_tail
+        )
+        ref_intervals = bool_array_to_start_end_array(flags).astype(np.int64, copy=False).reshape(-1, 2)
+        ref_filtered = filter_short_wear_bouts_by_confidence(
+            wear_intervals=ref_intervals,
+            vote_counts=votes,
+            data_length=data_length,
+            sampling_rate_hz=1.0,
+            min_confidence_short_bouts=0.75,
+            short_bout_threshold_minutes=0.5,
+            min_bout_duration_seconds=3.0,
+        )
+        fast_filtered = _overlapping_window_predictions_to_filtered_wear_intervals(
+            predictions=preds,
+            data_length=data_length,
+            window_samples=window_samples,
+            step_samples=step_samples,
+            sampling_rate_hz=1.0,
+            min_confidence_short_bouts=0.75,
+            short_bout_threshold_minutes=0.5,
+            min_bout_duration_seconds=3.0,
+            extend_tail=extend_tail,
+        )
+        assert_array_equal(fast_filtered, ref_filtered)
 
 
 def test_training_labels_use_union_of_nested_and_duplicate_wear_regions():

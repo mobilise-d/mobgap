@@ -6,6 +6,7 @@ import json
 import pickle
 import subprocess
 import sys
+import zipfile
 from datetime import time
 from typing import TYPE_CHECKING, Any
 
@@ -292,10 +293,14 @@ class TestWtdMegaritisCNN:
         assert_array_equal(actual.window_predictions_, reference.window_predictions_)
 
     def test_trainer_save_model_persists_model_and_separated_metadata(self, tmp_path: Path) -> None:
-        """Persist the Keras network separately from its input config, model params, and training recipe."""
+        """Persist an optimizer-free compressed Keras network separately from its metadata."""
+        tf = pytest.importorskip("tensorflow")
         config = WearTimeModelConfig(1, 20)
         blueprint = MegaritisCnnWeartimeModel(dropout_rate=0.5, filters=(2, 2, 2), dense_units=2)
         native = blueprint._create_model(config)
+        windows = np.random.default_rng(42).normal(size=(4, 20, len(BF_SENSOR_COLS))).astype(np.float32)
+        native.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=0.007), loss="binary_crossentropy")
+        native.fit(windows, np.array([0, 1, 0, 1], dtype=np.float32), epochs=1, batch_size=2, verbose=0)
         trainer = WtdMegaritisCNNTrainer(
             WtdMegaritisCNN(model=blueprint.set_params(model=native, model_config=config)),
             learning_rate=0.007,
@@ -311,7 +316,11 @@ class TestWtdMegaritisCNN:
         )
         model_params = json.loads((tmp_path / "custom_cnn_model_params.json").read_text())
         training_params = json.loads((tmp_path / "custom_cnn_training_params.json").read_text())
-        loaded_native = load_keras_weartime_model(tmp_path / "custom_cnn_model.keras")
+        saved_keras_path = tmp_path / "custom_cnn_model.keras"
+        loaded_native = load_keras_weartime_model(saved_keras_path)
+
+        with zipfile.ZipFile(saved_keras_path) as archive:
+            assert all(info.compress_type == zipfile.ZIP_DEFLATED for info in archive.infolist())
 
         assert saved_config == config
         assert "model" not in model_params
@@ -322,8 +331,8 @@ class TestWtdMegaritisCNN:
         assert training_params["training_batch_size"] == 512
         assert training_params["gradient_clipnorm"] == 1
         assert training_params["epochs"] == 7
+        assert loaded_native.compiled is False
 
-        windows = np.random.default_rng(42).normal(size=(2, 20, len(BF_SENSOR_COLS))).astype(np.float32)
         assert_allclose(loaded_native(windows, training=False).numpy(), native(windows, training=False).numpy())
 
     def test_fixed_window_predictions_regression(self) -> None:

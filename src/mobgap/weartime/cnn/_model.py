@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import tempfile
+import zipfile
 from collections.abc import Sequence  # noqa: TC003 - tpcp resolves parameter annotations.
 from functools import lru_cache, partial
 from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Self
 
 import numpy as np
@@ -41,7 +44,7 @@ class PerWindowStandardization(layers.Layer):
         centered = windows - tf.reduce_mean(windows, axis=1, keepdims=True)
         variance = tf.reduce_mean(tf.square(centered), axis=1, keepdims=True)
         variance = tf.maximum(variance, tf.constant(1e-16, dtype=variance.dtype))
-        return centered / tf.sqrt(variance)
+        return centered * tf.math.rsqrt(variance)
 
 
 @lru_cache(maxsize=None)  # noqa: UP033 - Use the Python 3.8-compatible spelling.
@@ -52,13 +55,45 @@ def _load_keras_model_resource(file_name: str) -> Any:
 
 
 def load_keras_weartime_model(model_path: str | PathLike[str]) -> Any:
-    """Load a wear-time artifact with a serialized per-window standardization layer."""
-    return keras.models.load_model(model_path)
+    """Load an inference wear-time artifact with a serialized per-window standardization layer."""
+    return keras.models.load_model(model_path, compile=False)
+
+
+def _save_keras_weartime_model(model: Any, model_path: str | PathLike[str]) -> None:
+    """Save a Keras wear-time model without optimizer state in a DEFLATE-compressed ``.keras`` archive."""
+    inference_model = keras.models.clone_model(model)
+    inference_model.set_weights(model.get_weights())
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        raw_path = Path(tmp_dir) / "model.keras"
+        inference_model.save(raw_path)
+        with (
+            zipfile.ZipFile(raw_path, "r") as zin,
+            zipfile.ZipFile(model_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout,
+        ):
+            for item in zin.infolist():
+                zout.writestr(item.filename, zin.read(item.filename))
 
 
 @lru_cache(maxsize=8)
-def _cached_traced_inference(model: Any, window_samples: int, n_channels: int, jit_compile: bool) -> Any:
+def _cached_traced_inference(
+    model: Any,
+    window_samples: int,
+    n_channels: int,
+    jit_compile: bool,
+    step_samples: int | None = None,
+) -> Any:
     """Cache a traced inference graph per model and input shape across chunks and recordings."""
+    if step_samples is not None:
+
+        @tf.function(
+            input_signature=[tf.TensorSpec((None, n_channels), tf.float32)],
+            jit_compile=jit_compile,
+        )
+        def infer_from_signal(signal_slice: Any) -> Any:
+            frames = tf.signal.frame(signal_slice, frame_length=window_samples, frame_step=step_samples, axis=0)
+            return model(frames, training=False)
+
+        return infer_from_signal
 
     @tf.function(
         input_signature=[tf.TensorSpec((None, window_samples, n_channels), tf.float32)],
@@ -120,8 +155,9 @@ class KerasWeartimeModel(Algorithm):
     prediction_threshold
         Wear probabilities greater than or equal to this threshold become wear predictions.
     predict_batch_size
-        Maximum windows per inference minibatch. Passed to Keras ``predict`` on the generic
-        prediction path; built-in graphs slice recording chunks into minibatches of this size.
+        Maximum windows per inference minibatch, independent of training batch size. Passed to Keras
+        ``predict`` on the generic prediction path; built-in graphs slice recording chunks into minibatches
+        of this size.
     window_chunk_size
         Maximum number of raw windows prepared at once. No window cache is used.
 
@@ -157,8 +193,8 @@ class KerasWeartimeModel(Algorithm):
         model_config: WearTimeModelConfig = cf(WearTimeModelConfig()),
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 256,
-        window_chunk_size: int = 1024,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         self.model = model
         self.model_config = model_config
@@ -230,8 +266,8 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         dense_units: int = 64,
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 256,
-        window_chunk_size: int = 1024,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         super().__init__(
             model=model,
@@ -247,33 +283,91 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         self.dropout_rate = dropout_rate
         self.dense_units = dense_units
 
+    def _supports_traced_inference(self) -> bool:
+        return (
+            type(self.model) is keras.Sequential
+            and not self.model.run_eagerly
+            and bool(self.predict_batch_size)
+            and self.predict_batch_size > 0
+            and getattr(self.model.predict, "__func__", None) is keras.Model.predict
+            and getattr(self.model.predict_step, "__func__", None) is keras.Model.predict_step
+            and getattr(self.model.make_predict_function, "__func__", None) is keras.Model.make_predict_function
+        )
+
+    @make_action_safe
+    def run(self, data: pd.DataFrame, *, sampling_rate_hz: float) -> Self:
+        """Classify one recording at the fitted model's native sampling rate."""
+        if not self._supports_traced_inference():
+            return super().run(data, sampling_rate_hz=sampling_rate_hz)
+
+        self.model_config.validate_sampling_rate(sampling_rate_hz)
+        self.data = data
+        self.sampling_rate_hz = sampling_rate_hz
+        self.window_samples_, self.step_samples_ = self.model_config.window_parameters(self.overlap)
+        self.window_start_end_ = window_start_end(len(data), self.window_samples_, self.step_samples_)
+        if self.window_chunk_size < 1:
+            raise ValueError("window_chunk_size must be at least one.")
+        n_windows = len(self.window_start_end_)
+        if not n_windows:
+            self.window_probabilities_ = np.empty(0, dtype=np.float32)
+            self.window_predictions_ = np.empty(0, dtype=np.int32)
+            return self
+
+        # Non-XLA execution uses oneDNN on CPU and cuDNN on GPU, outperforming XLA for both CNN and CNN-LSTM.
+        infer_from_signal = _cached_traced_inference(
+            self.model,
+            self.window_samples_,
+            len(self.model_config.sensor_cols),
+            False,
+            step_samples=self.step_samples_,
+        )
+        sensor_array = _sensor_array(data, self.model_config.sensor_cols)
+        batch_size = min(self.predict_batch_size, self.window_chunk_size)
+        has_gpu = bool(tf.config.list_physical_devices("GPU"))
+        sync_interval = 16_384
+
+        probability_batches: list[np.ndarray] = []
+        pending_tensors: list[Any] = []
+        pending_windows = 0
+        for w0 in range(0, n_windows, batch_size):
+            w1 = min(w0 + batch_size, n_windows)
+            s0 = w0 * self.step_samples_
+            s1 = (w1 - 1) * self.step_samples_ + self.window_samples_
+            out_tensor = infer_from_signal(sensor_array[s0:s1])
+            if has_gpu:
+                pending_tensors.append(out_tensor)
+                pending_windows += w1 - w0
+                if pending_windows >= sync_interval:
+                    probability_batches.append(tf.concat(pending_tensors, axis=0).numpy().reshape(-1))
+                    pending_tensors.clear()
+                    pending_windows = 0
+            else:
+                probability_batches.append(out_tensor.numpy().reshape(-1))
+
+        if pending_tensors:
+            probability_batches.append(tf.concat(pending_tensors, axis=0).numpy().reshape(-1))
+
+        self.window_probabilities_ = np.concatenate(probability_batches).astype(np.float32, copy=False)
+        self.window_predictions_ = (self.window_probabilities_ >= self.prediction_threshold).astype(np.int32)
+        return self
+
     def _make_predict_function(self) -> Any:
         # Preserve prediction hooks on supplied custom models. The built-in Sequential
         # graphs need only inference, without rebuilding Keras prediction iteration per chunk.
-        if (
-            type(self.model) is not keras.Sequential
-            or self.model.run_eagerly
-            or not self.predict_batch_size
-            or self.predict_batch_size < 0
-            or getattr(self.model.predict, "__func__", None) is not keras.Model.predict
-            or getattr(self.model.predict_step, "__func__", None) is not keras.Model.predict_step
-            or getattr(self.model.make_predict_function, "__func__", None) is not keras.Model.make_predict_function
-        ):
+        if not self._supports_traced_inference():
             return super()._make_predict_function()
 
         infer = _cached_traced_inference(
             self.model,
             self.window_samples_,
             len(self.model_config.sensor_cols),
-            bool(self.model.jit_compile),
+            False,
         )
+        batch_size = self.predict_batch_size
 
         def predict(windows: np.ndarray) -> np.ndarray:
             return np.concatenate(
-                [
-                    infer(windows[start : start + self.predict_batch_size]).numpy()
-                    for start in range(0, len(windows), self.predict_batch_size)
-                ]
+                [infer(windows[start : start + batch_size]).numpy() for start in range(0, len(windows), batch_size)]
             )
 
         return predict
@@ -336,8 +430,8 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
         lstm_units: int = 64,
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 256,
-        window_chunk_size: int = 1024,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         super().__init__(
             model=model,
