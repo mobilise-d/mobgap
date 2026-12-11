@@ -52,7 +52,6 @@ from mobgap.weartime.utils.windows_to_weartime import (
 )
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
-    _extract_features_90pct_float32,
     _prepare_lightweight_recording,
     extract_features_batched,
 )
@@ -105,15 +104,6 @@ def _extract_recording_feature_batches(
     )
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
-        if version == "lightweight":
-            return _extract_features_90pct_float32(
-                sensor_data,
-                batch_start_end,
-                fs=sampling_rate_hz,
-                dt=dt,
-                feature_names=feature_names,
-                _prepared=prepared,
-            )
         return extract_features_batched(
             sensor_data,
             batch_start_end,
@@ -221,7 +211,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                     "model_config": WearTimeModelConfig(feature_names=tuple(FEATURE_ORDER_90PCT)),
                     "overlap": 0.75,
                     "prediction_threshold": 0.5,
-                    "window_chunk_size": 4096,
+                    "window_chunk_size": 1024,
                     "n_jobs_features": 4,
                     "memory": Memory(None),
                     "waking_hours": (time(7), time(22)),
@@ -288,6 +278,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             window_start_end_=self.window_start_end_,
             feature_names=feature_names,
         )
+        use_raw_array = isinstance(clf, XGBClassifier)
         probability_batches: list[np.ndarray] = []
         predict_chunk_limit = 65_536
         pending: list[np.ndarray] = []
@@ -297,18 +288,14 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             pending_rows += len(batch)
             if pending_rows >= predict_chunk_limit:
                 combined = pending[0] if len(pending) == 1 else np.concatenate(pending, axis=0)
-                probability_batches.append(
-                    clf.predict_proba(pd.DataFrame(combined, columns=feature_names))[:, 1].astype(
-                        np.float32, copy=False
-                    )
-                )
+                clf_input = combined if use_raw_array else pd.DataFrame(combined, columns=feature_names)
+                probability_batches.append(clf.predict_proba(clf_input)[:, 1].astype(np.float32, copy=False))
                 pending.clear()
                 pending_rows = 0
         if pending:
             combined = pending[0] if len(pending) == 1 else np.concatenate(pending, axis=0)
-            probability_batches.append(
-                clf.predict_proba(pd.DataFrame(combined, columns=feature_names))[:, 1].astype(np.float32, copy=False)
-            )
+            clf_input = combined if use_raw_array else pd.DataFrame(combined, columns=feature_names)
+            probability_batches.append(clf.predict_proba(clf_input)[:, 1].astype(np.float32, copy=False))
 
         self.window_probabilities_ = (
             np.concatenate(probability_batches).astype(np.float32, copy=False)

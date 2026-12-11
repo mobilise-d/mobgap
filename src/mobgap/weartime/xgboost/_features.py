@@ -8,7 +8,6 @@ Both extraction variants retain these names and formulas from the original imple
 
 from __future__ import annotations
 
-import math
 import warnings
 from collections.abc import Sequence  # noqa: TC003 - Keep annotations available for runtime inspection.
 from functools import lru_cache
@@ -812,41 +811,64 @@ FEATURE_ORDER_90PCT = [
 ]
 
 
-class _PreparedRecording(NamedTuple):
-    """Lightweight recording metadata shared by chunked feature extraction."""
+@njit(cache=True, nogil=True)
+def _recording_permutation_entropy(values: np.ndarray, window: int, step: int) -> np.ndarray:
+    """Reuse ordinal patterns across overlapping windows without changing their tie-breaking."""
+    if window < 3:
+        return np.zeros((len(values) - window) // step + 1)
+    patterns = np.empty(len(values) - 2, dtype=np.uint8)
+    for i in range(len(patterns)):
+        patterns[i] = _ordinal_pattern_order3(values[i], values[i + 1], values[i + 2])
+    count = np.zeros(6, dtype=np.int64)
+    for i in range(window - 2):
+        count[patterns[i]] += 1
+    out = np.empty((len(values) - window) // step + 1)
+    for row in range(len(out)):
+        start = row * step
+        if row:
+            old = start - step
+            for i in range(old, min(start, old + window - 2)):
+                count[patterns[i]] -= 1
+            for i in range(max(start, old + window - 2), start + window - 2):
+                count[patterns[i]] += 1
+        result = 0.0
+        for i in range(6):
+            if count[i]:
+                p = count[i] / (window - 2)
+                result -= p * log2(p)
+        out[row] = result / log2(6.0)
+    return out
 
-    sensor_data: np.ndarray
-    window_samples: int
+
+class _PreparedRecording(NamedTuple):
+    """Recording intermediates shared by lightweight feature batches."""
+
+    signals: dict[str, np.ndarray]
+    entropies: dict[str, np.ndarray]
     step_samples: int
-    dt: float
+
+    def window(self, name: str, starts: np.ndarray, width: int) -> np.ndarray:
+        windows = np.lib.stride_tricks.sliding_window_view(self.signals[name], width)
+        return windows[starts[0] : starts[-1] + 1 : self.step_samples]
 
 
 def _prepare_lightweight_recording(
     sensor_data: np.ndarray, window_samples: int, step_samples: int, dt: float
 ) -> _PreparedRecording:
-    """Capture recording metadata without materializing full-recording intermediate buffers."""
-    return _PreparedRecording(sensor_data, window_samples, step_samples, dt)
-
-
-def _sensor_array_anatomical(
-    data: pd.DataFrame | np.ndarray,
-    acc_axes: tuple[str, str, str],
-    gyr_axes: tuple[str, str, str],
-) -> np.ndarray:
-    """Return a 2D float32/float64 array ordered in anatomical BF_SENSOR_COLS order."""
-    if isinstance(data, pd.DataFrame):
-        sensor_frame = data.loc[:, BF_SENSOR_COLS]
-        sensor_values = sensor_frame.to_numpy(copy=False)
-        if sensor_values.dtype not in (np.float32, np.float64):
-            sensor_values = sensor_frame.to_numpy(dtype=float, copy=False, na_value=np.nan)
-        return sensor_values
-    sensor_values = np.asarray(data)
-    if sensor_values.dtype not in (np.float32, np.float64):
-        sensor_values = sensor_values.astype(float)
-    columns = (*acc_axes, *gyr_axes)
-    if columns != tuple(BF_SENSOR_COLS):
-        sensor_values = sensor_values[:, [columns.index(name) for name in BF_SENSOR_COLS]]
-    return sensor_values
+    """Calculate norms, jerk and ordinal patterns once before splitting a recording into batches."""
+    signals = {
+        name: sensor_data[:, col]
+        for col, name in enumerate(("acc_is", "acc_ml", "acc_pa", "gyr_is", "gyr_ml", "gyr_pa"))
+    }
+    signals["acc_norm"] = _vector_norm(sensor_data[:, :3])
+    signals["gyr_norm"] = _vector_norm(sensor_data[:, 3:])
+    entropies = {
+        name: _recording_permutation_entropy(signals[name], window_samples, step_samples)
+        for name in ("gyr_is", "acc_is", "acc_ml", "acc_pa", "gyr_norm")
+    }
+    for name in ("acc_is", "acc_norm", "gyr_is", "gyr_ml", "gyr_pa"):
+        signals[f"jerk_{name}"] = np.diff(signals[name]) / dt
+    return _PreparedRecording(signals, entropies, step_samples)
 
 
 def _windowed_sensor_arrays(
@@ -857,7 +879,18 @@ def _windowed_sensor_arrays(
     gyr_axes: tuple[str, str, str],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build window views in anatomical order, using axis names to interpret array columns."""
-    sensor_values = _sensor_array_anatomical(data, acc_axes, gyr_axes)
+    if isinstance(data, pd.DataFrame):
+        sensor_frame = data.loc[:, BF_SENSOR_COLS]
+        sensor_values = sensor_frame.to_numpy(copy=False)
+        if sensor_values.dtype not in (np.float32, np.float64):
+            sensor_values = sensor_frame.to_numpy(dtype=float, copy=False, na_value=np.nan)
+    else:
+        sensor_values = np.asarray(data)
+        if sensor_values.dtype not in (np.float32, np.float64):
+            sensor_values = sensor_values.astype(float)
+        columns = (*acc_axes, *gyr_axes)
+        if columns != tuple(BF_SENSOR_COLS):
+            sensor_values = sensor_values[:, [columns.index(name) for name in BF_SENSOR_COLS]]
 
     step = int(starts[1] - starts[0]) if len(starts) > 1 else 1
     if (
@@ -873,1272 +906,7 @@ def _windowed_sensor_arrays(
     return windows[:, :, :3], windows[:, :, 3:]
 
 
-@njit(cache=True, nogil=True)
-def _compute_norms_slice(sensor: np.ndarray, s0: int, n_samples: int) -> tuple[np.ndarray, np.ndarray]:
-    """Compute float64 accelerometer and gyroscope vector norms for a contiguous recording slice."""
-    acc_norm = np.empty(n_samples, dtype=np.float64)
-    gyr_norm = np.empty(n_samples, dtype=np.float64)
-    for i in range(n_samples):
-        idx = s0 + i
-        a0 = np.float64(sensor[idx, 0])
-        a1 = np.float64(sensor[idx, 1])
-        a2 = np.float64(sensor[idx, 2])
-        acc_norm[i] = math.sqrt(a0 * a0 + a1 * a1 + a2 * a2)
-        g0 = np.float64(sensor[idx, 3])
-        g1 = np.float64(sensor[idx, 4])
-        g2 = np.float64(sensor[idx, 5])
-        gyr_norm[i] = math.sqrt(g0 * g0 + g1 * g1 + g2 * g2)
-    return acc_norm, gyr_norm
-
-
-@njit(cache=True, nogil=True)
-def _block_time_stats_1d(  # noqa: C901, PLR0912, PLR0915, PLR0917 - Fused Numba kernel avoids repeated memory passes.
-    sig: np.ndarray,
-    s0: int,
-    n_blocks: int,
-    step: int,
-    q: int,
-    need_std: bool,
-    higher_moments: bool,
-    need_minmax: bool,
-    need_abs_sum: bool,
-    need_zcr: bool,
-    need_burst: bool,
-    need_perm_ent: bool,
-    need_jerk_mean: bool,
-    need_jerk_rms: bool,
-    need_jerk_std: bool,
-    need_jerk_peak: bool,
-    need_mrm: bool,
-    dt: float,
-    rolling_win: int,
-    zero_tolerance: float,
-) -> tuple[np.ndarray, ...]:
-    """Decompose overlapping windows into non-overlapping step blocks and merge via parallel central moments."""
-    n_win = n_blocks - q + 1
-    win_len = q * step
-    inv_dt = 1.0 / dt
-    need_m2 = need_std or higher_moments
-    need_any_jerk = need_jerk_mean or need_jerk_rms or need_jerk_std or need_jerk_peak or need_mrm
-
-    b_sum = np.empty(n_blocks, dtype=np.float64)
-    b_mean = np.empty(n_blocks, dtype=np.float64)
-    b_m2 = np.empty(n_blocks, dtype=np.float64) if need_m2 else np.empty(1, dtype=np.float64)
-    b_m3 = np.empty(n_blocks, dtype=np.float64) if higher_moments else np.empty(1, dtype=np.float64)
-    b_m4 = np.empty(n_blocks, dtype=np.float64) if higher_moments else np.empty(1, dtype=np.float64)
-    b_sq = np.empty(n_blocks, dtype=np.float64)
-    b_min = np.empty(n_blocks, dtype=np.float64) if need_minmax else np.empty(1, dtype=np.float64)
-    b_max = np.empty(n_blocks, dtype=np.float64) if need_minmax else np.empty(1, dtype=np.float64)
-    b_nan = np.zeros(n_blocks, dtype=np.uint8) if need_minmax else np.zeros(1, dtype=np.uint8)
-    b_abs = np.empty(n_blocks, dtype=np.float64) if need_abs_sum else np.empty(1, dtype=np.float64)
-    b_zcr = np.empty(n_blocks, dtype=np.int64) if need_zcr else np.empty(1, dtype=np.int64)
-    b_burst = np.empty(n_blocks, dtype=np.int64) if need_burst else np.empty(1, dtype=np.int64)
-    b_pe = np.zeros((n_blocks, 6), dtype=np.int64) if need_perm_ent else np.zeros((1, 6), dtype=np.int64)
-
-    b_j_abs = np.empty(n_blocks, dtype=np.float64) if (need_jerk_mean or need_mrm) else np.empty(1, dtype=np.float64)
-    b_j_sum = np.empty(n_blocks, dtype=np.float64) if need_jerk_std else np.empty(1, dtype=np.float64)
-    b_j_m2 = np.empty(n_blocks, dtype=np.float64) if need_jerk_std else np.empty(1, dtype=np.float64)
-    b_j_sq = np.empty(n_blocks, dtype=np.float64) if need_jerk_rms else np.empty(1, dtype=np.float64)
-    b_j_peak = np.empty(n_blocks, dtype=np.float64) if need_jerk_peak else np.empty(1, dtype=np.float64)
-
-    for b in range(n_blocks):
-        base = s0 + b * step
-        origin = np.float64(sig[base])
-        total = 0.0
-        comp = 0.0
-        sq_sum = 0.0
-        mn = np.inf
-        mx = -np.inf
-        hn = np.uint8(0)
-        asum = 0.0
-        for i in range(step):
-            v = np.float64(sig[base + i])
-            adj = v - comp
-            upd = total + adj
-            comp = (upd - total) - adj
-            total = upd
-            sq_sum += v * v
-            if need_minmax:
-                mn = min(mn, v)
-                mx = max(mx, v)
-                if np.isnan(v):
-                    hn = np.uint8(1)
-            if need_abs_sum:
-                asum += abs(v)
-        mean = total / step
-        b_sum[b] = total
-        b_mean[b] = mean
-        b_sq[b] = sq_sum
-        if need_minmax:
-            b_min[b] = mn
-            b_max[b] = mx
-            b_nan[b] = hn
-        if need_abs_sum:
-            b_abs[b] = asum
-
-        if need_m2:
-            moff = mean - origin
-            m2 = 0.0
-            m3 = 0.0
-            m4 = 0.0
-            for i in range(step):
-                d = (np.float64(sig[base + i]) - origin) - moff
-                d2 = d * d
-                m2 += d2
-                if higher_moments:
-                    m3 += d2 * d
-                    m4 += d2 * d2
-            b_m2[b] = m2
-            if higher_moments:
-                b_m3[b] = m3
-                b_m4[b] = m4
-
-        if need_zcr:
-            zc = 0
-            prev_neg = math.copysign(1.0, np.float64(sig[base])) < 0.0
-            for i in range(1, step):
-                cur_neg = math.copysign(1.0, np.float64(sig[base + i])) < 0.0
-                if cur_neg != prev_neg:
-                    zc += 1
-                prev_neg = cur_neg
-            b_zcr[b] = zc
-
-        if need_burst:
-            bc = 0
-            for i in range(1, step - 1):
-                vi = sig[base + i]
-                if vi > sig[base + i - 1] and vi > sig[base + i + 1]:
-                    bc += 1
-            b_burst[b] = bc
-
-        if need_perm_ent:
-            for i in range(step - 2):
-                p = _ordinal_pattern_order3(sig[base + i], sig[base + i + 1], sig[base + i + 2])
-                b_pe[b, p] += 1
-
-        if need_any_jerk:
-            j_abs = 0.0
-            j_sum = 0.0
-            j_sq = 0.0
-            j_pk = 0.0
-            for i in range(step - 1):
-                dv = np.float64(sig[base + i + 1]) - np.float64(sig[base + i])
-                if need_jerk_mean or need_mrm:
-                    j_abs += abs(dv)
-                if need_jerk_std:
-                    j_sum += dv
-                if need_jerk_rms:
-                    j_sq += dv * dv
-                if need_jerk_peak:
-                    adv = abs(dv)
-                    if adv > j_pk or np.isnan(adv):
-                        j_pk = adv
-            if need_jerk_mean or need_mrm:
-                b_j_abs[b] = j_abs
-            if need_jerk_rms:
-                b_j_sq[b] = j_sq
-            if need_jerk_peak:
-                b_j_peak[b] = j_pk
-            if need_jerk_std:
-                j_mean = j_sum / (step - 1) if step > 1 else 0.0
-                jm2 = 0.0
-                for i in range(step - 1):
-                    d = (np.float64(sig[base + i + 1]) - np.float64(sig[base + i])) - j_mean
-                    jm2 += d * d
-                b_j_sum[b] = j_sum
-                b_j_m2[b] = jm2
-
-    out_mean = np.empty(n_win, dtype=np.float64)
-    out_std = np.empty(n_win, dtype=np.float64) if need_std else np.empty(1, dtype=np.float64)
-    out_rms = np.empty(n_win, dtype=np.float64)
-    out_min = np.empty(n_win, dtype=np.float64) if need_minmax else np.empty(1, dtype=np.float64)
-    out_max = np.empty(n_win, dtype=np.float64) if need_minmax else np.empty(1, dtype=np.float64)
-    out_skew = np.full(n_win, np.nan, dtype=np.float64) if higher_moments else np.empty(1, dtype=np.float64)
-    out_kurt = np.full(n_win, np.nan, dtype=np.float64) if higher_moments else np.empty(1, dtype=np.float64)
-    out_msq = np.empty(n_win, dtype=np.float64)
-    out_abs = np.empty(n_win, dtype=np.float64) if need_abs_sum else np.empty(1, dtype=np.float64)
-    out_zcr = np.empty(n_win, dtype=np.float64) if need_zcr else np.empty(1, dtype=np.float64)
-    out_burst = np.empty(n_win, dtype=np.int64) if need_burst else np.empty(1, dtype=np.int64)
-    out_pe = np.empty(n_win, dtype=np.float64) if need_perm_ent else np.empty(1, dtype=np.float64)
-    out_j_mean = np.empty(n_win, dtype=np.float64) if need_jerk_mean else np.empty(1, dtype=np.float64)
-    out_j_rms = np.empty(n_win, dtype=np.float64) if need_jerk_rms else np.empty(1, dtype=np.float64)
-    out_j_std = np.empty(n_win, dtype=np.float64) if need_jerk_std else np.empty(1, dtype=np.float64)
-    out_j_peak = np.empty(n_win, dtype=np.float64) if need_jerk_peak else np.empty(1, dtype=np.float64)
-    out_mrm = np.empty(n_win, dtype=np.float64) if need_mrm else np.empty(1, dtype=np.float64)
-
-    inv_log2_6 = 1.0 / log2(6.0)
-    n_diff = win_len - 1
-    mrm_denom = float(rolling_win * (n_diff - rolling_win + 1))
-
-    for w in range(n_win):
-        na = float(step)
-        sum_a = b_sum[w]
-        sum_comp = 0.0
-        mean_a = b_mean[w]
-        m2_a = b_m2[w] if need_m2 else 0.0
-        m3_a = b_m3[w] if higher_moments else 0.0
-        m4_a = b_m4[w] if higher_moments else 0.0
-        sq_a = b_sq[w]
-        mn_a = b_min[w] if need_minmax else 0.0
-        mx_a = b_max[w] if need_minmax else 0.0
-        hn = (b_nan[w] != 0) if need_minmax else False
-        asum = b_abs[w] if need_abs_sum else 0.0
-
-        for k in range(1, q):
-            idx = w + k
-            adj = b_sum[idx] - sum_comp
-            upd = sum_a + adj
-            sum_comp = (upd - sum_a) - adj
-            sum_a = upd
-            if need_m2:
-                nb = float(step)
-                nab = na + nb
-                delta = b_mean[idx] - mean_a
-                delta_n = delta / nab
-                if higher_moments:
-                    delta_n2 = delta_n * delta_n
-                    m4_a = (
-                        m4_a
-                        + b_m4[idx]
-                        + delta * delta_n * delta_n2 * na * nb * (na * na - na * nb + nb * nb)
-                        + 6.0 * delta_n2 * (na * na * b_m2[idx] + nb * nb * m2_a)
-                        + 4.0 * delta_n * (na * b_m3[idx] - nb * m3_a)
-                    )
-                    m3_a = (
-                        m3_a
-                        + b_m3[idx]
-                        + delta * delta_n * delta_n * na * nb * (na - nb)
-                        + 3.0 * delta_n * (na * b_m2[idx] - nb * m2_a)
-                    )
-                m2_a = m2_a + b_m2[idx] + delta * delta_n * na * nb
-                mean_a = mean_a + delta_n * nb
-                na = nab
-            sq_a += b_sq[idx]
-            if need_minmax:
-                mn_a = min(mn_a, b_min[idx])
-                mx_a = max(mx_a, b_max[idx])
-                if b_nan[idx] != 0:
-                    hn = True
-            if need_abs_sum:
-                asum += b_abs[idx]
-
-        win_mean = sum_a / win_len
-        out_mean[w] = win_mean
-        out_msq[w] = sq_a / win_len
-        out_rms[w] = math.sqrt(out_msq[w])
-        if need_std:
-            out_std[w] = math.sqrt(m2_a / (win_len - 1)) if win_len > 1 else np.nan
-        if need_minmax:
-            out_min[w] = np.nan if hn else mn_a
-            out_max[w] = np.nan if hn else mx_a
-        if need_abs_sum:
-            out_abs[w] = asum
-
-        if higher_moments:
-            var = m2_a / win_len
-            if var > (zero_tolerance * win_mean) ** 2:
-                sk = (m3_a / win_len) / (var**1.5)
-                ku = (m4_a / win_len) / (var * var)
-                if win_len > 2:
-                    sk *= math.sqrt(win_len * (win_len - 1)) / (win_len - 2)
-                if win_len > 3:
-                    ku = ((win_len * win_len - 1) * ku - 3.0 * (win_len - 1) ** 2) / (
-                        (win_len - 2) * (win_len - 3)
-                    ) + 3.0
-                out_skew[w] = sk
-                out_kurt[w] = ku
-
-        if need_zcr:
-            zc = 0
-            for k in range(q):
-                zc += b_zcr[w + k]
-            for k in range(1, q):
-                bnd = s0 + (w + k) * step
-                if (math.copysign(1.0, np.float64(sig[bnd - 1])) < 0.0) != (
-                    math.copysign(1.0, np.float64(sig[bnd])) < 0.0
-                ):
-                    zc += 1
-            out_zcr[w] = zc / (win_len - 1)
-
-        if need_burst:
-            bc = 0
-            for k in range(q):
-                bc += b_burst[w + k]
-            for k in range(1, q):
-                bnd = s0 + (w + k) * step
-                if sig[bnd - 1] > sig[bnd - 2] and sig[bnd - 1] > sig[bnd]:
-                    bc += 1
-                if sig[bnd] > sig[bnd - 1] and sig[bnd] > sig[bnd + 1]:
-                    bc += 1
-            out_burst[w] = bc
-
-        if need_perm_ent:
-            c0 = c1 = c2 = c3 = c4 = c5 = 0
-            for k in range(q):
-                idx = w + k
-                c0 += b_pe[idx, 0]
-                c1 += b_pe[idx, 1]
-                c2 += b_pe[idx, 2]
-                c3 += b_pe[idx, 3]
-                c4 += b_pe[idx, 4]
-                c5 += b_pe[idx, 5]
-            for k in range(1, q):
-                bnd = s0 + (w + k) * step
-                for off in (-2, -1):
-                    p = _ordinal_pattern_order3(sig[bnd + off], sig[bnd + off + 1], sig[bnd + off + 2])
-                    if p == 0:
-                        c0 += 1
-                    elif p == 1:
-                        c1 += 1
-                    elif p == 2:
-                        c2 += 1
-                    elif p == 3:
-                        c3 += 1
-                    elif p == 4:
-                        c4 += 1
-                    else:
-                        c5 += 1
-            npats = float(win_len - 2)
-            ent = 0.0
-            if c0:
-                pr = c0 / npats
-                ent -= pr * log2(pr)
-            if c1:
-                pr = c1 / npats
-                ent -= pr * log2(pr)
-            if c2:
-                pr = c2 / npats
-                ent -= pr * log2(pr)
-            if c3:
-                pr = c3 / npats
-                ent -= pr * log2(pr)
-            if c4:
-                pr = c4 / npats
-                ent -= pr * log2(pr)
-            if c5:
-                pr = c5 / npats
-                ent -= pr * log2(pr)
-            out_pe[w] = ent * inv_log2_6
-
-        if need_any_jerk:
-            j_abs = 0.0
-            j_sq = 0.0
-            j_pk = 0.0
-            for k in range(q):
-                idx = w + k
-                if need_jerk_mean or need_mrm:
-                    j_abs += b_j_abs[idx]
-                if need_jerk_rms:
-                    j_sq += b_j_sq[idx]
-                if need_jerk_peak and (b_j_peak[idx] > j_pk or np.isnan(b_j_peak[idx])):
-                    j_pk = b_j_peak[idx]
-            for k in range(1, q):
-                bnd = s0 + (w + k) * step
-                dv = np.float64(sig[bnd]) - np.float64(sig[bnd - 1])
-                if need_jerk_mean or need_mrm:
-                    j_abs += abs(dv)
-                if need_jerk_rms:
-                    j_sq += dv * dv
-                if need_jerk_peak:
-                    adv = abs(dv)
-                    if adv > j_pk or np.isnan(adv):
-                        j_pk = adv
-
-            if need_jerk_mean:
-                out_j_mean[w] = (j_abs / n_diff) * inv_dt
-            if need_jerk_rms:
-                out_j_rms[w] = math.sqrt(j_sq / n_diff) * inv_dt
-            if need_jerk_peak:
-                out_j_peak[w] = j_pk * inv_dt
-            if need_jerk_std:
-                n_a = float(step - 1)
-                mean_ja = b_j_sum[w] / n_a
-                m2_ja = b_j_m2[w]
-                for k in range(1, q):
-                    bnd = s0 + (w + k) * step
-                    dv = np.float64(sig[bnd]) - np.float64(sig[bnd - 1])
-                    d1 = dv - mean_ja
-                    n_a += 1.0
-                    mean_ja += d1 / n_a
-                    m2_ja += d1 * (dv - mean_ja)
-                    n_b = float(step - 1)
-                    mean_jb = b_j_sum[w + k] / n_b
-                    n_ab = n_a + n_b
-                    d2 = mean_jb - mean_ja
-                    m2_ja = m2_ja + b_j_m2[w + k] + d2 * d2 * n_a * n_b / n_ab
-                    mean_ja = mean_ja + d2 * n_b / n_ab
-                    n_a = n_ab
-                out_j_std[w] = math.sqrt(m2_ja / (n_diff - 1)) * inv_dt
-            if need_mrm:
-                w_base = s0 + w * step
-                corr = 0.0
-                for ii in range(rolling_win - 1):
-                    w_diff = float(rolling_win - (ii + 1))
-                    d_left = abs(np.float64(sig[w_base + ii + 1]) - np.float64(sig[w_base + ii]))
-                    d_right = abs(np.float64(sig[w_base + n_diff - ii]) - np.float64(sig[w_base + n_diff - 1 - ii]))
-                    corr += w_diff * (d_left + d_right)
-                out_mrm[w] = (rolling_win * j_abs - corr) / mrm_denom
-
-    return (
-        out_mean,
-        out_std,
-        out_rms,
-        out_min,
-        out_max,
-        out_skew,
-        out_kurt,
-        out_msq,
-        out_abs,
-        out_zcr,
-        out_burst,
-        out_pe,
-        out_j_mean,
-        out_j_rms,
-        out_j_std,
-        out_j_peak,
-        out_mrm,
-    )
-
-
-@njit(cache=True, nogil=True)
-def _merge_adjacent_sorted_pairs(sorted_blocks: np.ndarray, has_nan: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Merge each adjacent pair (b, b+1) of sorted length-step blocks into a sorted length-(2*step) array."""
-    n_blocks, step = sorted_blocks.shape
-    n_pairs = n_blocks - 1
-    pairs = np.empty((n_pairs, 2 * step), dtype=sorted_blocks.dtype)
-    pair_nan = np.zeros(n_pairs, dtype=np.uint8)
-    for p in range(n_pairs):
-        if has_nan[p] or has_nan[p + 1]:
-            pair_nan[p] = np.uint8(1)
-            continue
-        i = 0
-        j = 0
-        out_i = 0
-        while i < step and j < step:
-            va = sorted_blocks[p, i]
-            vb = sorted_blocks[p + 1, j]
-            if va <= vb:
-                pairs[p, out_i] = va
-                i += 1
-            else:
-                pairs[p, out_i] = vb
-                j += 1
-            out_i += 1
-        while i < step:
-            pairs[p, out_i] = sorted_blocks[p, i]
-            i += 1
-            out_i += 1
-        while j < step:
-            pairs[p, out_i] = sorted_blocks[p + 1, j]
-            j += 1
-            out_i += 1
-    return pairs, pair_nan
-
-
-@njit(cache=True, nogil=True, inline="always")
-def _kth_pair_two_sorted(a: np.ndarray, b: np.ndarray, k: int) -> tuple[float, float]:
-    """Return the (k-th, (k+1)-th) smallest elements (0-indexed) of two equal-length sorted arrays."""
-    m = len(a)
-    tot = k + 1
-    lo = tot - m if tot > m else 0
-    hi = tot if tot < m else m
-    while lo < hi:
-        i = (lo + hi) >> 1
-        j = tot - i
-        if a[i] < b[j - 1]:
-            lo = i + 1
-        else:
-            hi = i
-    i = lo
-    j = tot - i
-    if i == 0:
-        v_k = np.float64(b[j - 1])
-    elif j == 0:
-        v_k = np.float64(a[i - 1])
-    else:
-        va = np.float64(a[i - 1])
-        vb = np.float64(b[j - 1])
-        v_k = va if va >= vb else vb
-
-    if i == m:
-        v_k1 = np.float64(b[j])
-    elif j == m:
-        v_k1 = np.float64(a[i])
-    else:
-        va = np.float64(a[i])
-        vb = np.float64(b[j])
-        v_k1 = va if va <= vb else vb
-    return v_k, v_k1
-
-
-@njit(cache=True, nogil=True)
-def _median_from_halves(halves: np.ndarray, half_nan: np.ndarray, offset: int) -> np.ndarray:
-    """Compute exact medians for windows composed of halves[w] and halves[w + offset]."""
-    n_halves, m = halves.shape
-    n_win = n_halves - offset
-    n_val = 2 * m
-    k_lo = (n_val - 1) >> 1
-    even = (n_val & 1) == 0
-    res = np.empty(n_win, dtype=np.float64)
-    for w in range(n_win):
-        if half_nan[w] or half_nan[w + offset]:
-            res[w] = np.nan
-        else:
-            v0, v1 = _kth_pair_two_sorted(halves[w], halves[w + offset], k_lo)
-            res[w] = 0.5 * (v0 + v1) if even else v0
-    return res
-
-
-@njit(cache=True, nogil=True)
-def _iqr_from_halves(halves: np.ndarray, half_nan: np.ndarray, offset: int) -> np.ndarray:
-    """Compute exact IQRs with float64 quartile interpolation from sorted window halves."""
-    n_halves, m = halves.shape
-    n_win = n_halves - offset
-    n_val = 2 * m
-    q25_pos = (n_val - 1) * 0.25
-    q75_pos = (n_val - 1) * 0.75
-    q25_lo = math.floor(q25_pos)
-    q75_lo = math.floor(q75_pos)
-    f25 = q25_pos - q25_lo
-    f75 = q75_pos - q75_lo
-    res = np.empty(n_win, dtype=np.float64)
-    for w in range(n_win):
-        if half_nan[w] or half_nan[w + offset]:
-            res[w] = np.nan
-        else:
-            a25, b25 = _kth_pair_two_sorted(halves[w], halves[w + offset], q25_lo)
-            a75, b75 = _kth_pair_two_sorted(halves[w], halves[w + offset], q75_lo)
-            q25 = (1.0 - f25) * a25 + f25 * b25
-            q75 = (1.0 - f75) * a75 + f75 * b75
-            res[w] = q75 - q25
-    return res
-
-
-def _order_stat_from_blocks(sig: np.ndarray, s0: int, n_blocks: int, step: int, q: int, *, kind: str) -> np.ndarray:
-    """Compute exact median or IQR using block-sorted halves for q in (2, 4), or numpy fallback."""
-    sl = sig[s0 : s0 + n_blocks * step]
-    if q in (2, 4):
-        blocks = np.ascontiguousarray(sl.reshape(n_blocks, step))
-        sorted_blocks = np.sort(blocks, axis=1)
-        has_nan = np.isnan(sorted_blocks[:, -1]).view(np.uint8)
-        if q == 4:
-            halves, half_nan = _merge_adjacent_sorted_pairs(sorted_blocks, has_nan)
-            offset = 2
-        else:
-            halves, half_nan = sorted_blocks, has_nan
-            offset = 1
-        if kind == "median":
-            return _median_from_halves(halves, half_nan, offset)
-        return _iqr_from_halves(halves, half_nan, offset)
-    wv = np.lib.stride_tricks.sliding_window_view(sl, q * step)[::step]
-    return np.median(wv, axis=1) if kind == "median" else _batched_iqr(wv)
-
-
-@lru_cache(maxsize=None)  # noqa: UP033 - Use the Python 3.8-compatible spelling.
-def _spectral_slope_weights(n_values: int, fs: float) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
-    """Precompute frequencies, Hann scale, and linear-regression slope weights for positive frequencies."""
-    frequencies, _, scale = _welch_frequencies_and_window(n_values, fs)
-    pos_freq = frequencies[1:]
-    log_f = np.log(pos_freq) if len(pos_freq) else np.empty(0, dtype=np.float64)
-    if len(log_f) > 2:
-        n_pf = float(len(log_f))
-        sum_x = float(np.sum(log_f))
-        denom = float(np.sum(log_f * log_f) - sum_x * sum_x / n_pf)
-        w_slope = (log_f - sum_x / n_pf) / denom if denom != 0.0 else np.zeros_like(log_f)
-    else:
-        w_slope = np.zeros_like(log_f)
-    return frequencies, log_f, scale, w_slope
-
-
-@njit(cache=True, nogil=True)
-def _hann_pxx_and_nonlog_features(  # noqa: C901, PLR0912, PLR0915, PLR0917 - Fused L1/L2 spectral kernel.
-    spec: np.ndarray,
-    mean_vals: np.ndarray,
-    n_values: int,
-    frequencies: np.ndarray,
-    scale: float,
-    lf_lo: float,
-    lf_hi: float,
-    need_raw_sum: bool,
-    need_total: bool,
-    need_lf_hf: bool,
-    need_centroid: bool,
-    need_entropy: bool,
-    n_peaks: int,
-    pxx_out: np.ndarray,
-) -> tuple[bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Derive periodic-Hann Welch PSD and unwindowed |rfft| sum from centered rfft(x - mean)."""
-    n_rows, n_bins = spec.shape
-    raw_sum = np.empty(n_rows, dtype=np.float64) if need_raw_sum else np.empty(1, dtype=np.float64)
-    psd_total = np.empty(n_rows, dtype=np.float64) if need_total else np.empty(1, dtype=np.float64)
-    lf_power = np.empty(n_rows, dtype=np.float64) if need_lf_hf else np.empty(1, dtype=np.float64)
-    hf_power = np.empty(n_rows, dtype=np.float64) if need_lf_hf else np.empty(1, dtype=np.float64)
-    centroid = np.empty(n_rows, dtype=np.float64) if need_centroid else np.empty(1, dtype=np.float64)
-    entropy = np.empty(n_rows, dtype=np.float64) if need_entropy else np.empty(1, dtype=np.float64)
-    peaks = np.zeros((n_rows, n_peaks), dtype=np.float64) if n_peaks > 0 else np.empty((1, 1), dtype=np.float64)
-    even_n = (n_values % 2) == 0
-    all_pos = True
-
-    for row in range(n_rows):
-        r_sum = abs(mean_vals[row] * n_values) if need_raw_sum else 0.0
-        tot = 0.0
-        w_sum = 0.0
-        lf_p = 0.0
-        hf_p = 0.0
-
-        # Periodic Hann window in frequency domain: H[k] = 0.5*X[k] - 0.25*(X[k-1] + X[k+1]), with X[0] = 0.
-        p0 = (-0.5 * spec[row, 1].real) ** 2 * scale if n_bins > 1 else 0.0
-        pxx_out[row, 0] = p0
-        tot = p0
-        if need_lf_hf and frequencies[0] >= lf_lo and frequencies[0] <= lf_hi:
-            lf_p += p0
-
-        for k in range(1, n_bins - 1):
-            xr = spec[row, k].real
-            xi = spec[row, k].imag
-            if need_raw_sum:
-                r_sum += math.sqrt(xr * xr + xi * xi)
-            pr = 0.0 if k == 1 else spec[row, k - 1].real
-            pi = 0.0 if k == 1 else spec[row, k - 1].imag
-            nr = spec[row, k + 1].real
-            ni = spec[row, k + 1].imag
-            hr = 0.5 * xr - 0.25 * (pr + nr)
-            hi = 0.5 * xi - 0.25 * (pi + ni)
-            p = (hr * hr + hi * hi) * (2.0 * scale)
-            pxx_out[row, k] = p
-            if not (p > 0.0):
-                all_pos = False
-            tot += p
-            if need_centroid:
-                w_sum += p * frequencies[k]
-            if need_lf_hf:
-                fk = frequencies[k]
-                if fk >= lf_lo and fk <= lf_hi:
-                    lf_p += p
-                elif fk > lf_hi:
-                    hf_p += p
-
-        if n_bins > 1:
-            k = n_bins - 1
-            xr = spec[row, k].real
-            xi = spec[row, k].imag
-            if need_raw_sum:
-                r_sum += math.sqrt(xr * xr + xi * xi)
-            pr = 0.0 if k == 1 else spec[row, k - 1].real
-            pi = 0.0 if k == 1 else spec[row, k - 1].imag
-            if even_n:
-                hr = 0.5 * xr - 0.5 * pr
-                hi = 0.5 * xi
-                p = (hr * hr + hi * hi) * scale
-            else:
-                hr = 0.5 * xr - 0.25 * (pr + xr)
-                hi = 0.5 * xi - 0.25 * (pi - xi)
-                p = (hr * hr + hi * hi) * (2.0 * scale)
-            pxx_out[row, k] = p
-            if not (p > 0.0):
-                all_pos = False
-            tot += p
-            if need_centroid:
-                w_sum += p * frequencies[k]
-            if need_lf_hf:
-                fk = frequencies[k]
-                if fk >= lf_lo and fk <= lf_hi:
-                    lf_p += p
-                elif fk > lf_hi:
-                    hf_p += p
-
-        if need_raw_sum:
-            raw_sum[row] = r_sum
-        if need_total:
-            psd_total[row] = tot
-        if need_lf_hf:
-            lf_power[row] = lf_p
-            hf_power[row] = hf_p
-        if need_centroid:
-            centroid[row] = (w_sum / tot) if tot != 0.0 else 0.0
-        if need_entropy:
-            if tot <= 0.0:
-                entropy[row] = 0.0
-            else:
-                inv_tot = 1.0 / tot
-                ent = 0.0
-                for k in range(n_bins):
-                    pn = pxx_out[row, k] * inv_tot
-                    ent -= pn * math.log(pn + 1e-12)
-                entropy[row] = ent
-        if n_peaks > 0 and n_bins >= 3:
-            top_v0 = top_v1 = top_v2 = -1.0
-            top_f0 = top_f1 = top_f2 = 0.0
-            k = 1
-            while k < n_bins - 1:
-                pk = pxx_out[row, k]
-                if pk > pxx_out[row, k - 1]:
-                    if pk > pxx_out[row, k + 1]:
-                        freq = frequencies[k]
-                        if pk > top_v0:
-                            top_v2, top_f2 = top_v1, top_f1
-                            top_v1, top_f1 = top_v0, top_f0
-                            top_v0, top_f0 = pk, freq
-                        elif pk > top_v1:
-                            top_v2, top_f2 = top_v1, top_f1
-                            top_v1, top_f1 = pk, freq
-                        elif pk > top_v2:
-                            top_v2, top_f2 = pk, freq
-                        k += 2
-                        continue
-                    if pk == pxx_out[row, k + 1]:
-                        ahead = k + 1
-                        while ahead < n_bins - 1 and pxx_out[row, ahead] == pk:
-                            ahead += 1
-                        if pxx_out[row, ahead] < pk:
-                            mid_k = (k + ahead - 1) >> 1
-                            freq = frequencies[mid_k]
-                            if pk > top_v0:
-                                top_v2, top_f2 = top_v1, top_f1
-                                top_v1, top_f1 = top_v0, top_f0
-                                top_v0, top_f0 = pk, freq
-                            elif pk > top_v1:
-                                top_v2, top_f2 = top_v1, top_f1
-                                top_v1, top_f1 = pk, freq
-                            elif pk > top_v2:
-                                top_v2, top_f2 = pk, freq
-                        k = ahead
-                        continue
-                k += 1
-            peaks[row, 0] = top_f0
-            if n_peaks > 1:
-                peaks[row, 1] = top_f1
-            if n_peaks > 2:
-                peaks[row, 2] = top_f2
-
-    return all_pos, raw_sum, psd_total, lf_power, hf_power, centroid, entropy, peaks
-
-
-def _extract_spectral_features_l2(  # noqa: C901 - Dispatches requested spectral outputs from one L2 FFT pass.
-    windows: np.ndarray,
-    means: np.ndarray,
-    fs: float,
-    lf_band: tuple[float, float],
-    *,
-    need_raw_sum: bool,
-    need_total: bool,
-    need_lf_hf: bool,
-    need_centroid: bool,
-    need_entropy: bool,
-    need_slope: bool,
-    n_peaks: int,
-) -> tuple[np.ndarray, ...]:
-    """Compute Welch PSD features and unwindowed |rfft| sum in L2-resident 256-window sub-batches."""
-    n_win, window_samples = windows.shape
-    frequencies, _log_f, scale, w_slope = _spectral_slope_weights(window_samples, fs)
-    n_bins = len(frequencies)
-    sub_batch = min(256, n_win)
-
-    raw_sum = np.empty(n_win, dtype=np.float64) if need_raw_sum else np.empty(0, dtype=np.float64)
-    psd_total = np.empty(n_win, dtype=np.float64) if need_total else np.empty(0, dtype=np.float64)
-    lf_power = np.empty(n_win, dtype=np.float64) if need_lf_hf else np.empty(0, dtype=np.float64)
-    hf_power = np.empty(n_win, dtype=np.float64) if need_lf_hf else np.empty(0, dtype=np.float64)
-    centroid = np.empty(n_win, dtype=np.float64) if need_centroid else np.empty(0, dtype=np.float64)
-    entropy = np.empty(n_win, dtype=np.float64) if need_entropy else np.empty(0, dtype=np.float64)
-    slope = np.empty(n_win, dtype=np.float64) if need_slope else np.empty(0, dtype=np.float64)
-    peaks = np.empty((n_win, n_peaks), dtype=np.float64) if n_peaks > 0 else np.empty((0, 0), dtype=np.float64)
-
-    buf_centered = np.empty((sub_batch, window_samples), dtype=np.float64)
-    buf_pxx = np.empty((sub_batch, n_bins), dtype=np.float64)
-    buf_log_p = np.empty((sub_batch, max(n_bins - 1, 0)), dtype=np.float64)
-
-    lf_lo, lf_hi = float(lf_band[0]), float(lf_band[1])
-    for start in range(0, n_win, sub_batch):
-        end = min(start + sub_batch, n_win)
-        nw = end - start
-        bc = buf_centered[:nw]
-        bp = buf_pxx[:nw]
-        np.subtract(windows[start:end], means[start:end, None], out=bc, dtype=np.float64)
-        spec = rfft(bc, axis=1, workers=1)
-        all_pos, rs, tot, lfp, hfp, cent, ent, pk = _hann_pxx_and_nonlog_features(
-            spec,
-            means[start:end],
-            window_samples,
-            frequencies,
-            scale,
-            lf_lo,
-            lf_hi,
-            need_raw_sum,
-            need_total,
-            need_lf_hf,
-            need_centroid,
-            need_entropy,
-            n_peaks,
-            bp,
-        )
-        if need_raw_sum:
-            raw_sum[start:end] = rs
-        if need_total:
-            psd_total[start:end] = tot
-        if need_lf_hf:
-            lf_power[start:end] = lfp
-            hf_power[start:end] = hfp
-        if need_centroid:
-            centroid[start:end] = cent
-        if need_entropy:
-            entropy[start:end] = ent
-        if n_peaks > 0:
-            peaks[start:end] = pk
-        if need_slope:
-            if n_bins - 1 <= 2:
-                slope[start:end] = 0.0
-            elif all_pos:
-                blp = buf_log_p[:nw]
-                np.log(bp[:, 1:], out=blp)
-                slope[start:end] = blp @ w_slope
-            else:
-                slope[start:end] = _batched_spectral_slope(frequencies, bp)
-
-    return raw_sum, psd_total, lf_power, hf_power, centroid, entropy, slope, peaks
-
-
-def _extract_features_90pct_dict_fast(  # noqa: PLR0915, PLR0917 - Fast path for uniform stepped windows.
-    sensor_values: np.ndarray,
-    starts: np.ndarray,
-    window_samples: int,
-    step_samples: int,
-    fs: float,
-    dt: float,
-    lf_band: tuple[float, float],
-    rolling_win: int,
-    requested: set[str],
-) -> dict[str, np.ndarray]:
-    """Compute lightweight 90% features using block decomposition, pair-sorted order stats, and L2 Hann-in-freq FFT."""
-    n_win = len(starts)
-    q = window_samples // step_samples
-    s0 = int(starts[0])
-    n_blocks = n_win + q - 1
-    n_samples = n_blocks * step_samples
-
-    acc_norm, gyr_norm = _compute_norms_slice(sensor_values, s0, n_samples)
-    acc_is = sensor_values[:, 0]
-    acc_ml = sensor_values[:, 1]
-    acc_pa = sensor_values[:, 2]
-    gyr_is = sensor_values[:, 3]
-    gyr_ml = sensor_values[:, 4]
-    gyr_pa = sensor_values[:, 5]
-
-    zt = float(_MOMENT_ZERO_TOLERANCE)
-    st_acc_is = _block_time_stats_1d(
-        acc_is,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        False,
-        True,
-        True,
-        True,
-        False,
-        True,
-        True,
-        False,
-        True,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_acc_ml = _block_time_stats_1d(
-        acc_ml,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        False,
-        False,
-        True,
-        False,
-        False,
-        True,
-        False,
-        False,
-        False,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_acc_pa = _block_time_stats_1d(
-        acc_pa,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        True,
-        False,
-        True,
-        True,
-        False,
-        False,
-        True,
-        False,
-        False,
-        False,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_acc_nm = _block_time_stats_1d(
-        acc_norm,
-        0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        False,
-        True,
-        True,
-        True,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_gyr_is = _block_time_stats_1d(
-        gyr_is,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        True,
-        True,
-        False,
-        True,
-        True,
-        False,
-        True,
-        True,
-        True,
-        False,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_gyr_ml = _block_time_stats_1d(
-        gyr_ml,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        False,
-        False,
-        True,
-        False,
-        False,
-        False,
-        False,
-        True,
-        False,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_gyr_pa = _block_time_stats_1d(
-        gyr_pa,
-        s0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        False,
-        False,
-        True,
-        True,
-        False,
-        False,
-        True,
-        False,
-        False,
-        False,
-        False,
-        dt,
-        rolling_win,
-        zt,
-    )
-    st_gyr_nm = _block_time_stats_1d(
-        gyr_norm,
-        0,
-        n_blocks,
-        step_samples,
-        q,
-        False,
-        True,
-        False,
-        False,
-        False,
-        True,
-        True,
-        False,
-        False,
-        False,
-        False,
-        True,
-        dt,
-        rolling_win,
-        zt,
-    )
-
-    def _maybe_order(name: str, sig: np.ndarray, offset: int, kind: str) -> np.ndarray:
-        if name not in requested:
-            return np.empty(0, dtype=np.float64)
-        return _order_stat_from_blocks(sig, offset, n_blocks, step_samples, q, kind=kind)
-
-    med_acc_is = _maybe_order("acc_is_median", acc_is, s0, "median")
-    med_acc_ml = _maybe_order("acc_ml_median", acc_ml, s0, "median")
-    med_acc_pa = _maybe_order("acc_pa_median", acc_pa, s0, "median")
-    med_acc_nm = _maybe_order("acc_norm_median", acc_norm, 0, "median")
-    iqr_gyr_ml = _maybe_order("gyr_ml_iqr", gyr_ml, s0, "iqr")
-    iqr_gyr_pa = _maybe_order("gyr_pa_iqr", gyr_pa, s0, "iqr")
-
-    def _maybe_spec(
-        sig: np.ndarray,
-        offset: int,
-        means: np.ndarray,
-        *,
-        need_raw_sum: bool,
-        need_total: bool,
-        need_lf_hf: bool,
-        need_centroid: bool,
-        need_entropy: bool,
-        need_slope: bool,
-        n_peaks: int,
-    ) -> tuple[np.ndarray, ...]:
-        if not (need_raw_sum or need_total or need_lf_hf or need_centroid or need_entropy or need_slope or n_peaks > 0):
-            empty = np.empty(0, dtype=np.float64)
-            return empty, empty, empty, empty, empty, empty, empty, np.empty((0, 0), dtype=np.float64)
-        wv = np.lib.stride_tricks.sliding_window_view(sig[offset : offset + n_samples], window_samples)[::step_samples]
-        return _extract_spectral_features_l2(
-            wv,
-            means,
-            fs,
-            lf_band,
-            need_raw_sum=need_raw_sum,
-            need_total=need_total,
-            need_lf_hf=need_lf_hf,
-            need_centroid=need_centroid,
-            need_entropy=need_entropy,
-            need_slope=need_slope,
-            n_peaks=n_peaks,
-        )
-
-    need_acc_psd = bool(requested & {"acc_is_acc_pa_psd_ratio", "acc_is_acc_ml_psd_ratio", "acc_ml_acc_pa_psd_ratio"})
-    need_gyr_psd = bool(requested & {"gyr_is_gyr_pa_psd_ratio", "gyr_ml_gyr_pa_psd_ratio"})
-
-    sp_acc_is = _maybe_spec(
-        acc_is,
-        s0,
-        st_acc_is[0],
-        need_raw_sum=need_acc_psd,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid=False,
-        need_entropy=False,
-        need_slope="acc_is_spectral_slope" in requested,
-        n_peaks=0,
-    )
-    sp_acc_ml = _maybe_spec(
-        acc_ml,
-        s0,
-        st_acc_ml[0],
-        need_raw_sum=need_acc_psd,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid=False,
-        need_entropy=False,
-        need_slope="acc_ml_spectral_slope" in requested,
-        n_peaks=0,
-    )
-    sp_acc_pa = _maybe_spec(
-        acc_pa,
-        s0,
-        st_acc_pa[0],
-        need_raw_sum=need_acc_psd,
-        need_total="acc_pa_psd_total" in requested,
-        need_lf_hf=False,
-        need_centroid="acc_pa_spectral_centroid" in requested,
-        need_entropy=False,
-        need_slope="acc_pa_spectral_slope" in requested,
-        n_peaks=3 if (requested & {"acc_pa_dom_freq", "acc_pa_second_peak_freq", "acc_pa_third_peak_freq"}) else 0,
-    )
-    sp_acc_nm = _maybe_spec(
-        acc_norm,
-        0,
-        st_acc_nm[0],
-        need_raw_sum=False,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid="acc_norm_spectral_centroid" in requested,
-        need_entropy=False,
-        need_slope="acc_norm_spectral_slope" in requested,
-        n_peaks=2 if (requested & {"acc_norm_dom_freq", "acc_norm_second_peak_freq"}) else 0,
-    )
-    sp_gyr_is = _maybe_spec(
-        gyr_is,
-        s0,
-        st_gyr_is[0],
-        need_raw_sum=need_gyr_psd,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid="gyr_is_spectral_centroid" in requested,
-        need_entropy=False,
-        need_slope="gyr_is_spectral_slope" in requested,
-        n_peaks=0,
-    )
-    sp_gyr_ml = _maybe_spec(
-        gyr_ml,
-        s0,
-        st_gyr_ml[0],
-        need_raw_sum=need_gyr_psd,
-        need_total=False,
-        need_lf_hf=bool(requested & {"gyr_ml_lf_power", "gyr_ml_lf_hf_ratio"}),
-        need_centroid="gyr_ml_spectral_centroid" in requested,
-        need_entropy=False,
-        need_slope="gyr_ml_spectral_slope" in requested,
-        n_peaks=1 if "gyr_ml_dom_freq" in requested else 0,
-    )
-    sp_gyr_pa = _maybe_spec(
-        gyr_pa,
-        s0,
-        st_gyr_pa[0],
-        need_raw_sum=need_gyr_psd,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid=False,
-        need_entropy="gyr_pa_spectral_entropy" in requested,
-        need_slope=False,
-        n_peaks=0,
-    )
-    sp_gyr_nm = _maybe_spec(
-        gyr_norm,
-        0,
-        st_gyr_nm[0],
-        need_raw_sum=False,
-        need_total=False,
-        need_lf_hf=False,
-        need_centroid=False,
-        need_entropy=False,
-        need_slope="gyr_norm_spectral_slope" in requested,
-        n_peaks=0,
-    )
-
-    acc_axis_energy = np.column_stack([st_acc_is[7], st_acc_ml[7], st_acc_pa[7]])
-    acc_dominant_idx = np.argmax(acc_axis_energy, axis=1)
-    acc_axis_mean = np.column_stack([st_acc_is[0], st_acc_ml[0], st_acc_pa[0]])
-    gyr_axis_energy = np.column_stack([st_gyr_is[7], st_gyr_ml[7], st_gyr_pa[7]])
-    gyr_dominant_idx = np.argmax(gyr_axis_energy, axis=1)
-    gyr_axis_mean = np.column_stack([st_gyr_is[0], st_gyr_ml[0], st_gyr_pa[0]])
-    rows = np.arange(n_win)
-
-    features: dict[str, np.ndarray] = {
-        "acc_pa_std": st_acc_pa[1],
-        "gyr_ml_spectral_centroid": sp_gyr_ml[4],
-        "gyr_is_spectral_centroid": sp_gyr_is[4],
-        "time_acc_norm_to_dominant_ratio": st_acc_nm[0] / (acc_axis_mean[rows, acc_dominant_idx] + 1e-12),
-        "gyr_ml_lf_power": sp_gyr_ml[2],
-        "gyr_ml_spectral_slope": sp_gyr_ml[6],
-        "acc_pa_spectral_centroid": sp_acc_pa[4],
-        "gyr_is_spectral_slope": sp_gyr_is[6],
-        "gyr_pa_mean": st_gyr_pa[0],
-        "acc_is_jerk_mean": st_acc_is[12],
-        "gyr_is_std": st_gyr_is[1],
-        "gyr_is_gyr_pa_energy_ratio": st_gyr_is[8] / (st_gyr_pa[8] + 1e-12),
-        "gyr_ml_mean": st_gyr_ml[0],
-        "acc_is_mean": st_acc_is[0],
-        "axis_dominance_ratio": _safe_divide(np.max(gyr_axis_energy, axis=1), np.sum(gyr_axis_energy, axis=1)),
-        "gyr_pa_rms": st_gyr_pa[2],
-        "gyr_ml_iqr": iqr_gyr_ml,
-        "acc_is_min": st_acc_is[3],
-        "acc_pa_rms": st_acc_pa[2],
-        "acc_is_acc_pa_psd_ratio": sp_acc_is[0] / (sp_acc_pa[0] + 1e-12) if need_acc_psd else np.empty(0),
-        "acc_is_median": med_acc_is,
-        "acc_jerk_std_norm": st_acc_nm[14],
-        "gyr_is_mean": st_gyr_is[0],
-        "gyr_ml_lf_hf_ratio": _safe_divide(sp_gyr_ml[2], sp_gyr_ml[3])
-        if "gyr_ml_lf_hf_ratio" in requested
-        else np.empty(0),
-        "acc_is_max": st_acc_is[4],
-        "acc_norm_spectral_centroid": sp_acc_nm[4],
-        "gyr_ml_gyr_pa_energy_ratio": st_gyr_ml[8] / (st_gyr_pa[8] + 1e-12),
-        "acc_pa_median": med_acc_pa,
-        "acc_pa_second_peak_freq": sp_acc_pa[7][:, 1] if sp_acc_pa[7].size else np.empty(0),
-        "acc_is_spectral_slope": sp_acc_is[6],
-        "acc_is_acc_ml_psd_ratio": sp_acc_is[0] / (sp_acc_ml[0] + 1e-12) if need_acc_psd else np.empty(0),
-        "gyr_is_perm_entropy": st_gyr_is[11],
-        "gyr_is_gyr_pa_psd_ratio": sp_gyr_is[0] / (sp_gyr_pa[0] + 1e-12) if need_gyr_psd else np.empty(0),
-        "moving_range_mean_norm": st_gyr_nm[16],
-        "acc_norm_dom_freq": sp_acc_nm[7][:, 0] if sp_acc_nm[7].size else np.empty(0),
-        "gyr_pa_jerk_mean": st_gyr_pa[12],
-        "acc_is_perm_entropy": st_acc_is[11],
-        "acc_ml_mean": st_acc_ml[0],
-        "gyr_is_jerk_mean": st_gyr_is[12],
-        "acc_jerk_rms_norm": st_acc_nm[13],
-        "acc_pa_dom_freq": sp_acc_pa[7][:, 0] if sp_acc_pa[7].size else np.empty(0),
-        "acc_norm_median": med_acc_nm,
-        "gyr_is_kurtosis": st_gyr_is[6],
-        "acc_ml_median": med_acc_ml,
-        "gyr_pa_iqr": iqr_gyr_pa,
-        "acc_ml_perm_entropy": st_acc_ml[11],
-        "acc_pa_mean": st_acc_pa[0],
-        "acc_jerk_peak_norm": st_acc_nm[15],
-        "acc_ml_acc_pa_energy_ratio": st_acc_ml[8] / (st_acc_pa[8] + 1e-12),
-        "gyr_norm_spectral_slope": sp_gyr_nm[6],
-        "gyr_is_gyr_ml_energy_ratio": st_gyr_is[8] / (st_gyr_ml[8] + 1e-12),
-        "acc_pa_max": st_acc_pa[4],
-        "gyr_is_zcr": st_gyr_is[9],
-        "acc_pa_perm_entropy": st_acc_pa[11],
-        "acc_is_acc_ml_energy_ratio": st_acc_is[8] / (st_acc_ml[8] + 1e-12),
-        "gyr_is_jerk_rms": st_gyr_is[13],
-        "acc_norm_second_peak_freq": sp_acc_nm[7][:, 1] if sp_acc_nm[7].size else np.empty(0),
-        "acc_is_jerk_std": st_acc_is[14],
-        "gyr_norm_skew": st_gyr_nm[5],
-        "acc_ml_spectral_slope": sp_acc_ml[6],
-        "acc_pa_min": st_acc_pa[3],
-        "acc_norm_mean": st_acc_nm[0],
-        "acc_pa_psd_total": sp_acc_pa[1],
-        "acc_pa_third_peak_freq": sp_acc_pa[7][:, 2] if sp_acc_pa[7].size else np.empty(0),
-        "burst_count_norm": st_gyr_nm[10],
-        "acc_is_zcr": st_acc_is[9],
-        "acc_norm_rms": st_acc_nm[2],
-        "gyr_pa_zcr": st_gyr_pa[9],
-        "acc_ml_rms": st_acc_ml[2],
-        "acc_pa_spectral_slope": sp_acc_pa[6],
-        "acc_norm_spectral_slope": sp_acc_nm[6],
-        "gyr_ml_jerk_rms": st_gyr_ml[13],
-        "gyr_ml_gyr_pa_psd_ratio": sp_gyr_ml[0] / (sp_gyr_pa[0] + 1e-12) if need_gyr_psd else np.empty(0),
-        "gyr_pa_spectral_entropy": sp_gyr_pa[5],
-        "time_gyr_norm_to_dominant_ratio": st_gyr_nm[0] / (gyr_axis_mean[rows, gyr_dominant_idx] + 1e-12),
-        "acc_ml_acc_pa_psd_ratio": sp_acc_ml[0] / (sp_acc_pa[0] + 1e-12) if need_acc_psd else np.empty(0),
-        "gyr_ml_dom_freq": sp_gyr_ml[7][:, 0] if sp_gyr_ml[7].size else np.empty(0),
-        "gyr_is_rms": st_gyr_is[2],
-        "gyr_norm_perm_entropy": st_gyr_nm[11],
-    }
-    return features
-
-
-def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve established extraction API.
+def extract_features_90pct_batched(  # noqa: PLR0915, PLR0917 - Preserve the established feature extraction API.
     df: pd.DataFrame | np.ndarray,
     window_start_end: np.ndarray,
     acc_axes: tuple[str, str, str] = ("acc_is", "acc_ml", "acc_pa"),
@@ -2150,9 +918,11 @@ def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve establish
     feature_names: Sequence[str] = (),
     *,
     _prepared: _PreparedRecording | None = None,
-) -> tuple[Sequence[str], dict[str, np.ndarray]]:
-    """Extract the 90% XGBoost feature dictionary for a batch of fixed-size windows."""
-    selected_names = feature_names or FEATURE_ORDER_90PCT
+) -> pd.DataFrame:
+    """Extract the 90% XGBoost feature set for a batch of fixed-size windows."""
+    if len(window_start_end) == 0:
+        return pd.DataFrame(columns=list(feature_names or FEATURE_ORDER_90PCT))
+
     starts = window_start_end[:, 0].astype(np.int64, copy=False)
     window_samples = int(window_start_end[0, 1] - window_start_end[0, 0])
     if not np.all(window_start_end[:, 1] - window_start_end[:, 0] == window_samples):
@@ -2164,35 +934,10 @@ def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve establish
             f"Input window duration is {window_samples / fs:.2f}s. "
             f"Model was trained on 5.0s windows. Performance may be affected.",
             UserWarning,
-            stacklevel=3,
+            stacklevel=2,
         )
 
-    sensor_values = _prepared.sensor_data if _prepared is not None else _sensor_array_anatomical(df, acc_axes, gyr_axes)
-    step = int(starts[1] - starts[0]) if len(starts) > 1 else window_samples
-    if (
-        starts[0] >= 0
-        and starts[-1] + window_samples <= len(sensor_values)
-        and step >= 3
-        and window_samples % step == 0
-        and window_samples > rolling_win
-        and (len(starts) == 1 or np.all(np.diff(starts) == step))
-    ):
-        features = _extract_features_90pct_dict_fast(
-            sensor_values,
-            starts,
-            window_samples,
-            step,
-            fs,
-            dt,
-            lf_band,
-            rolling_win,
-            set(selected_names),
-        )
-        return selected_names, features
-
-    acc_data, gyr_data = _windowed_sensor_arrays(
-        sensor_values, starts, window_samples, BF_SENSOR_COLS[:3], BF_SENSOR_COLS[3:]
-    )
+    acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples, acc_axes, gyr_axes)
 
     acc_is = acc_data[:, :, 0]
     acc_ml = acc_data[:, :, 1]
@@ -2200,8 +945,12 @@ def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve establish
     gyr_is = gyr_data[:, :, 0]
     gyr_ml = gyr_data[:, :, 1]
     gyr_pa = gyr_data[:, :, 2]
-    acc_norm = _vector_norm(acc_data)
-    gyr_norm = _vector_norm(gyr_data)
+    if _prepared is None:
+        acc_norm = _vector_norm(acc_data)
+        gyr_norm = _vector_norm(gyr_data)
+    else:
+        acc_norm = _prepared.window("acc_norm", starts, window_samples)
+        gyr_norm = _prepared.window("gyr_norm", starts, window_samples)
 
     stats = {
         name: _batched_time_statistics(values, name in {"gyr_is", "gyr_norm"})
@@ -2231,14 +980,25 @@ def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve establish
     acc_abs_sum = np.abs(acc_data).sum(axis=1)
     gyr_abs_sum = np.abs(gyr_data).sum(axis=1)
 
-    jerk_acc_is = np.diff(acc_is, axis=1) / dt
-    jerk_acc_norm = np.diff(acc_norm, axis=1) / dt
-    jerk_gyr_is = np.diff(gyr_is, axis=1) / dt
-    jerk_gyr_ml = np.diff(gyr_ml, axis=1) / dt
-    jerk_gyr_pa = np.diff(gyr_pa, axis=1) / dt
+    if _prepared is None:
+        jerk_acc_is = np.diff(acc_is, axis=1) / dt
+        jerk_acc_norm = np.diff(acc_norm, axis=1) / dt
+        jerk_gyr_is = np.diff(gyr_is, axis=1) / dt
+        jerk_gyr_ml = np.diff(gyr_ml, axis=1) / dt
+        jerk_gyr_pa = np.diff(gyr_pa, axis=1) / dt
+    else:
+        jerk_acc_is = _prepared.window("jerk_acc_is", starts, window_samples - 1)
+        jerk_acc_norm = _prepared.window("jerk_acc_norm", starts, window_samples - 1)
+        jerk_gyr_is = _prepared.window("jerk_gyr_is", starts, window_samples - 1)
+        jerk_gyr_ml = _prepared.window("jerk_gyr_ml", starts, window_samples - 1)
+        jerk_gyr_pa = _prepared.window("jerk_gyr_pa", starts, window_samples - 1)
 
     permutation_entropies = {
-        name: _batched_permutation_entropy_order3(values)
+        name: (
+            _batched_permutation_entropy_order3(values)
+            if _prepared is None
+            else _prepared.entropies[name][starts // _prepared.step_samples]
+        )
         for name, values in (
             ("gyr_is", gyr_is),
             ("acc_is", acc_is),
@@ -2351,62 +1111,9 @@ def _extract_features_90pct_dict(  # noqa: PLR0915, PLR0917 - Preserve establish
         "gyr_is_rms": stats["gyr_is"].rms,
         "gyr_norm_perm_entropy": (permutation_entropies["gyr_norm"]),
     }
-    return selected_names, features
 
-
-def extract_features_90pct_batched(  # noqa: PLR0917 - Preserve the established feature extraction API.
-    df: pd.DataFrame | np.ndarray,
-    window_start_end: np.ndarray,
-    acc_axes: tuple[str, str, str] = ("acc_is", "acc_ml", "acc_pa"),
-    gyr_axes: tuple[str, str, str] = ("gyr_is", "gyr_ml", "gyr_pa"),
-    fs: float = 100.0,
-    dt: float = 0.01,
-    lf_band: tuple[float, float] = (0.0, 0.5),
-    rolling_win: int = 10,
-    feature_names: Sequence[str] = (),
-    *,
-    _prepared: _PreparedRecording | None = None,
-) -> pd.DataFrame:
-    """Extract the 90% XGBoost feature set for a batch of fixed-size windows."""
-    if len(window_start_end) == 0:
-        return pd.DataFrame(columns=list(feature_names or FEATURE_ORDER_90PCT))
-    selected_names, features = _extract_features_90pct_dict(
-        df,
-        window_start_end,
-        acc_axes=acc_axes,
-        gyr_axes=gyr_axes,
-        fs=fs,
-        dt=dt,
-        lf_band=lf_band,
-        rolling_win=rolling_win,
-        feature_names=feature_names,
-        _prepared=_prepared,
-    )
-    return pd.DataFrame({feature_name: features[feature_name] for feature_name in selected_names})
-
-
-def _extract_features_90pct_float32(
-    df: pd.DataFrame | np.ndarray,
-    window_start_end: np.ndarray,
-    *,
-    fs: float = 100.0,
-    dt: float = 0.01,
-    feature_names: Sequence[str] = (),
-    _prepared: _PreparedRecording | None = None,
-) -> np.ndarray:
-    """Extract lightweight features directly into a C-contiguous float32 array."""
-    selected_names, features = _extract_features_90pct_dict(
-        df,
-        window_start_end,
-        fs=fs,
-        dt=dt,
-        feature_names=feature_names,
-        _prepared=_prepared,
-    )
-    out = np.empty((len(window_start_end), len(selected_names)), dtype=np.float32)
-    for col_idx, feature_name in enumerate(selected_names):
-        out[:, col_idx] = features[feature_name]
-    return out
+    feature_names = feature_names or FEATURE_ORDER_90PCT
+    return pd.DataFrame({feature_name: features[feature_name] for feature_name in feature_names})
 
 
 def _batched_psd_features(
