@@ -56,76 +56,6 @@ def load_keras_weartime_model(model_path: str | PathLike[str]) -> Any:
     return keras.models.load_model(model_path)
 
 
-def _fold_batch_normalization(
-    kernel: np.ndarray, bias: np.ndarray, bn_layer: layers.BatchNormalization
-) -> tuple[np.ndarray, np.ndarray]:
-    """Fold inference-mode BatchNormalization into preceding Conv1D or Dense weights."""
-    gamma, beta, moving_mean, moving_var = (np.asarray(w, dtype=np.float64) for w in bn_layer.get_weights())
-    scale = gamma / np.sqrt(moving_var + float(bn_layer.epsilon))
-    folded_kernel = (np.asarray(kernel, dtype=np.float64) * scale).astype(np.float32)
-    folded_bias = ((np.asarray(bias, dtype=np.float64) - moving_mean) * scale + beta).astype(np.float32)
-    return folded_kernel, folded_bias
-
-
-def _can_fold_bn_pair(layer: Any, bn_layer: Any) -> bool:
-    if not isinstance(layer, (layers.Conv1D, layers.Dense)) or not isinstance(bn_layer, layers.BatchNormalization):
-        return False
-    if not getattr(layer, "use_bias", False) or getattr(layer, "activation", None) is not keras.activations.linear:
-        return False
-    if not bn_layer.center or not bn_layer.scale or len(layer.get_weights()) != 2 or len(bn_layer.get_weights()) != 4:
-        return False
-    axis = bn_layer.axis
-    if isinstance(axis, int):
-        return axis in (-1, len(layer.output.shape) - 1)
-    return list(axis) in ([-1], [len(layer.output.shape) - 1])
-
-
-def _build_folded_inference_sequential(model: keras.Sequential) -> Any:
-    """Create an inference-only Sequential copy with Dropout removed and Conv1D/Dense+BN+Activation fused."""
-    orig_layers = list(model.layers)
-    if not orig_layers or not any(isinstance(lyr, (layers.BatchNormalization, layers.Dropout)) for lyr in orig_layers):
-        return model
-    try:
-        input_shape = model.input_shape[1:]
-        new_layers: list[Any] = [layers.Input(shape=input_shape)]
-        weight_plan: list[tuple[Any, list[np.ndarray]]] = []
-        i = 0
-        while i < len(orig_layers):
-            layer = orig_layers[i]
-            if isinstance(layer, layers.Dropout):
-                i += 1
-                continue
-            if i + 1 < len(orig_layers) and _can_fold_bn_pair(layer, orig_layers[i + 1]):
-                kernel, bias = layer.get_weights()
-                folded_kernel, folded_bias = _fold_batch_normalization(kernel, bias, orig_layers[i + 1])
-                config = layer.get_config()
-                config.pop("name", None)
-                step = 2
-                if i + 2 < len(orig_layers) and isinstance(orig_layers[i + 2], layers.Activation):
-                    config["activation"] = orig_layers[i + 2].get_config()["activation"]
-                    step = 3
-                fused_layer = type(layer).from_config(config)
-                new_layers.append(fused_layer)
-                weight_plan.append((fused_layer, [folded_kernel, folded_bias]))
-                i += step
-                continue
-            config = layer.get_config()
-            config.pop("name", None)
-            copied_layer = type(layer).from_config(config)
-            new_layers.append(copied_layer)
-            weights = layer.get_weights()
-            if weights:
-                weight_plan.append((copied_layer, weights))
-            i += 1
-
-        folded = keras.Sequential(new_layers)
-        for layer, weights in weight_plan:
-            layer.set_weights(weights)
-    except Exception:  # noqa: BLE001 - Fall back to the original graph for non-standard layers.
-        return model
-    return folded
-
-
 @lru_cache(maxsize=8)
 def _cached_traced_inference(
     model: Any,
@@ -135,8 +65,6 @@ def _cached_traced_inference(
     step_samples: int | None = None,
 ) -> Any:
     """Cache a traced inference graph per model and input shape across chunks and recordings."""
-    inference_model = _build_folded_inference_sequential(model) if type(model) is keras.Sequential else model
-
     if step_samples is not None:
 
         @tf.function(
@@ -145,7 +73,7 @@ def _cached_traced_inference(
         )
         def infer_from_signal(signal_slice: Any) -> Any:
             frames = tf.signal.frame(signal_slice, frame_length=window_samples, frame_step=step_samples, axis=0)
-            return inference_model(frames, training=False)
+            return model(frames, training=False)
 
         return infer_from_signal
 
@@ -154,7 +82,7 @@ def _cached_traced_inference(
         jit_compile=jit_compile,
     )
     def infer(batch: Any) -> Any:
-        return inference_model(batch, training=False)
+        return model(batch, training=False)
 
     return infer
 
