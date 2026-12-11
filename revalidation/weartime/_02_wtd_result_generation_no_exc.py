@@ -4,69 +4,66 @@
 Revalidation of the wear-time detection algorithms
 ==================================================
 
-This script evaluates ``WtdMegaritisSignal__default`` (default parameters),
-``WtdMegaritisSignal__threshold_optimized`` (per-fold Optuna threshold tuning),
-``WtdMegaritisXGBoost__optimized_and_retrained``,
-``WtdMegaritisCNN__retrained`` and ``WtdMegaritisCNNLSTM__retrained`` on
-SUSTAIN human recordings with participant LOSO. Each held-out participant
-contributes daily datapoints with at least eight hours of recorded data.
-Simulated non-wear source recordings use a fixed, seeded train/test split,
-repeated in every human fold. All evaluated days from one simulated recording
-remain in the same half.
+This script runs a participant-LOSO revalidation on the SUSTAIN human
+recordings (keeping only days with at least eight hours of data) together with
+a fixed, seeded train/test split of the simulated non-wear recordings that is
+reused across every human fold. All days from a given simulated recording stay
+in the same half.
 
-``WtdMegaritisSignal__default`` evaluates the shipped fixed defaults with
-``DummyOptimize``. ``WtdMegaritisSignal__threshold_optimized`` tunes its
-decision thresholds per outer training fold with ``OptunaSearch``.
-``WtdMegaritisXGBoost__optimized_and_retrained`` uses the SUSTAIN Optuna preset
-to tune hyperparameters on human-only inner validation and refit each outer
-training fold. ``WtdMegaritisCNN__retrained`` and
-``WtdMegaritisCNNLSTM__retrained`` re-fit freshly initialized weights on each
-outer training fold using ``Optimize`` with the fixed hyperparameters
-previously selected on the full SUSTAIN dataset in
-``scripts/retrain_weartime_models/train.py``.
+We run five detector setups:
+
+- ``WtdMegaritisSignal__default`` evaluates the shipped defaults without tuning
+  using ``DummyOptimize``.
+- ``WtdMegaritisSignal__threshold_optimized`` retunes its decision thresholds
+  inside each outer training fold using ``OptunaSearch``.
+- ``WtdMegaritisXGBoost__optimized_and_retrained`` uses the SUSTAIN Optuna
+  preset to tune hyperparameters on human-only inner validation and refit on
+  each outer training fold.
+- ``WtdMegaritisCNN__retrained`` and ``WtdMegaritisCNNLSTM__retrained`` train
+  freshly initialized weights on each outer training fold via ``Optimize``,
+  reusing the fixed hyperparameters selected on the full SUSTAIN dataset in
+  ``scripts/retrain_weartime_models/train.py``.
 
 .. warning::
-    **Biased evaluation — development-evaluation data leaks (overhyping /
-    double-dipping):** These results are biased and should not be used to define
-    final benchmark or deployment performance metrics.
+    Do not use these numbers as final benchmark or deployment performance
+    estimates. Because the detectors were developed on the same SUSTAIN cohort
+    evaluated here, every setup suffers from some form of
+    development-evaluation data leak (overhyping, double-dipping, or leaks
+    across a multistep pipeline):
 
-    - **Neural networks (``WtdMegaritisCNN__retrained`` and
-      ``WtdMegaritisCNNLSTM__retrained``) — hyperparameter train-test leak
-      (overhyping):** Nested hyperparameter optimization inside LOSO is
-      computationally infeasible here. Instead, each outer fold re-trains
-      weights from scratch using the fixed hyperparameters (``learning_rate``,
-      ``dropout_rate``, ``training_batch_size``, ``epochs``,
-      ``gradient_clipnorm``) previously tuned on the full SUSTAIN cohort. This
-      violates development-evaluation independence and is not how a clean
-      unbiased evaluation should be performed; it is an explicit compromise due
-      to compute and dataset limitations to provide ballpark numbers. Based on
-      the hyperparameter searches during training, sensitivity to these
-      hyperparameters was surprisingly low, so we pessimistically assume an
-      unbiased performance in the neighborhood of 90% accuracy on this specific
-      dataset.
-    - **``WtdMegaritisSignal__default`` — double-dipping / overhyping:**
-      Evaluated with its shipped fixed defaults without per-fold re-tuning; the
-      default parameters (along with its three features and heuristic structure)
-      were originally optimized on the SUSTAIN wear-time dataset.
-    - **``WtdMegaritisSignal__threshold_optimized`` and
-      ``WtdMegaritisXGBoost__optimized_and_retrained`` — multistep-pipeline /
-      feature-selection leak:** Although Signal's decision thresholds and
-      XGBoost's hyperparameters and trees are tuned inside each outer LOSO fold,
-      their underlying feature sets (Signal's three features and heuristic
-      structure; XGBoost's frozen 79-feature SHAP list) were originally
-      developed and selected on the entire SUSTAIN dataset.
-    - **Independent revalidation strictly required:** In general, wear-time
-      datasets and algorithm performance can depend heavily on how exactly the
-      sensor is attached, as well as sensor hardware, target population, sleep
-      and sedentary behavior, and non-wear movement artifacts. Independent
-      revalidation on a custom dataset matching your use case is therefore
-      strictly required before relying on any detector.
+    - ``WtdMegaritisCNN__retrained`` and ``WtdMegaritisCNNLSTM__retrained``
+      suffer from a hyperparameter train-test leak (overhyping). Running a full
+      nested hyperparameter search inside LOSO is not computationally feasible
+      here, so each fold only retrains the weights from scratch while reusing
+      the fixed hyperparameters (``learning_rate``, ``dropout_rate``,
+      ``training_batch_size``, ``epochs``, ``gradient_clipnorm``) tuned on the
+      full SUSTAIN dataset. That is not how a clean, unbiased evaluation should
+      be done; it is a pragmatic compromise to get rough ballpark numbers given
+      our compute and data limits. During training, performance was
+      surprisingly insensitive to these hyperparameters, so even
+      pessimistically we still expect unbiased accuracy on this dataset to land
+      somewhere around 90%.
+    - ``WtdMegaritisSignal__default`` is a direct case of double-dipping
+      (overhyping): its shipped defaults, along with its three features and
+      heuristic design, were originally optimized on SUSTAIN.
+    - ``WtdMegaritisSignal__threshold_optimized`` and
+      ``WtdMegaritisXGBoost__optimized_and_retrained`` still have a
+      multistep-pipeline (feature-selection) leak. Even though Signal's
+      thresholds and XGBoost's hyperparameters and trees are tuned inside each
+      outer fold, the underlying feature sets (Signal's three features and
+      heuristic rules, and XGBoost's fixed 79-feature SHAP list) were developed
+      and selected on the full SUSTAIN cohort.
+
+    Beyond these leaks, wear-time detection depends heavily on the specifics of
+    a study, including how the sensor is attached, the sensor hardware, the
+    target population, sleep and sedentary behavior, and motion artifacts
+    during non-wear. Always revalidate on an independent dataset that matches
+    your actual use case before relying on any of these algorithms.
 
 .. note::
-    Properly annotated wear-time datasets are rare. To strengthen these
-    wear-time algorithms, we would highly appreciate it if anyone with existing
-    annotated wear-time datasets contacts us so that we can perform proper
-    independent dataset evaluations.
+    Well-annotated wear-time datasets are hard to come by. If you have an
+    annotated wear-time dataset and would like to help us run proper
+    independent evaluations, please get in touch!
 
 Per-day and per-fold metrics and raw interval matches are saved locally. The
 analysis summarizes labeled-sample confusion counts with day, participant and
@@ -144,8 +141,8 @@ def _create_signal_search_space(trial: optuna.Trial) -> None:
 
 
 def _untrained_sustain_cnn(preset_name: str) -> WtdMegaritisCNN:
-    # Reuse the architecture and tuned dropout_rate from the packaged model
-    # without carrying fitted weights into outer LOSO training folds.
+    # Keep the packaged model's architecture and tuned dropout_rate, but strip
+    # its fitted weights so every outer LOSO fold trains from scratch.
     detector = WtdMegaritisCNN(
         **getattr(WtdMegaritisCNN.PredefinedParameters, preset_name)
     )
@@ -163,14 +160,10 @@ dataset_sustain_weartime = SustainWearTimeDataset(
     additional_sensors_enabled=(),
     memory=Memory(cache_dir),
 )
-# WtdMegaritisSignal__default evaluates the shipped default parameters, which
-# were originally optimized on the SUSTAIN wear-time dataset (double-dipping /
-# overhyping). WtdMegaritisSignal__threshold_optimized and
-# WtdMegaritisXGBoost__optimized_and_retrained tune parameters per outer fold,
-# but their feature sets were originally developed/selected on the full SUSTAIN
-# cohort. WtdMegaritisCNN__retrained and WtdMegaritisCNNLSTM__retrained
-# intentionally skip nested hyperparameter tuning and reuse the full-SUSTAIN
-# hyperparameters from train.py (hyperparameter train-test leak / overhyping).
+# See the module warning above for the data-leakage caveats of each setup:
+# the CNN variants skip nested hyperparameter search and only retrain weights
+# per fold, while the Signal and XGBoost setups still rely on features (or
+# default thresholds) originally developed on SUSTAIN.
 optimizers = {
     "WtdMegaritisSignal__default": DummyOptimize(
         WtdEmulationPipeline(

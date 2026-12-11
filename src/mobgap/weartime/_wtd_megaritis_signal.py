@@ -170,9 +170,9 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         Store per-sample vote counts in ``diagnostics_["sample_votes"]``. Disabled by default. Enable only when the
         individual votes are needed, as the DataFrame uses substantial memory for full-day recordings.
     memory : joblib.Memory, optional
-        Optional joblib cache for extracted micro-window features (acceleration standard deviation and gyroscope
-        spectral centroids). Caching speeds up repeated runs with different thresholds on the same recordings.
-        Defaults to ``Memory(None)`` (no caching).
+        Optional joblib cache for the extracted micro-window features (acceleration standard deviation and gyroscope
+        spectral centroids). Useful when testing multiple threshold settings on the same recordings. Defaults to
+        ``Memory(None)`` (no caching).
 
     Other Parameters
     ----------------
@@ -192,11 +192,10 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
     -----
     Paper under submission.
 
-    The default algorithm parameters were originally optimized by hyperparameter tuning on the SUSTAIN wear-time
-    lower-back dataset. They may need adjustment for other sensor systems, placements, sampling rates or applications.
-    The 50 Hz minimum gives a 25 Hz Nyquist frequency, above both default gyroscope centroid thresholds (16 Hz and
-    18 Hz). This is a technical minimum, not a validation of performance at 50 Hz. Validate or re-tune the thresholds
-    when using a different sampling rate.
+    The default parameters were tuned on the SUSTAIN lower-back wear-time dataset, so they may need to be adjusted
+    for other sensor hardware, placements, sampling rates, or populations. The 50 Hz minimum gives a 25 Hz Nyquist
+    frequency, above both default gyroscope centroid thresholds (16 Hz and 18 Hz). This is only a technical minimum,
+    not a validation of performance at 50 Hz; validate or re-tune the thresholds when using a different sampling rate.
 
     **Algorithm Workflow**
 

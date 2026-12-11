@@ -4,55 +4,60 @@
 Performance of the wear-time detection algorithms on the SUSTAIN dataset
 ========================================================================
 
-This script analyses unpublished participant-LOSO results on SUSTAIN human
-recordings and a fixed held-out half of simulated non-wear source recordings.
-Each evaluated day contains at least eight hours of recorded data.
-``WtdMegaritisSignal`` (default) evaluates the shipped fixed defaults without
-per-fold tuning, ``WtdMegaritisSignal`` (threshold-optimized) tunes its decision
-thresholds per outer training fold with ``OptunaSearch``, and
-``WtdMegaritisXGBoost`` is fitted and tuned within each outer training fold. ``WtdMegaritisCNN`` and
-``WtdMegaritisCNNLSTM`` fit fresh weights per outer fold using the fixed
-hyperparameters previously selected on the full SUSTAIN dataset in
-``scripts/retrain_weartime_models/train.py``.
+This script analyses the unpublished participant-LOSO results on the SUSTAIN
+human recordings together with a fixed held-out half of the simulated non-wear
+recordings (keeping only days with at least eight hours of data).
+
+We compare five detector setups:
+
+- ``WtdMegaritisSignal`` (default) runs the shipped defaults without any
+  per-fold tuning.
+- ``WtdMegaritisSignal`` (threshold-optimized) retunes its decision thresholds
+  inside each outer training fold using ``OptunaSearch``.
+- ``WtdMegaritisXGBoost`` (optimized and retrained) tunes its hyperparameters
+  and fits its trees inside each outer training fold.
+- ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` (retrained) train fresh
+  weights on each outer training fold, but keep the fixed hyperparameters
+  selected on the full SUSTAIN dataset in
+  ``scripts/retrain_weartime_models/train.py``.
 
 .. warning::
-    **Biased evaluation — development-evaluation data leaks (overhyping /
-    double-dipping):** These results are biased and should not be used to define
-    final benchmark or deployment performance metrics.
+    Do not use these numbers as final benchmark or deployment performance
+    estimates. Because the detectors were developed on the same SUSTAIN cohort
+    evaluated here, every setup suffers from some form of
+    development-evaluation data leak (overhyping, double-dipping, or leaks
+    across a multistep pipeline):
 
-    - **``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` — hyperparameter
-      train-test leak (overhyping):** Nested hyperparameter search inside LOSO
-      is computationally infeasible here, so each outer fold reuses the fixed
-      hyperparameters tuned on the full SUSTAIN cohort and only re-trains
-      network weights. This violates development-evaluation independence and is
-      not how a proper unbiased evaluation should be performed; it is an explicit
-      compromise due to compute and dataset limitations to obtain ballpark
-      numbers. Based on the hyperparameter searches during training, sensitivity
-      to these hyperparameters was surprisingly low, so we pessimistically
-      assume an unbiased performance in the neighborhood of 90% accuracy on this
-      specific dataset.
-    - **``WtdMegaritisSignal`` (default) — double-dipping / overhyping:**
-      Evaluated with its shipped fixed defaults without per-fold re-tuning; the
-      default parameters (along with its three features and heuristic structure)
-      were originally optimized on the SUSTAIN wear-time dataset.
-    - **``WtdMegaritisSignal`` (threshold-optimized) and
-      ``WtdMegaritisXGBoost`` — multistep-pipeline / feature-selection leak:**
-      Although Signal's decision thresholds and XGBoost's hyperparameters and
-      trees are tuned inside each outer fold, their feature sets (Signal's three
-      features and heuristic structure; XGBoost's frozen 79-feature SHAP list)
-      were originally developed and selected on the entire SUSTAIN dataset.
-    - **Independent revalidation strictly required:** In general, wear-time
-      datasets and algorithm performance can depend heavily on how exactly the
-      sensor is attached, as well as sensor hardware, target population, sleep
-      and sedentary behavior, and non-wear movement artifacts. Independent
-      revalidation on a custom dataset matching your use case is therefore
-      strictly required before relying on any of these detectors.
+    - ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` suffer from a
+      hyperparameter train-test leak (overhyping). Running a full nested
+      hyperparameter search inside LOSO is not computationally feasible here,
+      so each fold only retrains the network weights from scratch while reusing
+      the hyperparameters already tuned on the full SUSTAIN dataset. That is
+      not how a clean, unbiased evaluation should be done; it is a pragmatic
+      compromise to get rough ballpark numbers given our compute and data
+      limits. During training, performance was surprisingly insensitive to
+      these hyperparameters, so even pessimistically we still expect unbiased
+      accuracy on this dataset to land somewhere around 90%.
+    - ``WtdMegaritisSignal`` (default) is a direct case of double-dipping
+      (overhyping): its shipped defaults, along with its three features and
+      heuristic design, were originally optimized on SUSTAIN.
+    - ``WtdMegaritisSignal`` (threshold-optimized) and ``WtdMegaritisXGBoost``
+      still have a multistep-pipeline (feature-selection) leak. Even though
+      Signal's thresholds and XGBoost's hyperparameters and trees are tuned
+      inside each outer fold, the underlying feature sets (Signal's three
+      features and heuristic rules, and XGBoost's fixed 79-feature SHAP list)
+      were developed and selected on the full SUSTAIN cohort.
+
+    Beyond these leaks, wear-time detection depends heavily on the specifics of
+    a study, including how the sensor is attached, the sensor hardware, the
+    target population, sleep and sedentary behavior, and motion artifacts
+    during non-wear. Always revalidate on an independent dataset that matches
+    your actual use case before relying on any of these algorithms.
 
 .. note::
-    Properly annotated wear-time datasets are rare. To strengthen these
-    wear-time algorithms, we would highly appreciate it if anyone with existing
-    annotated wear-time datasets contacts us so that we can perform proper
-    independent dataset evaluations.
+    Well-annotated wear-time datasets are hard to come by. If you have an
+    annotated wear-time dataset and would like to help us run proper
+    independent evaluations, please get in touch!
 
 Classification summaries compare equal weights for days, participants and folds.
 Within each participant, rates use either pooled labeled-sample confusion counts
@@ -73,8 +78,7 @@ remain point estimates.
 # %%
 # Compared algorithms
 # -------------------
-# Compare the five detector configurations in the shared result-generation
-# script.
+# Load the five detector setups produced by the result-generation script.
 from functools import partial
 from pathlib import Path
 
