@@ -54,6 +54,7 @@ from mobgap.weartime.utils.windows_to_weartime import (
 )
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
+    _extract_features_90pct_float32,
     _prepare_lightweight_recording,
     extract_features_batched,
 )
@@ -106,6 +107,15 @@ def _extract_recording_feature_batches(
     )
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
+        if version == "lightweight":
+            return _extract_features_90pct_float32(
+                sensor_data,
+                batch_start_end,
+                fs=sampling_rate_hz,
+                dt=dt,
+                feature_names=feature_names,
+                _prepared=prepared,
+            )
         return extract_features_batched(
             sensor_data,
             batch_start_end,
