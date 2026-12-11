@@ -4,15 +4,63 @@
 Performance of the wear-time detection algorithms on the SUSTAIN dataset
 ========================================================================
 
-This script analyses unpublished participant-LOSO results on SUSTAIN human
-recordings and a fixed held-out half of simulated non-wear source recordings.
-Each evaluated day contains at least eight hours of recorded data. The signal
-detector has no learned parameters; LOSO does not undo historical
-tuning of its fixed settings. CNN and XGBoost are fitted and tuned within each
-outer training fold. The lightweight XGBoost feature list was selected using
-SHAP results pooled across the historical SUSTAIN LOSO folds. These results
-revalidate that frozen method on the same cohort; feature selection is not
-independently validated.
+This script analyses the unpublished participant-LOSO results on the SUSTAIN
+human recordings together with a fixed held-out half of the simulated non-wear
+recordings (keeping only days with at least eight hours of data).
+
+We compare five detector setups:
+
+- ``WtdMegaritisSignal`` (default) runs the shipped defaults without any
+  per-fold tuning.
+- ``WtdMegaritisSignal`` (threshold-optimized) retunes its decision thresholds
+  inside each outer training fold using ``OptunaSearch``.
+- ``WtdMegaritisXGBoost`` (optimized and retrained) tunes its hyperparameters
+  and fits its trees inside each outer training fold.
+- ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` (retrained) train fresh
+  weights on each outer training fold, but keep the fixed hyperparameters
+  selected on the full SUSTAIN dataset in
+  ``scripts/retrain_weartime_models/train.py``.
+
+.. warning::
+    Do not use these numbers as final benchmark or deployment performance
+    estimates. Because the detectors were developed on the same SUSTAIN cohort
+    evaluated here, every setup suffers from some form of
+    development-evaluation data leak (overhyping, double-dipping, or leaks
+    across a multistep pipeline):
+
+    - ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` suffer from a
+      hyperparameter train-test leak (overhyping). Running a full nested
+      hyperparameter search inside LOSO is not computationally feasible here,
+      so each fold only retrains the network weights from scratch while reusing
+      the hyperparameters already tuned on the full SUSTAIN dataset. That is
+      not how a clean, unbiased evaluation should be done; it is a pragmatic
+      compromise to get rough ballpark numbers given our compute and data
+      limits. During training, performance was surprisingly insensitive to
+      these hyperparameters, so even pessimistically we still expect unbiased
+      accuracy on this dataset to land somewhere around 90%.
+    - ``WtdMegaritisSignal`` (default) is a direct case of double-dipping
+      (overhyping): its shipped defaults, along with its three features and
+      heuristic design, were originally optimized on SUSTAIN.
+    - ``WtdMegaritisSignal`` (threshold-optimized) and ``WtdMegaritisXGBoost``
+      still have a multistep-pipeline (feature-selection) leak. Even though
+      Signal's thresholds and XGBoost's hyperparameters and trees are tuned
+      inside each outer fold, the underlying feature sets (Signal's three
+      features and heuristic rules, and XGBoost's fixed 79-feature SHAP list)
+      were developed and selected on the full SUSTAIN cohort.
+
+    These results are still useful as a ballpark estimate and a rough relative
+    comparison of which approach is likely to work best. That said, all of the
+    detectors perform well here, and wear-time detection depends heavily on the
+    specifics of a study, including how the sensor is attached, the sensor
+    hardware, the target population, sleep and sedentary behavior, and motion
+    artifacts during non-wear. In practice, rechecking the algorithms on an
+    independent dataset that matches your actual use case is what really
+    matters.
+
+.. note::
+    Well-annotated wear-time datasets are hard to come by. If you have an
+    annotated wear-time dataset and would like to help us run proper
+    independent evaluations, please get in touch!
 
 Classification summaries compare equal weights for days, participants and folds.
 Within each participant, rates use either pooled labeled-sample confusion counts
@@ -24,21 +72,43 @@ not account for repeated days within a participant. Day counts and medians
 remain point estimates.
 
 .. note::
-    See :ref:`wtd_val_gen_no_exc` for result generation. These results are not
-    part of the published validation-result package. Only current result files
-    containing both human and simulated non-wear populations are supported.
+    See :ref:`wtd_val_gen_no_exc` for how these results are generated. Only
+    current result files containing both human and simulated non-wear
+    populations are supported.
 
 """
 
 # %%
 # Compared algorithms
 # -------------------
-# Compare the three detectors configured in the shared result-generation script.
+# Map the result folder names from the generation script to display labels.
+algorithms = {
+    "WtdMegaritisSignal__default": ("WtdMegaritisSignal", "default"),
+    "WtdMegaritisSignal__threshold_optimized": (
+        "WtdMegaritisSignal",
+        "threshold-optimized",
+    ),
+    "WtdMegaritisXGBoost__optimized_and_retrained": (
+        "WtdMegaritisXGBoost",
+        "optimized and retrained",
+    ),
+    "WtdMegaritisCNN__retrained": ("WtdMegaritisCNN", "retrained"),
+    "WtdMegaritisCNNLSTM__retrained": ("WtdMegaritisCNNLSTM", "retrained"),
+}
+
+# %%
+# Loading results
+# ---------------
+# By default, the results are downloaded from the validation result repository
+# and cached locally. To load from a local checkout instead, set
+# ``MOBGAP_VALIDATION_USE_LOCAL_DATA=1`` and point
+# ``MOBGAP_VALIDATION_DATA_PATH`` to your local ``mobgap_validation`` folder.
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from mobgap.data.validation_results import ValidationResultLoader
 from mobgap.pipeline.evaluation import ErrorTransformFuncs as E
 from mobgap.utils.df_operations import CustomOperation, apply_transformations
 from mobgap.utils.misc import get_env_var
@@ -48,47 +118,22 @@ from mobgap.weartime.evaluation import (
 )
 from scipy.stats import t
 
-algorithms = {
-    "WtdMegaritisSignal": ("WtdMegaritisSignal", "MobGap"),
-    "WtdMegaritisXGBoost": ("WtdMegaritisXGBoost", "MobGap"),
-    "WtdMegaritisCNN": ("WtdMegaritisCNN", "MobGap"),
-}
-
-results_base_path = (
-    Path(get_env_var("MOBGAP_VALIDATION_DATA_PATH"))
-    / "results/weartime_loso_no_exc_min8h"
+local_data_path = (
+    Path(get_env_var("MOBGAP_VALIDATION_DATA_PATH")) / "results"
+    if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
+    else None
+)
+__RESULT_VERSION = "main"
+loader = ValidationResultLoader(
+    "weartime_loso_no_exc_min8h",
+    result_path=local_data_path,
+    version=__RESULT_VERSION,
 )
 condition_name = "sustain_weartime"
-index_cols = [
-    "fold",
-    "recording_type",
-    "participant_id",
-    "recording_id",
-    "recording_day",
-]
-
-
-def load_single_results(result_name: str) -> pd.DataFrame:
-    result_path = (
-        results_base_path / condition_name / result_name / "single_results.csv"
-    )
-    if not result_path.exists():
-        raise FileNotFoundError(
-            f"Could not find generated wear-time results at {result_path}. "
-            "Run revalidation/weartime/"
-            "_02_wtd_result_generation_no_exc.py first."
-        )
-
-    results = pd.read_csv(result_path)
-    available_index_cols = [
-        column for column in index_cols if column in results.columns
-    ]
-    return results.set_index(available_index_cols)
-
 
 results = pd.concat(
     {
-        display_name: load_single_results(result_name)
+        display_name: loader.load_single_results(result_name, condition_name)
         for result_name, display_name in algorithms.items()
     },
     names=["algo", "version"],
@@ -270,57 +315,156 @@ human_movement_summary_by_fold
 # Human movement plots
 # --------------------
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import seaborn as sns
 
-fig_human, axes = plt.subplots(2, 2, figsize=(13, 9))
-
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="abs_weartime_error_min",
-    ax=axes[0, 0],
-    showmeans=True,
+algo_order = [f"{algo} ({ver})" for algo, ver in algorithms.values()]
+algo_palette = dict(
+    zip(algo_order, sns.color_palette("colorblind", n_colors=len(algo_order)))
 )
-axes[0, 0].set_title("Absolute overall wear-time error")
-axes[0, 0].set_xlabel("")
+mean_marker_props = {
+    "marker": "D",
+    "markerfacecolor": "white",
+    "markeredgecolor": "#222222",
+    "markeredgewidth": 1.2,
+    "markersize": 5.5,
+}
 
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="abs_waking_weartime_error_min",
-    ax=axes[0, 1],
-    showmeans=True,
+
+def _plot_horizontal_distribution(
+    ax: plt.Axes,
+    data: pd.DataFrame,
+    metric_col: str,
+    xlabel: str,
+    title: str,
+    *,
+    show_ylabels: bool = True,
+) -> None:
+    sns.boxplot(
+        data=data,
+        y="algo_with_version",
+        x=metric_col,
+        order=algo_order,
+        hue="algo_with_version",
+        hue_order=algo_order,
+        palette=algo_palette,
+        legend=False,
+        width=0.55,
+        showfliers=False,
+        showmeans=True,
+        meanprops=mean_marker_props,
+        boxprops={"alpha": 0.78},
+        ax=ax,
+    )
+    sns.stripplot(
+        data=data,
+        y="algo_with_version",
+        x=metric_col,
+        order=algo_order,
+        hue="algo_with_version",
+        hue_order=algo_order,
+        palette=algo_palette,
+        legend=False,
+        size=3.5,
+        alpha=0.45,
+        jitter=0.22,
+        edgecolor="white",
+        linewidth=0.3,
+        ax=ax,
+    )
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("")
+    if not show_ylabels:
+        ax.tick_params(axis="y", labelleft=False)
+    ax.grid(axis="x", alpha=0.3, linestyle="--")
+    sns.despine(ax=ax)
+
+
+fig_human, axes = plt.subplots(
+    2, 2, figsize=(13.5, 9.0), constrained_layout=True
 )
-axes[0, 1].set_title("Absolute waking-hours wear-time error")
-axes[0, 1].set_xlabel("")
 
-sns.boxplot(
-    data=human_movement_results,
-    x="algo_with_version",
-    y="f1_score",
-    ax=axes[1, 0],
-    showmeans=True,
+error_ticks = [0, 5, 10, 25, 50, 100, 250]
+for ax, col, title, xlabel, show_y in (
+    (
+        axes[0, 0],
+        "abs_weartime_error_min",
+        "Absolute overall wear-time error",
+        "Absolute wear-time error [min] (symlog scale)",
+        True,
+    ),
+    (
+        axes[0, 1],
+        "abs_waking_weartime_error_min",
+        "Absolute waking-hours wear-time error",
+        "Absolute waking wear-time error [min] (symlog scale)",
+        False,
+    ),
+):
+    _plot_horizontal_distribution(
+        ax, human_movement_results, col, xlabel, title, show_ylabels=show_y
+    )
+    ax.set_xscale("symlog", linthresh=10, linscale=1.0)
+    ax.set_xticks(error_ticks)
+    ax.xaxis.set_major_formatter(mticker.ScalarFormatter())
+    ax.set_xlim(-0.5, 320)
+
+_plot_horizontal_distribution(
+    axes[1, 0],
+    human_movement_results,
+    "f1_score",
+    "Daily F1 score",
+    "Daily F1 score",
+    show_ylabels=True,
 )
-axes[1, 0].set_title("F1 score")
-axes[1, 0].set_xlabel("")
+axes[1, 0].set_xlim(0.75, 1.008)
 
+max_wt = (
+    max(
+        human_movement_results["reference_weartime_min"].max(),
+        human_movement_results["detected_weartime_min"].max(),
+    )
+    * 1.04
+)
+axes[1, 1].plot(
+    [0, max_wt],
+    [0, max_wt],
+    linestyle="--",
+    color="#666666",
+    linewidth=1.1,
+    label="Identity (y = x)",
+    zorder=1,
+)
 sns.scatterplot(
     data=human_movement_results,
     x="reference_weartime_min",
     y="detected_weartime_min",
     hue="algo_with_version",
+    hue_order=algo_order,
+    palette=algo_palette,
+    alpha=0.55,
+    s=28,
+    edgecolor="white",
+    linewidth=0.35,
     ax=axes[1, 1],
+    zorder=2,
 )
-axes[1, 1].set_title("Detected vs reference wear-time")
+axes[1, 1].set_title("Detected vs. reference daily wear-time")
 axes[1, 1].set_xlabel("Reference wear-time [min]")
 axes[1, 1].set_ylabel("Detected wear-time [min]")
+axes[1, 1].set_xlim(0, max_wt)
+axes[1, 1].set_ylim(0, max_wt)
+axes[1, 1].grid(alpha=0.3, linestyle="--")
+axes[1, 1].legend(
+    title="", loc="lower right", frameon=True, framealpha=0.9, fontsize=8.5
+)
+sns.despine(ax=axes[1, 1])
 
-for ax in axes.flatten():
-    legend = ax.get_legend()
-    if legend is not None:
-        legend.set_title("")
-
-plt.tight_layout()
+fig_human.suptitle(
+    "Human movement performance per day (white diamonds = means, dots = days)",
+    fontsize=12.5,
+)
 fig_human.show()
 
 
@@ -386,8 +530,52 @@ simulated_non_wear_summary_overall
 
 # %%
 # Simulated non-wear: per recording, averaged across fold models
-# -------------------------------------------------------------
+# --------------------------------------------------------------
 simulated_non_wear_recording_results
+
+# %%
+# Simulated non-wear plots
+# ------------------------
+sim_plot_df = simulated_non_wear_recording_results.reset_index().assign(
+    algo_with_version=lambda df: df["algo"] + " (" + df["version"] + ")"
+)
+
+fig_sim, sim_axes = plt.subplots(
+    1, 2, figsize=(13.5, 4.4), constrained_layout=True
+)
+
+_plot_horizontal_distribution(
+    sim_axes[0],
+    sim_plot_df,
+    "combined__specificity",
+    "Recording specificity",
+    "Simulated non-wear specificity",
+    show_ylabels=True,
+)
+sim_axes[0].set_xlim(
+    min(0.85, sim_plot_df["combined__specificity"].min() - 0.01), 1.005
+)
+
+_plot_horizontal_distribution(
+    sim_axes[1],
+    sim_plot_df,
+    "day_mean__false_wear_min",
+    "Mean false wear per day [min] (symlog scale)",
+    "Simulated non-wear false wear duration",
+    show_ylabels=False,
+)
+sim_axes[1].set_xscale("symlog", linthresh=2, linscale=1.0)
+sim_axes[1].set_xticks([0, 1, 2, 5, 15, 50, 150])
+sim_axes[1].xaxis.set_major_formatter(mticker.ScalarFormatter())
+sim_axes[1].set_xlim(
+    -0.15, max(160, sim_plot_df["day_mean__false_wear_min"].max() * 1.15)
+)
+
+fig_sim.suptitle(
+    "Simulated non-wear performance per recording (white diamonds = means, dots = recordings)",
+    fontsize=12.5,
+)
+fig_sim.show()
 
 # %%
 # Simulated non-wear: per fold
