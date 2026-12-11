@@ -56,17 +56,6 @@ def load_keras_weartime_model(model_path: str | PathLike[str]) -> Any:
     return keras.models.load_model(model_path)
 
 
-@lru_cache(maxsize=1)
-def _is_onednn_enabled() -> bool:
-    """Return whether TensorFlow activated oneDNN CPU kernels for the current process."""
-    try:
-        from tensorflow.python.util import _pywrap_util_port  # noqa: PLC0415
-
-        return bool(_pywrap_util_port.IsMklEnabled())
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _fold_batch_normalization(
     kernel: np.ndarray, bias: np.ndarray, bn_layer: layers.BatchNormalization
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -220,8 +209,9 @@ class KerasWeartimeModel(Algorithm):
     prediction_threshold
         Wear probabilities greater than or equal to this threshold become wear predictions.
     predict_batch_size
-        Maximum windows per inference minibatch. Passed to Keras ``predict`` on the generic
-        prediction path; built-in graphs slice recording chunks into minibatches of this size.
+        Maximum windows per inference minibatch, independent of training batch size. Passed to Keras
+        ``predict`` on the generic prediction path; built-in graphs slice recording chunks into minibatches
+        of this size.
     window_chunk_size
         Maximum number of raw windows prepared at once. No window cache is used.
 
@@ -257,8 +247,8 @@ class KerasWeartimeModel(Algorithm):
         model_config: WearTimeModelConfig = cf(WearTimeModelConfig()),
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 4096,
-        window_chunk_size: int = 4096,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         self.model = model
         self.model_config = model_config
@@ -330,8 +320,8 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         dense_units: int = 64,
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 4096,
-        window_chunk_size: int = 4096,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         super().__init__(
             model=model,
@@ -357,15 +347,6 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
             and getattr(self.model.predict_step, "__func__", None) is keras.Model.predict_step
             and getattr(self.model.make_predict_function, "__func__", None) is keras.Model.make_predict_function
         )
-
-    def _effective_batch_size(self) -> int:
-        if tf.config.list_physical_devices("GPU"):
-            has_rnn = any(isinstance(layer, layers.RNN) for layer in self.model.layers)
-            return min(self.predict_batch_size, 2048 if has_rnn else 1024)
-        if not _is_onednn_enabled():
-            # Eigen CPU Conv1D does not tile across the batch dimension; keep activations inside L3 cache.
-            return min(self.predict_batch_size, 128)
-        return self.predict_batch_size
 
     @make_action_safe
     def run(self, data: pd.DataFrame, *, sampling_rate_hz: float) -> Self:
@@ -395,7 +376,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
             step_samples=self.step_samples_,
         )
         sensor_array = _sensor_array(data, self.model_config.sensor_cols)
-        batch_size = min(self._effective_batch_size(), self.window_chunk_size)
+        batch_size = min(self.predict_batch_size, self.window_chunk_size)
         has_gpu = bool(tf.config.list_physical_devices("GPU"))
         sync_interval = 16_384
 
@@ -436,7 +417,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
             len(self.model_config.sensor_cols),
             False,
         )
-        batch_size = self._effective_batch_size()
+        batch_size = self.predict_batch_size
 
         def predict(windows: np.ndarray) -> np.ndarray:
             return np.concatenate(
@@ -503,8 +484,8 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
         lstm_units: int = 64,
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
-        predict_batch_size: int = 4096,
-        window_chunk_size: int = 4096,
+        predict_batch_size: int = 2048,
+        window_chunk_size: int = 2048,
     ) -> None:
         super().__init__(
             model=model,

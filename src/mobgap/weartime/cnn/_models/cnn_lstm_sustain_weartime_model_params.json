@@ -10,7 +10,7 @@
   "lstm_units": 64,
   "overlap": 0.75,
   "pool_size": 2,
-  "predict_batch_size": 4096,
+  "predict_batch_size": 2048,
   "prediction_threshold": 0.5,
-  "window_chunk_size": 4096
+  "window_chunk_size": 2048
 }
