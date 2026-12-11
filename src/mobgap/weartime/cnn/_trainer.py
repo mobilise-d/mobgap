@@ -34,6 +34,7 @@ from mobgap.weartime.cnn._detector import WtdMegaritisCNN
 from mobgap.weartime.cnn._model import (
     KerasWeartimeModel,
     _iter_window_batches,
+    _save_keras_weartime_model,
 )
 from mobgap.weartime.cnn._training_batches import _iter_mixed_batches
 from mobgap.weartime.pipeline import WtdEmulationPipeline
@@ -218,7 +219,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         model = self.algo.model
-        model.model.save(directory / f"{prefix}_model.keras")
+        _save_keras_weartime_model(model.model, directory / f"{prefix}_model.keras")
         metadata = {
             "model_config": model.model_config.to_dict(),
             "model_params": {

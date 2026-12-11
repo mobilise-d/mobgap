@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import tempfile
+import zipfile
 from collections.abc import Sequence  # noqa: TC003 - tpcp resolves parameter annotations.
 from functools import lru_cache, partial
 from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Self
 
 import numpy as np
@@ -52,8 +55,23 @@ def _load_keras_model_resource(file_name: str) -> Any:
 
 
 def load_keras_weartime_model(model_path: str | PathLike[str]) -> Any:
-    """Load a wear-time artifact with a serialized per-window standardization layer."""
-    return keras.models.load_model(model_path)
+    """Load an inference wear-time artifact with a serialized per-window standardization layer."""
+    return keras.models.load_model(model_path, compile=False)
+
+
+def _save_keras_weartime_model(model: Any, model_path: str | PathLike[str]) -> None:
+    """Save a Keras wear-time model without optimizer state in a DEFLATE-compressed ``.keras`` archive."""
+    inference_model = keras.models.clone_model(model)
+    inference_model.set_weights(model.get_weights())
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        raw_path = Path(tmp_dir) / "model.keras"
+        inference_model.save(raw_path)
+        with (
+            zipfile.ZipFile(raw_path, "r") as zin,
+            zipfile.ZipFile(model_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout,
+        ):
+            for item in zin.infolist():
+                zout.writestr(item.filename, zin.read(item.filename))
 
 
 @lru_cache(maxsize=8)
