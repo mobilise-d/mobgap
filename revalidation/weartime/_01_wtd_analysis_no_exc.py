@@ -72,30 +72,16 @@ not account for repeated days within a participant. Day counts and medians
 remain point estimates.
 
 .. note::
-    See :ref:`wtd_val_gen_no_exc` for result generation. These results are not
-    part of the published validation-result package. Only current result files
-    containing both human and simulated non-wear populations are supported.
+    See :ref:`wtd_val_gen_no_exc` for how these results are generated. Only
+    current result files containing both human and simulated non-wear
+    populations are supported.
 
 """
 
 # %%
 # Compared algorithms
 # -------------------
-# Load the five detector setups produced by the result-generation script.
-from functools import partial
-from pathlib import Path
-
-import numpy as np
-import pandas as pd
-from mobgap.pipeline.evaluation import ErrorTransformFuncs as E
-from mobgap.utils.df_operations import CustomOperation, apply_transformations
-from mobgap.utils.misc import get_env_var
-from mobgap.weartime.evaluation import (
-    calculate_wtd_classification_summary,
-    calculate_wtd_simulated_non_wear_summary,
-)
-from scipy.stats import t
-
+# Map the result folder names from the generation script to display labels.
 algorithms = {
     "WtdMegaritisSignal__default": ("WtdMegaritisSignal", "default"),
     "WtdMegaritisSignal__threshold_optimized": (
@@ -110,41 +96,44 @@ algorithms = {
     "WtdMegaritisCNNLSTM__retrained": ("WtdMegaritisCNNLSTM", "retrained"),
 }
 
-results_base_path = (
-    Path(get_env_var("MOBGAP_VALIDATION_DATA_PATH"))
-    / "results/weartime_loso_no_exc_min8h"
+# %%
+# Loading results
+# ---------------
+# By default, the results are downloaded from the validation result repository
+# and cached locally. To load from a local checkout instead, set
+# ``MOBGAP_VALIDATION_USE_LOCAL_DATA=1`` and point
+# ``MOBGAP_VALIDATION_DATA_PATH`` to your local ``mobgap_validation`` folder.
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from mobgap.data.validation_results import ValidationResultLoader
+from mobgap.pipeline.evaluation import ErrorTransformFuncs as E
+from mobgap.utils.df_operations import CustomOperation, apply_transformations
+from mobgap.utils.misc import get_env_var
+from mobgap.weartime.evaluation import (
+    calculate_wtd_classification_summary,
+    calculate_wtd_simulated_non_wear_summary,
+)
+from scipy.stats import t
+
+local_data_path = (
+    Path(get_env_var("MOBGAP_VALIDATION_DATA_PATH")) / "results"
+    if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
+    else None
+)
+__RESULT_VERSION = "t3/weartime-revalidation-discussion"
+loader = ValidationResultLoader(
+    "weartime_loso_no_exc_min8h",
+    result_path=local_data_path,
+    version=__RESULT_VERSION,
 )
 condition_name = "sustain_weartime"
-index_cols = [
-    "fold",
-    "recording_type",
-    "participant_id",
-    "recording_id",
-    "recording_day",
-]
-
-
-def load_single_results(result_name: str) -> pd.DataFrame:
-    result_path = (
-        results_base_path / condition_name / result_name / "single_results.csv"
-    )
-    if not result_path.exists():
-        raise FileNotFoundError(
-            f"Could not find generated wear-time results at {result_path}. "
-            "Run revalidation/weartime/"
-            "_02_wtd_result_generation_no_exc.py first."
-        )
-
-    results = pd.read_csv(result_path)
-    available_index_cols = [
-        column for column in index_cols if column in results.columns
-    ]
-    return results.set_index(available_index_cols)
-
 
 results = pd.concat(
     {
-        display_name: load_single_results(result_name)
+        display_name: loader.load_single_results(result_name, condition_name)
         for result_name, display_name in algorithms.items()
     },
     names=["algo", "version"],

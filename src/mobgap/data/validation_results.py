@@ -7,6 +7,8 @@ from typing import Final, Literal, Optional, Union
 import pandas as pd
 import pooch
 
+Condition = Literal["free_living", "laboratory", "sustain_weartime"]
+
 
 class ValidationResultLoader:
     """Load the revalidation results either by downloading them or from a local folder."""
@@ -17,7 +19,7 @@ class ValidationResultLoader:
         "Chrome/91.0.4472.124 Safari/537.36"
     }
 
-    CONDITION_INDEX_COLS: Final[dict[Literal["free_living", "laboratory"], list[str]]] = {
+    CONDITION_INDEX_COLS: Final[dict[Condition, list[str]]] = {
         "free_living": [
             "cohort",
             "participant_id",
@@ -34,6 +36,13 @@ class ValidationResultLoader:
             "trial",
             "test_name",
             "test_name_pretty",
+        ],
+        "sustain_weartime": [
+            "fold",
+            "recording_type",
+            "participant_id",
+            "recording_id",
+            "recording_day",
         ],
     }
 
@@ -70,9 +79,7 @@ class ValidationResultLoader:
     def _downloader(self) -> pooch.HTTPDownloader:
         return pooch.HTTPDownloader(headers=self.HTTP_HEADERS, progressbar=True, timeout=(10, 60))
 
-    def load_single_csv_file(
-        self, algo_name: str, condition: Literal["free_living", "laboratory"], file_name: str
-    ) -> pd.DataFrame:
+    def load_single_csv_file(self, algo_name: str, condition: Condition, file_name: str) -> pd.DataFrame:
         """Load any of the results files by name."""
         if self.result_path is not None:
             return pd.read_csv(
@@ -89,10 +96,10 @@ class ValidationResultLoader:
             self.brian.fetch(f"{self.sub_folder}/{condition}/{algo_name}/{file_name}", downloader=self._downloader),
         ).set_index(self.CONDITION_INDEX_COLS[condition])
 
-    def load_single_results(self, algo_name: str, condition: Literal["free_living", "laboratory"]) -> pd.DataFrame:
+    def load_single_results(self, algo_name: str, condition: Condition) -> pd.DataFrame:
         """Load the results for a specific condition."""
         return self.load_single_csv_file(algo_name, condition, "single_results.csv")
 
-    def load_agg_results(self, algo_name: str, condition: Literal["free_living", "laboratory"]) -> pd.DataFrame:
+    def load_agg_results(self, algo_name: str, condition: Condition) -> pd.DataFrame:
         """Load the aggregated results for a specific condition."""
         return self.load_single_csv_file(algo_name, condition, "aggregated_results.csv")
