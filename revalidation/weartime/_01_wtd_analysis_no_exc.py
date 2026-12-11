@@ -123,7 +123,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "t3/weartime-revalidation-discussion"
+__RESULT_VERSION = "main"
 loader = ValidationResultLoader(
     "weartime_loso_no_exc_min8h",
     result_path=local_data_path,
