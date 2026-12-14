@@ -60,7 +60,7 @@ _gsd_iluz_docfiller = make_filldoc(
         from lying to standing).
     min_gsd_duration_s
         The minimum duration of a gait sequence in seconds.
-        This is applied after merging overlapping windows and before bridging gaps with ``max_gap_s`.
+        This is applied after merging overlapping windows and before bridging gaps with ``max_gap_s``.
     use_original_peak_detection
         If True, the original peak detection algorithm is used.
         It uses zero crossings to identify peaks and further interpolate the existence of peaks, when none are found
