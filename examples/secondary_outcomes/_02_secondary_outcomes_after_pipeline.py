@@ -34,9 +34,11 @@ with ``retain_intermediate_results=True`` (the default), you can start at the ne
     the body-frame data the pipeline actually used, including any correction.
     You don't need to estimate or apply the orientation again.
 
-Keeping these signals in memory is the reason we enable retention. With retention
-disabled, ``iter_preprocessed_gs()`` raises a ``RuntimeError``. You'll need to rerun
-the pipeline with retention enabled.
+With ``retain_intermediate_results=False``, the pipeline keeps the result tables
+but releases the prepared signals after the run. The tables tell us where each
+bout and turn starts and ends, but the SDMO calculators also need the signal
+between those boundaries. Without it, ``iter_preprocessed_gs()`` raises a
+``RuntimeError`` and you'll need to rerun the pipeline with retention enabled.
 """
 
 from mobgap.data import LabExampleDataset
@@ -56,6 +58,9 @@ short_trial = LabExampleDataset().get_subset(
 pipeline = MobilisedPipelineHealthy(
     gait_sequence_detection=GsdIluzAdaptiveGravity(),
     per_gs_reorientation=ReorientationMethodDM(),
+    # Keep the prepared signal for each GS, including any reorientation.
+    # This costs extra memory, but lets us use iter_preprocessed_gs() to
+    # extract the signal for each WB and turn after safe_run() returns.
     retain_intermediate_results=True,
 ).safe_run(short_trial)
 
