@@ -32,8 +32,8 @@
             "index":0,
             "turn_mean_ang_vel":29.8702731756,
             "turn_peak_ang_vel":50.1108887621,
-            "turn_smoothness":-9.2464043902,
-            "turn_smoothness_norm":-9.4608313905
+            "turn_smoothness":-8.2085838921,
+            "turn_smoothness_norm":-8.7874907208
         }
     ]
 }

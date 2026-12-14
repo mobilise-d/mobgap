@@ -233,10 +233,19 @@ harmonic_ratio_fourier.signal_based_parameters_
 # For log dimensionless jerk (LDLJ) we again only need the signal and its
 # sampling rate. Even though we now know where the individual strides are,
 # we keep the whole bout intact, including turns and gaps between strides.
+#
+# We recommend keeping ``zero_mean_normalisation=True`` for acceleration.
+# This removes the constant contribution of gravity from the peak used to
+# normalise jerk. For predominantly straight walking, we recommend the same
+# setting for the gyroscope. Over several strides with little change in
+# heading, we expect the mean yaw rate to be close to zero. Subtracting
+# the mean can then compensate for a small gyroscope offset.
 from mobgap.secondary_outcomes import LogDimensionlessJerk
 
 log_dimensionless_jerk = LogDimensionlessJerk(
-    acc_columns=acc_columns, gyr_columns=gyr_columns
+    acc_columns=acc_columns,
+    gyr_columns=gyr_columns,
+    zero_mean_normalisation=True,
 )
 wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
 log_dimensionless_jerk.calculate(
@@ -246,9 +255,9 @@ wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
 
 # %%
 # Alongside the individual axes, we get ``jerk_acc_norm`` and ``jerk_gyr_norm``
-# because we passed all three axes for each sensor. To use different peak
-# definitions for acceleration and angular velocity, run the calculator twice,
-# once with just ``acc_columns`` and once with just ``gyr_columns``.
+# because we passed all three axes for each sensor. The normalisation setting
+# applies to both sensors. If you want to use different settings, pass
+# ``acc_columns`` and ``gyr_columns`` to separate instances of the calculator.
 #
 # ``jerk_gyr_is`` covers the whole bout, including turns. Keep the
 # duration alongside each score. Even repeating exactly the same movement over
@@ -278,13 +287,21 @@ reference_turns
 # %%
 # :class:`~mobgap.secondary_outcomes.TurnKinematics` calculates one set of
 # parameters for the entire signal we pass in. We therefore have to cut out
-# the turn ourselves. It uses the rotation about the vertical axis (``gyr_is``).
+# the turn ourselves.
+#
+# During a turn, the mean yaw rate reflects how much we change direction.
+# Subtracting it can reduce the peak used to normalise jerk and make the
+# turn appear less smooth. When analysing turns, we therefore recommend
+# setting ``zero_mean_normalisation=False`` for the gyroscope.
+# ``TurnKinematics`` only uses gyroscope data.
 from mobgap.secondary_outcomes import TurnKinematics
 
 first_turn = reference_turns.iloc[0]
 turn_data = data_in_wb_bf.iloc[int(first_turn.start) : int(first_turn.end)]
 turn_duration_s = len(turn_data) / sampling_rate_hz
-turn = TurnKinematics().calculate(turn_data, sampling_rate_hz=sampling_rate_hz)
+turn = TurnKinematics(zero_mean_normalisation=False).calculate(
+    turn_data, sampling_rate_hz=sampling_rate_hz
+)
 turn_duration_s, turn.signal_based_parameters_
 
 # %%
@@ -299,8 +316,6 @@ turn_duration_s, turn.signal_based_parameters_
 # Compare ``turn_smoothness`` with ``turn_smoothness_norm``. The first uses
 # only yaw, as we did for ``jerk_gyr_is`` over the whole bout. The second
 # also includes rotation about the other two axes.
-# To keep the mean rotation in the peak used for both scores, use
-# ``TurnKinematics(zero_mean_normalisation=False)``.
 #
 # In the :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`
 # we'll replace the reference intervals with detected bouts, strides and turns
