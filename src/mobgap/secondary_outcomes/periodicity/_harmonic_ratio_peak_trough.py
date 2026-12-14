@@ -54,7 +54,8 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
     The largest local maximum in 0.5-3.0 Hz for IS/PA or 0.25-1.5 Hz for ML provides amplitude normalization.
     For IS/PA, slot 2 is fixed to 1 and target frequencies are k/T. Other even slots select local maxima within
     plus/minus 1/T; odd slots select local minima in that neighborhood, ignoring minima below 0.25 Hz.
-    The retained optional ML path instead uses targets 2k/T, fixes slot 1 to 1, and reverses the maxima/minima groups.
+    The optional ML path uses targets 2k/T with a search radius of 2/T, fixes slot 1 to 1, and reverses the
+    maxima/minima groups.
     It still returns even/odd, unlike the odd/even orientation of the Fourier method for ML.
     Missing coefficients are omitted separately when averaging each slot, and missing averaged slots are omitted
     from the sums. A zero odd sum gives NaN. A single supplied stride can contribute. No clipping is applied.
@@ -94,6 +95,11 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
         %(sampling_rate_param)s
 
         %(calculate_return)s
+
+        Raises
+        ------
+        ValueError
+            If a stride lacks integer bounds satisfying ``0 <= start < end <= len(data)``.
         """
         self.data = data
         self.stride_list = stride_list
@@ -106,7 +112,14 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
         if not acc_columns:
             return self
 
-        stride_pairs = list(stride_list[["start", "end"]].itertuples(index=False, name=None))
+        stride_pairs = []
+        for stride_id, start, end in stride_list[["start", "end"]].itertuples(name=None):
+            if not (pd.api.types.is_integer(start) and pd.api.types.is_integer(end) and 0 <= start < end <= len(data)):
+                raise ValueError(
+                    f"Stride {stride_id!r} has start={start!r}, end={end!r}. Expected integer sample positions "
+                    f"relative to the supplied data with 0 <= start < end <= {len(data)}."
+                )
+            stride_pairs.append((start, end))
 
         for col_name in acc_columns:
             hr_val = self._process_single_accelerometer(data[col_name], stride_pairs, sampling_rate_hz)
@@ -117,13 +130,15 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
 
     def _process_single_accelerometer(self, data: pd.Series, stride_pairs: list, sampling_rate_hz: float) -> float:
         """Process a single accelerometer axis and return the Harmonic Ratio."""
-        acc = data.to_numpy()
+        acc = data.to_numpy(dtype=float)
         stride_harmonics = np.full((len(stride_pairs), 20), np.nan)
         is_ml = data.name == "acc_ml"
         gait_band = (0.25, 1.5) if is_ml else (0.5, 3.0)
 
         for stride_idx, (start, end) in enumerate(stride_pairs):
-            stride_data = acc[start:end] - np.mean(acc[start:end])
+            # Remove the offset first so rounding in the mean cannot create spurious peaks in the padded FFT.
+            stride_data = acc[start:end] - acc[start]
+            stride_data -= stride_data.mean()
             fft_vals, fft_freqs = self._compute_fft_spectrum(stride_data, sampling_rate_hz)
 
             fundamental_idx, fundamental_amp = self._find_fundamental(fft_vals, fft_freqs, gait_band)

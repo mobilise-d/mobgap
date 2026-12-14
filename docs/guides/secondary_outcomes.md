@@ -66,11 +66,10 @@ reflect how the estimates were produced.
 ### Two ways to calculate the harmonic ratio
 
 Two estimators can give different harmonic ratios even when applied to the same signal and strides.
-The default peak/trough method averages normalized spectral coefficients across strides before
-forming a ratio. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008) calculates
-a ratio for each stride and averages those ratios. These operations give different weights to
-individual strides. Report which method you used. Short strides can also leave too few samples
-for the Fourier method.
+The default method follows the earlier MATLAB approach and looks for peaks and troughs near
+the harmonic frequencies. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008)
+uses the amplitudes at those frequencies. The methods also combine strides differently.
+Report which method you used and compare values calculated with the same method.
 
 ### Other conventions to check before comparing values
 

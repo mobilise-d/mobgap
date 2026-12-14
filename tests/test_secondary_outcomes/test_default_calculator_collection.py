@@ -38,6 +38,8 @@ class TestDefaultCalculatorCollectionRegression:
             data_start = int(datapoint.reference_parameters_.wb_list.loc[wb_id, "start"])
             data_end = int(datapoint.reference_parameters_.wb_list.loc[wb_id, "end"])
             imu_data = to_body_frame(datapoint.data_ss.iloc[data_start:data_end])
+            # INDIP MS/001 Test11 includes a stride ending beyond WB 0. Only use complete strides.
+            stride_list = stride_list.loc[(stride_list.start >= 0) & (stride_list.end <= len(imu_data))]
 
             result = pd.concat(
                 {

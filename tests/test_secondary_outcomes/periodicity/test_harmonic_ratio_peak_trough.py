@@ -42,3 +42,19 @@ class TestHarmonicRatioPeakTrough:
         )
         # Frozen coefficient-extraction result from the original audit, without endpoint adjustment.
         assert row.harmonic_ratio_acc_is == pytest.approx(25.195295004095286)
+
+    @pytest.mark.parametrize("value,length", [(9.81, 100), (0.1, 73)])
+    def test_constant_stride_has_no_harmonic_ratio(self, value, length):
+        data = pd.DataFrame({"acc_is": np.full(length, value)})
+        strides = pd.DataFrame({"start": [0], "end": [length]})
+        calc = HarmonicRatioPeakTrough(acc_columns=["acc_is"])
+        row = calc.calculate(data, stride_list=strides, sampling_rate_hz=100).signal_based_parameters_
+        assert np.isnan(row.harmonic_ratio_acc_is)
+
+    @pytest.mark.parametrize("start,end", [(5, 5), (10, 5), (-1, 10), (90, 101), (100, 110), (1.5, 10), (None, 10)])
+    def test_invalid_stride_identifies_row_and_required_bounds(self, start, end):
+        data = pd.DataFrame({"acc_is": np.zeros(100)})
+        strides = pd.DataFrame({"start": [0, start], "end": [50, end]}, index=["valid", "bad"], dtype=object)
+        calc = HarmonicRatioPeakTrough(acc_columns=["acc_is"])
+        with pytest.raises(ValueError, match="bad.*0 <= start < end <= 100"):
+            calc.calculate(data, stride_list=strides, sampling_rate_hz=100)

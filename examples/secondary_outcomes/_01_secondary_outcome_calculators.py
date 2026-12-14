@@ -213,9 +213,13 @@ harmonic_ratio.signal_based_parameters_
 
 # %%
 # This is the estimator used in the default collection in the next example.
-# It averages normalized spectral coefficients across strides before forming a
-# ratio. The Fourier variant calculates a ratio from the harmonic amplitudes of
-# each stride first and then averages the ratios.
+# It follows the earlier MATLAB approach. For the vertical and forward axes,
+# it looks for peaks near the even harmonics and troughs near the odd ones.
+# It then averages the normalised coefficients across strides before dividing.
+#
+# If you want the definition used by Bellanca et al., use the Fourier
+# calculator. It reads the amplitude at each harmonic frequency, calculates
+# a ratio for each stride and then averages the ratios.
 harmonic_ratio_fourier = HarmonicRatioFourier(
     acc_columns=["acc_is", "acc_pa", "acc_ml"]
 )
