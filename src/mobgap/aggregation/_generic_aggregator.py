@@ -181,6 +181,9 @@ class GenericAggregator(BaseAggregator):
                 "No valid columns to aggregate found in the passed dataframe.",
                 stacklevel=2,
             )
+            if expected_index is not None and len(wb_dmos):
+                observed = wb_dmos.reset_index().set_index(groupby).index.dropna().unique()
+                expected_index = observed.union(self._align_expected_categorical_levels(observed, expected_index))
             self.aggregated_data_ = pd.DataFrame(index=expected_index)
             return self
 

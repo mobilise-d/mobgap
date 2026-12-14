@@ -83,6 +83,16 @@ class TestGenericAggregator:
         pd.testing.assert_index_equal(result.index, pd.Index(["P001", "P002"], name="participant_id"))
         assert result.isna().all().all()
 
+    def test_observed_and_expected_groups_without_measurements(self, example_sdmo_data):
+        data = example_sdmo_data.iloc[:2].reset_index()[["participant_id", "wb_id", "duration_s"]]
+        with pytest.warns(UserWarning, match="No valid columns"):
+            result = GenericAggregator(groupby=["participant_id"]).aggregate(
+                data, expected_groups=pd.Index(["P002"], name="participant_id")
+            )
+        assert_frame_equal(
+            result.aggregated_data_, pd.DataFrame(index=pd.Index(["P001", "P002"], name="participant_id"))
+        )
+
     def test_expected_groups_required_only_when_grouping(self, example_sdmo_data, expected_groups):
         with pytest.raises(ValueError, match="expected_groups.*must be provided"):
             GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data).aggregate(example_sdmo_data)
