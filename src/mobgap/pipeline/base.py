@@ -93,7 +93,8 @@ mobilised_pipeline_docfiller = make_filldoc(
         sequences.
     wba
         A valid instance of a walking bout assembly algorithm.
-        This will be called with the filtered stride list from the stride selection algorithm.
+        The pipeline passes the filtered strides, raw initial contacts and ``raw_turn_list`` to ``assemble``.
+        The turn list contains recording-relative detections or is ``None`` when turn detection is disabled.
         The final list of strides that are part of a valid WB are available via the ``per_stride_parameters_``
         attribute.
         The aggregated parameters for each WB are available via the ``per_wb_parameters_`` attribute.

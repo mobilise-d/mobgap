@@ -69,6 +69,8 @@ class WbAssembly(Algorithm):
     wb_meta_parameters_
         A dataframe containing the general parameters per WB.
         This includes the start, the end, the number of strides and the duration of the WB.
+        When ``raw_turn_list`` is supplied, this also includes ``n_turns``, ``n_overlapping_turns`` and
+        ``turning_percentage``. See :meth:`assemble` for the counting rules.
     excluded_stride_list_
         A dataframe containing all strides that are considered invalid, as they are not part of a WB.
         This can happen, because strides were part of a preliminary WB that was later discarded or because they were

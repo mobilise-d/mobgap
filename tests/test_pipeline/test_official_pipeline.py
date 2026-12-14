@@ -32,13 +32,6 @@ class _EmptyGsDetector(BaseGsDetector):
         return self
 
 
-class _CustomAssembly(WbAssembly):
-    def assemble(self, filtered_stride_list, *, raw_initial_contacts=None, sampling_rate_hz):
-        return super().assemble(
-            filtered_stride_list, raw_initial_contacts=raw_initial_contacts, sampling_rate_hz=sampling_rate_hz
-        )
-
-
 class _FullRecordingGsDetector(BaseGsDetector):
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_kwargs: Any) -> Self:
         del sampling_rate_hz
@@ -200,6 +193,10 @@ class TestFullPipelineRegression:
         )
         result = pipeline().run(dataset)
 
+        turn_columns = ["n_turns", "n_overlapping_turns", "turning_percentage"]
+        pd.testing.assert_frame_equal(
+            result.wba_.wb_meta_parameters_[turn_columns], result.per_wb_parameters_[turn_columns]
+        )
         snapshot.assert_match(result.per_stride_parameters_, name="per_stride_parameters")
         snapshot.assert_match(result.per_wb_parameters_.drop(columns="rule_obj"), name="per_wb_parameters")
         snapshot.assert_match(result.aggregated_parameters_, name="aggregated_parameters")
@@ -232,9 +229,7 @@ class TestFullPipelineEdgeCases:
         )
 
     def test_no_gait_sequences_with_turn_detection(self):
-        result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector(), wba=_CustomAssembly()).run(
-            LabExampleDataset()[0]
-        )
+        result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector()).run(LabExampleDataset()[0])
         assert result.raw_turn_list_.empty
         assert result.per_wb_parameters_[["n_turns", "n_overlapping_turns", "turning_percentage"]].empty
         assert result.aggregated_parameters_[

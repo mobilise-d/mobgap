@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
+  `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
+  `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
+  `wb_meta_parameters_`. (https://github.com/mobilise-d/mobgap/pull/296)
+
 - **Changed default for gait sequence detection and the healthy pipeline.** `GsdIluz` now merges gaps of up to
   3.5 seconds after filtering short sequences, matching the Ionescu default. This simplifies downstream
   processing and sensor reorientation by allowing one orientation correction to cover a walking bout
