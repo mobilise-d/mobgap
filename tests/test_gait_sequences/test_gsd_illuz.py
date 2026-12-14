@@ -201,6 +201,29 @@ class TestGsdIluzAdaptiveGravity:
         assert output[0] == expected
 
 
+@pytest.mark.parametrize("detector", [GsdIluz, GsdIluzAdaptiveGravity])
+def test_max_gap_includes_exact_boundary_after_duration_filter(detector):
+    trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
+    data = to_body_frame(trial.data_ss) if detector is GsdIluz else trial.data_ss
+
+    def detect(**params):
+        return detector(**params).detect(data, sampling_rate_hz=trial.sampling_rate_hz).gs_list_
+
+    # At 100 Hz two accepted sequences are separated by 299 samples.
+    separate = detect(max_gap_s=0)
+    assert separate.loc[2, "end"] == 9001
+    assert separate.loc[3, "start"] == 9300
+    assert detect(max_gap_s=2.98).loc[2, "end"] == 9001
+    assert detect(max_gap_s=2.99).loc[2, "end"] == 10201
+    assert detect(max_gap_s=2.986).loc[2, "end"] == 10201
+    # The second sequence lasts 9.01 s. Filtering it out prevents it from extending the first.
+    longer = detect(min_gsd_duration_s=10)
+    assert longer.loc[longer.start == separate.loc[2, "start"], "end"].item() == 9001
+    merged = detect()
+    assert merged.loc[2, "end"] == 10201
+    assert merged.index.tolist() == list(range(len(merged)))
+
+
 class TestGsdIluzRegression:
     @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
     @pytest.mark.parametrize("use_original", [True, False])

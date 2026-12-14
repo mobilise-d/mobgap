@@ -95,28 +95,28 @@
         {
             "wb_id":3,
             "start":11304,
-            "end":14796,
-            "n_strides":47,
+            "end":14846,
+            "n_strides":50,
             "rule_name":"max_break",
-            "duration_s":34.92,
-            "n_raw_initial_contacts":52,
-            "stride_duration_s":1.235106383,
-            "cadence_spm":97.1072141922,
-            "stride_length_m":0.7376291864,
-            "walking_speed_mps":0.5987962323
+            "duration_s":35.42,
+            "n_raw_initial_contacts":54,
+            "stride_duration_s":1.2202,
+            "cadence_spm":96.2519867651,
+            "stride_length_m":0.6944985421,
+            "walking_speed_mps":0.5500889816
         },
         {
             "wb_id":4,
-            "start":19996,
-            "end":22436,
-            "n_strides":28,
+            "start":19997,
+            "end":22483,
+            "n_strides":33,
             "rule_name":"max_break",
-            "duration_s":24.4,
-            "n_raw_initial_contacts":33,
-            "stride_duration_s":1.2921428571,
-            "cadence_spm":88.0032132936,
-            "stride_length_m":0.8361303346,
-            "walking_speed_mps":0.6037912688
+            "duration_s":24.86,
+            "n_raw_initial_contacts":36,
+            "stride_duration_s":1.3554545455,
+            "cadence_spm":91.0644796483,
+            "stride_length_m":0.8154802178,
+            "walking_speed_mps":0.6053793651
         }
     ]
 }

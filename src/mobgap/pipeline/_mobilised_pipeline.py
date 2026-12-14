@@ -492,6 +492,10 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
     Performance metrics for the original implementation of this pipeline can be found in [2]_.
     This pipeline is referred to as the "P1" pipeline in the context of this and other publications.
 
+    The default Iluz detector now bridges gaps up to 3.5 seconds. The performance metrics for the original
+    implementation do not validate this change. Pass ``gait_sequence_detection=GsdIluz(max_gap_s=0)`` to
+    restore the previous gap handling.
+
     For detailed steps on how this pipeline works, check the Notes section and the dedicated examples.
 
     Parameters

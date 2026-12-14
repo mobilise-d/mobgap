@@ -23,7 +23,6 @@ from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_do
 from mobgap.utils._intervals import _sweep_interval_states
 from mobgap.utils.array_handling import (
     bool_array_to_start_end_array,
-    merge_intervals,
     start_end_array_to_bool_array,
 )
 from mobgap.utils.conversions import as_samples
@@ -39,10 +38,6 @@ _gsd_ionescu_docfiller = make_filldoc(
     padding
         A float multiplied by the mean of the step times to pad the start and end of the detected gait sequences.
         The gait sequences are filtered again by number of steps after this padding, removing any gs with too few steps.
-    max_gap_s
-        Maximum time (in seconds) between consecutive gait sequences.
-        If a gap is smaller than max_gap_s, the two consecutive gait sequences are merged into one.
-        This is applied after the gait sequences are detected.
     min_step_margin_s
         The minimum time margin (in seconds) between two consecutive initial contacts within a gait sequence.
         This is used when combining consecutive steps candidates into gait sequences.
@@ -156,9 +151,8 @@ class _BaseGsdIonescu(BaseGsDetector):
             self.gs_list_ = _unify_gs_df(pd.DataFrame(columns=["start", "end"]))
             return self
 
-        # Merge gs if time (in seconds) between consecutive gs is smaller than max_gap_s
-        combined_final = merge_intervals(
-            combined_final, as_samples(self.max_gap_s, self._INTERNAL_FILTER_SAMPLING_RATE_HZ)
+        combined_final = self._merge_gait_sequences(
+            combined_final, max_gap_s=self.max_gap_s, sampling_rate_hz=self._INTERNAL_FILTER_SAMPLING_RATE_HZ
         )
 
         # Convert back to original sampling rate
@@ -201,6 +195,7 @@ class GsdIonescu(_BaseGsdIonescu):
         .. note:: In the original code, this threshold was in the unit `g`. So if you are transferring thresholds from
                   the original code, you need to convert them to m/s^2.
     %(common_parameters)s
+    %(max_gap_s)s
 
     Other Parameters
     ----------------
@@ -327,6 +322,7 @@ class GsdAdaptiveIonescu(_BaseGsdIonescu):
         An upper threshold applied to the filtered signal. Minima and maxima beyond this threshold are considered as
         detected steps.
     %(common_parameters)s
+    %(max_gap_s)s
 
     Other Parameters
     ----------------

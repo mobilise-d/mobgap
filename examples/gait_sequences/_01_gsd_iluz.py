@@ -160,8 +160,9 @@ print("\nMatlab Output:\n\n", long_trial_matlab_output)
 print("\nPython Output:\n\n", long_trial_output.gs_list_)
 
 # %%
-# When we plot the output, we can see again that the python version is more sensitive.
-# It detects longer gait sequences and even one entire gait sequence that is not detected by the matlab version.
+# The default ``max_gap_s=3.5`` joins nearby sequences after filtering short detections.
+# For example, the sequence starting at sample 11250 includes a 1.49 s gap between two detections.
+# Use ``max_gap_s=0`` to keep detections separated by a positive gap apart.
 
 fig, _ = plot_gsd_outputs(
     long_trial_data,
@@ -179,10 +180,8 @@ fig.show()
 # Finding a combination of parameters that works well for all scenarios is difficult.
 # Below we show, just how to modify them in general.
 #
-# We modify one of the basic parameters, the window length.
-# This can effect all parts of the output.
-# In this case, we can see that all GSDs are slightly longer and that we now detect a gait sequence that was not
-# detected before.
+# Here we increase the window length and overlap. Two sequences that were separate with the default
+# windows now fall within the same 3.5 s gap threshold and merge into one longer sequence.
 
 long_trial_output_modified = GsdIluz(
     window_length_s=5, window_overlap=0.8
