@@ -63,6 +63,8 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
     With fewer than two candidates, correction is skipped and smoothed heights are retained. These selection and
     correction details are implementation choices, not procedures established by the cited studies.
     Normalization of unbiased autocovariance does not guarantee values within [-1, 1]; outputs are not clipped.
+    Empty, constant or non-finite axes and axes too short for the symmetric smoothing windows yield NaNs.
+    Missing peaks yield NaNs for the corresponding metrics.
     Short or irregular bouts can yield ambiguous periods, and ratio-based asymmetry is sensitive to small denominators.
 
     Autocovariance smoothing uses an odd centered moving average with shrinking symmetric edge windows.
@@ -141,8 +143,8 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
         ax_direction = axis.split("_")[1]
         step_reg = stride_reg = asym_mn = sym_k = asym_g = np.nan
         distance = int(sampling_rate_hz / 4)
-        try:
-            n = len(signal)
+        n = len(signal)
+        if n >= 3 and np.isfinite(signal).all() and signal.min() != signal.max():
             x = signal - signal.mean()
             norm = n - np.abs(np.arange(-n + 1, n))
             c = correlate(x, x, mode="full") / norm
@@ -168,9 +170,6 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
                 asym_mn = abs(1 - step_reg / stride_reg)
                 sym_k = abs(step_reg - stride_reg) / np.mean([step_reg, stride_reg])
                 asym_g = (stride_reg + step_reg) / 2 if axis == "acc_ml" else (stride_reg - step_reg) / 2
-
-        except (IndexError, ValueError):
-            pass
 
         result = {
             f"step_regularity_{ax_direction}": step_reg,
@@ -295,6 +294,9 @@ def _matlab_smooth_moving_ave(y: np.ndarray, span: int) -> np.ndarray:
     e = np.minimum(i + half_span + 1, n)
     mask_early = i < half_span
     e[mask_early] = 2 * i[mask_early] + 1
+    if np.any(e > n):
+        # The growing edge windows extend beyond the available autocovariance lags.
+        return np.full(n, np.nan)
     s = np.maximum(0, i - half_span)
     mask_late = i >= (n - half_span)
     s[mask_late] = np.maximum(0, 2 * i[mask_late] - n + 1)
