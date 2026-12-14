@@ -355,6 +355,15 @@ class TestFullPipelineEdgeCases:
         ).run(dataset)
 
         if retain:
+            windows = list(pipeline.iter_preprocessed_gs())
+            assert [gs.id for gs, _ in windows] == [42, 7]
+            assert windows[1].data is pipeline.preprocessed_data_per_gs_[7]
+            query = pd.DataFrame({"start": [160], "end": [200]}, index=["query"])
+            [(region, window)] = pipeline.iter_preprocessed_gs(intersections=query)
+            assert (region.id, region.start, region.end) == ("query", 160, 200)
+            pd.testing.assert_frame_equal(window, to_body_frame(nominal.data_ss.iloc[160:200]))
+            with pytest.raises(ValueError, match="Overlapping GS IDs.*42, 7"):
+                list(pipeline.iter_preprocessed_gs(intersections=query.assign(start=140)))
             assert list(pipeline.preprocessed_data_per_gs_) == [42, 7]
             pd.testing.assert_frame_equal(
                 pipeline.preprocessed_data_per_gs_[7], to_body_frame(nominal.data_ss.iloc[150:])
@@ -502,6 +511,63 @@ class TestFullPipelineEdgeCases:
 
         assert result.reorientation_result[0].family == "ml_up"
         assert result.stride_length_per_sec["stride_length_m"].iloc[0] == pytest.approx(9.81)
+
+
+class TestIterPreprocessedGs:
+    @pytest.fixture
+    def pipeline(self):
+        return _minimal_pipeline(retain_intermediate_results=True).run(_sensor_frame_test_dataset())
+
+    def test_intersections_preserve_order_ids_and_samples(self, pipeline):
+        turns = pd.DataFrame(
+            {"start": [20, 0, 10], "end": [30, 20, 25]},
+            index=pd.MultiIndex.from_tuples([(0, 2), (0, 0), (0, 1)], names=["gs_id", "turn_id"]),
+        )
+        windows = list(pipeline.iter_preprocessed_gs(intersections=turns))
+        assert [region.id for region, _ in windows] == turns.index.tolist()
+        for (region, data), (_, start, end) in zip(windows, turns.itertuples(), strict=True):
+            assert (region.start, region.end, region.id_origin) == (start, end, None)
+            pd.testing.assert_frame_equal(data, pipeline.preprocessed_data_per_gs_[0].iloc[start:end])
+        assert list(pipeline.iter_preprocessed_gs(intersections=turns.iloc[:0])) == []
+
+    def test_no_retention(self):
+        pipeline = _minimal_pipeline(retain_intermediate_results=False).run(_sensor_frame_test_dataset())
+        with pytest.raises(RuntimeError, match="retain_intermediate_results=True"):
+            list(pipeline.iter_preprocessed_gs())
+
+    @pytest.mark.parametrize("start,end", [(-1, 4), (290, 301), (301, 310)])
+    def test_validate_all_before_yielding(self, pipeline, start, end):
+        wbs = pd.DataFrame({"start": [0, start], "end": [10, end]}, index=["ok", "invalid"])
+        with pytest.raises(ValueError, match="invalid.*not fully contained"):
+            next(pipeline.iter_preprocessed_gs(intersections=wbs))
+
+    @pytest.mark.parametrize("start,end", [(5, 3), (0.5, 3), (None, 3)])
+    def test_invalid_bounds(self, pipeline, start, end):
+        with pytest.raises(ValueError, match="Intersection"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [start], "end": [end]})))
+
+    def test_duplicate_ids(self, pipeline):
+        duplicated = pd.concat([pipeline.gs_list_] * 2)
+        with pytest.raises(ValueError, match="unique"):
+            list(pipeline.iter_preprocessed_gs(intersections=duplicated))
+
+    def test_ambiguous_intersection(self, pipeline):
+        pipeline.gs_list_ = pd.DataFrame({"start": [0, 5], "end": [20, 25]}).rename_axis("gs_id")
+        with pytest.raises(ValueError, match="multiple regions"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [5], "end": [20]})))
+
+    def test_empty_gs_list(self, pipeline):
+        pipeline.gs_list_ = pipeline.gs_list_.iloc[:0]
+        pipeline.preprocessed_data_per_gs_ = {}
+        assert list(pipeline.iter_preprocessed_gs()) == []
+        with pytest.raises(ValueError, match="not fully contained"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [0], "end": [1]})))
+
+    def test_universal(self, pipeline):
+        universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(_sensor_frame_test_dataset())
+        [(region, data)] = universal.iter_preprocessed_gs()
+        assert region.id == 0
+        pd.testing.assert_frame_equal(data, pipeline.preprocessed_data_per_gs_[0])
 
 
 class TestIntermediateRetention:

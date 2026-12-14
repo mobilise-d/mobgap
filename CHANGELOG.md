@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `RegionIterator` to collect caller-defined Series result fields into DataFrames while preserving region
   identities and hierarchical parameter labels. Signal preparation and metadata access remain in the caller's loop.
 - Retain the full body-frame signal for each detected gait sequence in `preprocessed_data_per_gs_` when
-  `retain_intermediate_results=True`, including sequences without initial contacts.
+  `retain_intermediate_results=True`, including sequences without initial contacts. Use `iter_preprocessed_gs()`
+  to reuse these signals or pass `intersections` to extract complete walking bouts or turns within individual GSs.
 - Add generic interval-containment and sequence-orientation helpers. Reorientation methods provide static
   `apply_correction(data, correction)` while defining their own correction type; `ReorientationMethodDM` replays
   its gravity/PA rotations, including documented unresolved fallbacks. With per-GS reorientation enabled, the

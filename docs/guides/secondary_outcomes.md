@@ -17,9 +17,12 @@ In addition, the parameters can be summarised across different WB duration categ
 The WB duration categories used for the aggregation were all WBs, WBs > 10 s, WBs 10–30 s, WBs > 30 s, WBs 30–60 s, and WBs > 60 s.
 
 Secondary outcomes are calculated after running the primary pipeline, from its accepted WBs, retained strides
-and raw detected turns. Each individual calculator exposes a Series for one prepared window. `RegionIterator`
-assembles these into tables, and `GenericAggregator` optionally summarizes WB outcomes. Secondary calculations and
-aggregation are independent operations; they are not configured on the primary pipeline. The
+and raw detected turns. Run with `retain_intermediate_results=True` and use `iter_preprocessed_gs()` to
+reuse the body-frame signals. Pass `intersections=pipeline.per_wb_parameters_` or
+`intersections=pipeline.raw_turn_list_` to get complete windows in table order. Every window must fit inside
+one detected GS. Subtract the WB start from the retained stride boundaries before passing them to calculators.
+Each calculator returns a Series for one window. `TypedIterator` collects these results, and `GenericAggregator`
+optionally summarizes WB outcomes. Run both steps after the primary pipeline. The
 {ref}`sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py` example shows the complete flow.
 `DEFAULT_WB_SDMO_CALCULATORS` supplies named prototypes for the WB calculator dictionary.
 
