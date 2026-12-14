@@ -120,6 +120,9 @@ class GsdIluz(BaseGsDetector):
     -----
     Points of deviation from the original implementation and their reasons:
 
+    - Mobgap also merges sequences across short gaps after minimum-duration filtering. The default of 3.5 s
+      matches the Ionescu detectors and covers the 3 s break allowed by default in walking bout assembly.
+      Set ``max_gap_s=0`` to retain the original handling of positive gaps.
     - The order of processing is changed.
       In the original implementation, steps are detected early on in the pipeline and later further thresholds on the
       raw signal are used to discard certain parts of the signal and non-gait.
@@ -174,6 +177,7 @@ class GsdIluz(BaseGsDetector):
     allowed_steps_per_s: tuple[float, float]
     allowed_acc_v_change_per_window: float
     min_gsd_duration_s: float
+    max_gap_s: float
 
     class PredefinedParameters:
         _shared: Final = {
@@ -412,12 +416,13 @@ class GsdIluz(BaseGsDetector):
         # Merge overlapping windows
         gs_list = merge_intervals(gs_list)
 
-        gs_list = pd.DataFrame(gs_list, columns=["start", "end"]).clip(0, len(data))
+        gs_list = np.clip(gs_list, 0, len(data))
 
         # Only bridge gaps between sequences that independently meet the duration threshold.
-        gs_list = gs_list[(gs_list["end"] - gs_list["start"]) / sampling_rate_hz >= self.min_gsd_duration_s]
-
-        merged = self._merge_gait_sequences(gs_list.to_numpy(), sampling_rate_hz=sampling_rate_hz)
+        durations_s = (gs_list[:, 1] - gs_list[:, 0]) / sampling_rate_hz
+        merged = self._merge_gait_sequences(
+            gs_list[durations_s >= self.min_gsd_duration_s], max_gap_s=self.max_gap_s, sampling_rate_hz=sampling_rate_hz
+        )
         return _unify_gs_df(pd.DataFrame(merged, columns=["start", "end"]))
 
     def _count_pa_peaks(

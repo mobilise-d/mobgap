@@ -215,6 +215,10 @@ def test_max_gap_includes_exact_boundary_after_duration_filter(detector):
     assert separate.loc[3, "start"] == 9300
     assert detect(max_gap_s=2.98).loc[2, "end"] == 9001
     assert detect(max_gap_s=2.99).loc[2, "end"] == 10201
+    assert detect(max_gap_s=2.986).loc[2, "end"] == 10201
+    # The second sequence lasts 9.01 s. Filtering it out prevents it from extending the first.
+    longer = detect(min_gsd_duration_s=10)
+    assert longer.loc[longer.start == separate.loc[2, "start"], "end"].item() == 9001
     merged = detect()
     assert merged.loc[2, "end"] == 10201
     assert merged.index.tolist() == list(range(len(merged)))

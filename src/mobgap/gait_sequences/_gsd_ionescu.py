@@ -56,6 +56,7 @@ _gsd_ionescu_docfiller = make_filldoc(
 class _BaseGsdIonescu(BaseGsDetector):
     min_n_steps: int
     active_signal_threshold: float
+    max_gap_s: float
     min_step_margin_s: float
     padding: float
 
@@ -151,7 +152,7 @@ class _BaseGsdIonescu(BaseGsDetector):
             return self
 
         combined_final = self._merge_gait_sequences(
-            combined_final, sampling_rate_hz=self._INTERNAL_FILTER_SAMPLING_RATE_HZ
+            combined_final, max_gap_s=self.max_gap_s, sampling_rate_hz=self._INTERNAL_FILTER_SAMPLING_RATE_HZ
         )
 
         # Convert back to original sampling rate
