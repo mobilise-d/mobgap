@@ -180,6 +180,10 @@ mobilised_pipeline_docfiller = make_filldoc(
         This contains the raw results for each GS, as well as the information about the constrained gs.
         These raw results (inputs and outputs per GS) can be used to test run individual algorithms exactly like they
         were run within the pipeline.
+    preprocessed_data_per_gs_
+        Body-frame signals keyed by gait sequence ID, available when ``retain_intermediate_results=True``.
+        Each entry is the full signal passed to initial contact detection after any per-GS reorientation,
+        before refinement. The frames share data with the pipeline and should be treated as read-only.
     stride_selection_
         The instance of the stride selection algorithm that was run with all of its results.
     wba_

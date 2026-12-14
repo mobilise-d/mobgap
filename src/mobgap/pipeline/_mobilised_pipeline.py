@@ -1,4 +1,5 @@
 import warnings
+from collections.abc import Hashable
 from itertools import combinations
 from types import MappingProxyType
 from typing import Any, Final, Generic, Optional, Self
@@ -101,6 +102,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
     # Algos with results
     gait_sequence_detection_: BaseGsDetector
     gs_iterator_: GsIterator[FullPipelinePerGsResult]
+    preprocessed_data_per_gs_: dict[Hashable, pd.DataFrame]
     stride_selection_: StrideSelection
     wba_: WbAssembly
     dmo_aggregation_: Optional[BaseAggregator]
@@ -223,6 +225,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             "datapoint",
             "gait_sequence_detection_",
             "gs_iterator_",
+            "preprocessed_data_per_gs_",
             "stride_selection_",
             "wba_",
             "dmo_aggregation_",
@@ -389,6 +392,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         action_kwargs: dict[str, Any],
     ) -> GsIterator:
         gs_iterator = GsIterator[FullPipelinePerGsResult]()
+        if self.retain_intermediate_results:
+            self.preprocessed_data_per_gs_ = {}
         # TODO: How to expose the individual algo instances of the algos that run in the loop?
 
         for (gs, gs_data), r in gs_iterator.iterate(imu_data, gait_sequences):
@@ -405,6 +410,9 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                             "correction_applied": [reorient.correction_applied_],
                         }
                     )
+
+                if self.retain_intermediate_results:
+                    self.preprocessed_data_per_gs_[gs.id] = gs_data
 
                 icd = self.initial_contact_detection.reset().detect(gs_data, **action_kwargs)
                 lrc = self.laterality_classification.reset().predict(gs_data, icd.ic_list_, **action_kwargs)

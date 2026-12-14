@@ -261,9 +261,13 @@ class TestFullPipelineEdgeCases:
         ].empty
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
-        pipeline = _minimal_pipeline().run(_sensor_frame_test_dataset())
+        from mobgap.utils.conversions import to_body_frame
+
+        dataset = _sensor_frame_test_dataset()
+        pipeline = _minimal_pipeline().run(dataset)
 
         assert pipeline.gait_sequence_detection_.data_columns_ == tuple(BF_SENSOR_COLS)
+        pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_[0], to_body_frame(dataset.data_ss))
 
     def test_per_gs_reorientation_keeps_gsd_in_sensor_frame_and_downstream_data_in_body_frame(self) -> None:
         pipeline = _minimal_pipeline(per_gs_reorientation=_SensorToBodyFrameReorientation()).run(
@@ -307,10 +311,14 @@ class TestFullPipelineEdgeCases:
         )
         assert hasattr(pipeline, "gs_iterator_") is retain
         if retain:
+            pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_[0], to_body_frame(nominal.data_ss))
             assert pipeline.gait_sequence_detection_.gs_list_.columns.tolist() == ["start", "end"]
+        else:
+            assert not hasattr(pipeline, "preprocessed_data_per_gs_")
 
     @pytest.mark.parametrize("column_ids", [False, True])
-    def test_gs_corrections_keep_original_identifiers_and_recording_intervals(self, column_ids):
+    @pytest.mark.parametrize("retain", [True, False])
+    def test_gs_corrections_keep_original_identifiers_and_recording_intervals(self, column_ids, retain):
         from scipy.spatial.transform import Rotation
 
         from mobgap.re_orientation import get_orientation_for_sequences
@@ -343,9 +351,14 @@ class TestFullPipelineEdgeCases:
             gait_sequence_detection=SplitGsDetector(),
             initial_contact_detection=_EmptyIcDetector(),
             per_gs_reorientation=ReorientationMethodDM(pa_direction_detection_error_type="ignore"),
-            retain_intermediate_results=False,
+            retain_intermediate_results=retain,
         ).run(dataset)
 
+        if retain:
+            assert list(pipeline.preprocessed_data_per_gs_) == [42, 7]
+            pd.testing.assert_frame_equal(
+                pipeline.preprocessed_data_per_gs_[7], to_body_frame(nominal.data_ss.iloc[150:])
+            )
         expected_index = pd.Index([7, 42], name="detector_row") if column_ids else pd.Index([42, 7], name="gs_id")
         pd.testing.assert_index_equal(pipeline.gs_list_.index, expected_index)
         assert pipeline.gs_list_.correction_applied.tolist() == [False, True]
@@ -563,6 +576,7 @@ class TestIntermediateRetention:
         assert first_ref() is None
         assert not hasattr(pipeline, "datapoint")
         assert not hasattr(pipeline, "gs_iterator_")
+        assert not hasattr(pipeline, "preprocessed_data_per_gs_")
 
         # Re-enabling retention on the same object restores the normal debugging API.
         third = _sensor_frame_test_dataset()

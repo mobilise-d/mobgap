@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Original `mobgap.signal_based` imports and the `SDMOAggregator` name remain available as aliases.
 - Add `RegionIterator` to collect caller-defined Series result fields into DataFrames while preserving region
   identities and hierarchical parameter labels. Signal preparation and metadata access remain in the caller's loop.
+- Retain the full body-frame signal for each detected gait sequence in `preprocessed_data_per_gs_` when
+  `retain_intermediate_results=True`, including sequences without initial contacts.
 - Add generic interval-containment and sequence-orientation helpers. Reorientation methods provide static
   `apply_correction(data, correction)` while defining their own correction type; `ReorientationMethodDM` replays
   its gravity/PA rotations, including documented unresolved fallbacks. With per-GS reorientation enabled, the
