@@ -16,7 +16,8 @@ from mobgap.secondary_outcomes.smoothness._log_dimensionless_jerk import LogDime
 from mobgap.secondary_outcomes.stride._stride_parameter_cv import StrideParameterCV
 
 #: Default WB calculator prototypes, keyed by the algorithm names used in result columns.
-#: Copy the mapping to configure a collection, and clone each entry before calculating a prepared window.
+#: Use ``calculator.reset().calculate(...)`` for each bout. To change a preset's parameters,
+#: use ``calculator.clone().set_params(...)`` and put the configured calculator in your own mapping.
 DEFAULT_WB_SDMO_CALCULATORS: Final[Mapping[str, BaseSecondaryOutcomeCalculator]] = MappingProxyType(
     {
         "sample_entropy": SampleEntropy(dim=2, r=0.15, acc_columns=["acc_is"]),

@@ -14,7 +14,7 @@ class Summaries:
 
 def test_custom_series_fields_are_assembled_as_independent_tables():
     regions = pd.DataFrame({"start": [0, 2], "end": [2, 4]}, index=pd.Index(["a", "b"], name="segment"))
-    iterator = RegionIterator(Summaries).clone()
+    iterator = RegionIterator(Summaries)
     for (_region, window), result in iterator.iterate(pd.DataFrame({"signal": [1, 3, 8, 10]}), regions):
         result.statistics = pd.Series({"mean": window.signal.mean(), "peak": window.signal.max()}, name="ignored")
         result.quality = pd.Series({"complete": len(window) == 2})

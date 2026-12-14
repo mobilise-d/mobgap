@@ -41,7 +41,7 @@ class TestDefaultCalculatorCollectionRegression:
 
             result = pd.concat(
                 {
-                    name: calculator.clone()
+                    name: calculator.reset()
                     .calculate(
                         imu_data,
                         sampling_rate_hz=sampling_rate_hz,

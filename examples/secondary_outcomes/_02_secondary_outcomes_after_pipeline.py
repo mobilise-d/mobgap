@@ -23,85 +23,37 @@ We'll use the pipeline for healthy participants. If you've already run one of th
 :ref:`preconfigured pipelines <sphx_glr_auto_examples_pipeline__03_preconfigured_mobilised_pipelines.py>`
 with ``retain_intermediate_results=True`` (the default), you can start at the next section.
 
-.. important::
-    If you enable reorientation, calculate SDMOs on the **reoriented signal**.
-    Slicing the raw recording at the correct WB boundaries would still give you the
-    original sensor axes. The pipeline can apply a different correction to each gait
-    sequence (GS), so even the channel representing vertical acceleration can change
-    within a recording.
-
-    :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs` gives you
-    the body-frame data the pipeline actually used, including any correction.
-    You don't need to estimate or apply the orientation again.
-
-With ``retain_intermediate_results=False``, the pipeline keeps the result tables
-but releases the prepared signals after the run. The tables tell us where each
-bout and turn starts and ends, but the SDMO calculators also need the signal
-between those boundaries. Without it, ``iter_preprocessed_gs()`` raises a
-``RuntimeError`` and you'll need to rerun the pipeline with retention enabled.
+With retention disabled, the pipeline keeps the result tables but releases the signals.
+In that case, ``iter_preprocessed_gs()`` raises a ``RuntimeError`` and you'll need to
+rerun the pipeline with retention enabled.
 """
 
 from mobgap.data import LabExampleDataset
-from mobgap.gait_sequences import GsdIluzAdaptiveGravity
 from mobgap.pipeline import MobilisedPipelineHealthy
-from mobgap.re_orientation import ReorientationMethodDM
 
 short_trial = LabExampleDataset().get_subset(
     cohort="HA", participant_id="001", test="Test11", trial="Trial1"
 )
-
-# %%
-# We'll also enable :ref:`sensor reorientation <reorientation_method_dm>` to show
-# how to reuse the corrected signals. This step is optional. As we have to detect
-# the GSs before we can reorient them, we use a detector that works directly on
-# sensor-frame data. Here we assume the forward axis of the sensor is known.
 pipeline = MobilisedPipelineHealthy(
-    gait_sequence_detection=GsdIluzAdaptiveGravity(),
-    per_gs_reorientation=ReorientationMethodDM(),
-    # Keep the prepared signal for each GS, including any reorientation.
-    # This costs extra memory, but lets us use iter_preprocessed_gs() to
-    # extract the signal for each WB and turn after safe_run() returns.
+    # Keep the prepared signals in memory so we can extract the data for
+    # each walking bout and turn after safe_run() returns.
     retain_intermediate_results=True,
 ).safe_run(short_trial)
 
 # %%
-# From gait sequences to walking bouts
-# ------------------------------------
-# We can get everything we need from the executed pipeline. Let's first look
-# at the sections of the recording for which we have a prepared signal.
+# Selecting the final walking bouts
+# ---------------------------------
+# :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs` returns
+# the body-frame signal for each gait sequence (GS), including any reorientation
+# applied by the pipeline.
+# To get one slice per final WB, we pass the WB table as ``intersections``.
 sampling_rate_hz = pipeline.datapoint.sampling_rate_hz
-pipeline.gs_list_.filter(items=["start", "end", "correction_applied"])
-
-# %%
-# Here ``correction_applied`` is false for all GSs. We deliberately use the
-# same iterator whether a correction was necessary or not. If you enabled
-# reorientation, you can inspect ``pipeline.gs_list_["orientation"]`` as well.
-# The flag alone doesn't tell you whether the orientation could be resolved.
-#
-# Without arguments, ``iter_preprocessed_gs()`` gives us one signal per row
-# of this table.
-#
-# For our analysis we want one result per accepted WB. The pipeline can discard
-# strides or split a GS into several WBs, so let's look at the WB boundaries.
 wbs = pipeline.per_wb_parameters_
 wbs[["start", "end", "duration_s"]]
 
 # %%
-# We get four WBs here. INDIP identified six in the same trial. In particular,
-# the reference WB 2 we used in the previous example starts at sample 3853.
-# It overlaps the detected WB 1, which starts at 3975. The IDs are local to
-# each table, so joining the two tables on ``wb_id`` would pair unrelated bouts.
-#
-# Passing this table as ``intersections`` gives us one slice per WB, in table
-# order. Let's take just the first one to see what the iterator returns.
-first_wb, first_signal = next(pipeline.iter_preprocessed_gs(intersections=wbs))
-first_wb, first_signal.shape
-
-# %%
-# The first WB starts at sample 398 and ends just before sample 1172.
-# That gives us 774 samples, including any turns and gaps between strides.
-# The signal keeps its original index, so use ``iloc`` for positions within
-# the slice. Treat the signal as read-only, as it can share data with the pipeline.
+# WB IDs are local to each table. Use the pipeline's IDs to look up the
+# corresponding strides, even if you have reference data for the same trial.
 #
 # .. note:: Each requested interval has to fit entirely within one GS. If any
 #           interval crosses a GS boundary, the iterator raises a ``ValueError``
@@ -110,110 +62,71 @@ first_wb, first_signal.shape
 #           (``max_break_s``) lets it join strides across a gap that the GS
 #           detector kept separate (``max_gap_s``).
 #
-# Selecting the calculators
-# -------------------------
-# We can try different sets of calculators on the same pipeline results.
-# Let's start with the collection of WB calculators provided by mobgap.
+# Calculating outcomes for each walking bout
+# ------------------------------------------
+# We'll use the default collection of WB calculators. If you only need the
+# RMS, you can select just that entry with ``{"rms": DEFAULT_WB_SDMO_CALCULATORS["rms"]}``.
+import pandas as pd
+
 from mobgap.secondary_outcomes import DEFAULT_WB_SDMO_CALCULATORS
 
-wb_calculators = dict(DEFAULT_WB_SDMO_CALCULATORS)
+wb_calculators = DEFAULT_WB_SDMO_CALCULATORS
 list(wb_calculators)
 
 # %%
-# This is just a dictionary of configured algorithms. The keys will become
-# column labels in our result. Let's try one of them on the first WB.
-rms = wb_calculators["rms"].clone().calculate(first_signal)
-rms.signal_based_parameters_["rms_acc_is"]
+# Some of these calculators also need the strides belonging to each WB.
+# Have a look at the sample positions for the first few strides.
+pipeline.per_stride_parameters_[["start", "end"]].head()
 
 # %%
-# We get about 1.87 m/s². To calculate only these RMS measures for all bouts,
-# you could use ``wb_calculators = {"rms": wb_calculators["rms"]}`` below.
-# You can also add your own configured calculators to the copy. We'll keep the
-# full collection, including the calculators that need stride information.
+# The stride positions refer to the full recording. In the signal returned
+# by the iterator, position zero is the start of the WB. We therefore
+# subtract the WB start from both stride boundaries on a copy of the table.
 #
-# Matching strides to the signal
-# ------------------------------
-# The iterator gives us the ID of the WB, so we can use it to look up exactly
-# the strides the pipeline retained for this bout.
-pipeline.per_stride_parameters_.loc[first_wb.id, ["start", "end"]].head()
-
-# %%
-# The first stride runs from sample 398 to 530 in the recording. In our slice
-# it starts at position 0 and ends at 132. This is easy to miss, in particular
-# because 398 and 530 would also be valid positions in the 774-sample slice.
-# We'd simply be looking at the wrong part of the signal.
-#
-# Collecting one row per walking bout
-# -----------------------------------
-# We'll use :class:`~tpcp.misc.TypedIterator` to collect the results. If you have
-# used the :ref:`gait sequence iterator <gs_iterator_example>` before, the pattern
-# should look familiar. We define a small dataclass with the fields we want to
-# store for each iteration. Here we only need one Series per bout.
-from dataclasses import dataclass
-
-import pandas as pd
-from tpcp.misc import TypedIterator
-
-
-@dataclass
-class OutcomeResult:
-    parameters: pd.Series
-
-
-# %%
-# We can pass the same three inputs to every WB calculator. Each calculator
-# uses the inputs it needs and accepts the others as extra keyword arguments.
-# As ``calculate`` stores the result on the instance, we clone the configured
-# algorithms for each bout.
-wb_iterator = TypedIterator(OutcomeResult)
-for (wb, prepared), result in wb_iterator.iterate(
-    pipeline.iter_preprocessed_gs(intersections=wbs)
-):
+# Each iteration gives us the WB with its original ID and the signal for
+# that WB. We use ``reset()`` to get a fresh instance of each calculator
+# with the same settings for every bout.
+# Each calculator uses the inputs it needs and ignores the remaining arguments.
+wb_rows = []
+for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
     strides = pipeline.per_stride_parameters_.loc[wb.id].copy()
-    # This is essential. All calculators that use stride boundaries expect
-    # positions relative to this WB, while the pipeline reports recording positions.
+    # Essential here. Stride positions must be relative to the WB, whereas
+    # the pipeline reports them relative to the start of the recording.
     strides.loc[:, ["start", "end"]] -= wb.start
 
     parameters = {}
     for name, calculator in wb_calculators.items():
-        calculated = calculator.clone().calculate(
-            prepared, sampling_rate_hz=sampling_rate_hz, stride_list=strides
+        calculated = calculator.reset().calculate(
+            signal, sampling_rate_hz=sampling_rate_hz, stride_list=strides
         )
         parameters[name] = calculated.signal_based_parameters_
-    result.parameters = pd.concat(parameters, names=["algorithm", "parameter"])
+    wb_rows.append(pd.concat(parameters, names=["algorithm", "parameter"]))
 
 # %%
-# ``results_.parameters`` contains the Series in iteration order. We can use
-# the original WB index to turn them into a table. Let's select just the RMS
-# columns so we can compare the first row with our earlier calculation.
-per_wb_sdmos = pd.DataFrame(wb_iterator.results_.parameters, index=wbs.index)
+# The iterator yields one slice per row of ``wbs``, in the same order. We can
+# reuse its index and select results by calculator and parameter name.
+per_wb_sdmos = pd.DataFrame(wb_rows, index=wbs.index)
 per_wb_sdmos["rms"]
 
 # %%
-# The first value in ``rms_acc_is`` is the 1.87 m/s² we calculated above.
-# As both tables use the same WB IDs we can also place this column directly
-# next to the primary outcomes.
+# The shared WB index lets us put vertical acceleration RMS next to the
+# duration of each bout.
 wbs[["duration_s"]].join(per_wb_sdmos["rms"][["rms_acc_is"]])
 
 # %%
 # Summarizing walking bouts
 # -------------------------
-# We'd also like a single value for vertical acceleration RMS across WBs.
-# If we only need the median, we can calculate it directly.
-per_wb_sdmos["rms", "rms_acc_is"].median()
-
-# %%
-# This gives us about 1.96 m/s². Each of the four WBs contributes one value,
-# regardless of its duration. If we also want the usual summaries for different
-# bout durations, we can use :class:`~mobgap.aggregation.GenericAggregator`.
+# To summarize the recording, we use :class:`~mobgap.aggregation.GenericAggregator`.
+# It calculates summary statistics across all WBs and within duration groups.
+# Each contributing bout carries the same weight within its group.
 #
-# The default duration groups require a flat table with a ``duration_s`` column. We therefore
-# select one calculator at a time and add the duration from the original WB
-# table. Concatenating the results restores the calculator names.
+# The aggregator expects a flat table. We select one calculator at a time
+# and add ``duration_s`` so the aggregator can assign bouts to duration groups.
+# We then put the calculator names back on the outer column level.
 from mobgap.aggregation import GenericAggregator
 
 summaries = {}
-for name in per_wb_sdmos.columns.get_level_values("algorithm").unique():
+for name in per_wb_sdmos.columns.unique("algorithm"):
     bout_data = per_wb_sdmos[name].join(wbs[["duration_s"]])
     summaries[name] = GenericAggregator().aggregate(bout_data).aggregated_data_
 
@@ -223,10 +136,9 @@ aggregated_sdmos = pd.concat(
 aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
 
 # %%
-# ``all__rms_acc_is__median`` matches our calculation above. The median for
-# ``wb_10`` is about 2.05 m/s² because the first WB lasted only 7.74 seconds
-# and drops out. No WB lasted longer than 30 seconds, hence the missing values
-# for ``wb_30`` and ``wb_60``.
+# Read ``all__rms_acc_is__median`` as the median vertical acceleration RMS
+# across all bouts. Compare the other rows with the durations above. If no
+# bout qualifies for a duration group, its median is missing.
 #
 # For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
 # so recordings with no detected bouts can still be represented. The validity
@@ -235,20 +147,37 @@ aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
 # %%
 # Calculating outcomes for individual turns
 # -----------------------------------------
-# If you're only interested in WB outcomes, you can stop here. For turn
-# outcomes we'll go back to the turns detected in each GS before WB assembly.
-# Let's put the beginning of the first detected turn next to the beginning
-# of the WB it overlaps.
+# The pipeline detects turns before it assembles WBs. To get the complete
+# signal for each turn, we pass the original turn table to the same iterator.
+# We only need one calculator here and we don't need to look up any strides.
+from mobgap.secondary_outcomes import TurnKinematics
+
 turns = pipeline.raw_turn_list_
-pd.concat({"First turn": turns.iloc[0], "Second WB": wbs.iloc[1]}, axis=1).loc[
-    ["start", "end"]
-]
+turn_rows = []
+for turn, signal in pipeline.iter_preprocessed_gs(intersections=turns):
+    calculated_turn = TurnKinematics().calculate(
+        signal, sampling_rate_hz=sampling_rate_hz
+    )
+    turn_rows.append(calculated_turn.signal_based_parameters_)
 
 # %%
-# The turn starts at sample 3934, but the WB only starts at 3975. Had we
-# looked for this turn within the WB, we'd have cut off the first 41 samples.
-# Let's look at the actual signal we would lose. We can pass just the first
-# row of the turn table to the same method we used for the WBs.
+# We'll keep the same column layout as for the WBs so we can select all
+# turn parameters with ``per_turn_sdmos["turn"]``.
+per_turn_sdmos = pd.concat(
+    {"turn": pd.DataFrame(turn_rows, index=turns.index)},
+    axis=1,
+    names=["algorithm", "parameter"],
+)
+per_turn_metadata = turns
+per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
+
+# %%
+# The ``(gs_id, turn_id)`` index links each result to the original direction
+# and duration. Keep the duration alongside the smoothness score, as the
+# score depends on the length of the turn.
+#
+# To see why we use a separate loop, let's plot the first turn and mark
+# the start of the WB it overlaps.
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -256,7 +185,12 @@ first_turn, turn_signal = next(
     pipeline.iter_preprocessed_gs(intersections=turns.head(1))
 )
 time_s = np.arange(len(turn_signal)) / sampling_rate_hz
-wb_start_s = (wbs.iloc[1].start - first_turn.start) / sampling_rate_hz
+overlapping_wbs = wbs[
+    (wbs.start < first_turn.end) & (wbs.end > first_turn.start)
+]
+wb_start_s = (
+    overlapping_wbs.iloc[0].start - first_turn.start
+) / sampling_rate_hz
 
 fig, ax = plt.subplots(figsize=(7, 3))
 ax.plot(time_s, turn_signal["gyr_is"], color="C0")
@@ -268,40 +202,9 @@ fig.tight_layout()
 plt.show()
 
 # %%
-# Look at the lowest point of the blue line. It falls in the shaded area,
-# during the first 0.41 s of the turn. Cutting the turn at the WB boundary
-# would actually remove the peak we're trying to measure.
-# A detected turn can even fall entirely outside the accepted WBs.
-#
-# This is why we use a second loop over the original turns. The only change
-# to the iterator call is the table we pass as ``intersections``. This time
-# we only need the signal and sampling rate. We'll keep the same two column
-# levels as before so we can select results in the same way.
-from mobgap.secondary_outcomes import TurnKinematics
-
-turn_iterator = TypedIterator(OutcomeResult)
-for (turn, prepared), result in turn_iterator.iterate(
-    pipeline.iter_preprocessed_gs(intersections=turns)
-):
-    calculated_turn = TurnKinematics().calculate(
-        prepared, sampling_rate_hz=sampling_rate_hz
-    )
-    result.parameters = pd.concat(
-        {"turn": calculated_turn.signal_based_parameters_},
-        names=["algorithm", "parameter"],
-    )
-
-per_turn_sdmos = pd.DataFrame(
-    turn_iterator.results_.parameters, index=turns.index
-)
-per_turn_metadata = turns
-per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
-
-# %%
-# Here the index is ``(gs_id, turn_id)``. We can look up the direction and
-# duration of the first turn and see its peak angular velocity of about
-# 122 degrees/s on the same row. Keep the duration with the smoothness score,
-# as the score depends on the length of the turn.
+# The shaded part of the signal falls outside the WB. Cutting the turn at
+# the WB boundary would remove the peak we're trying to measure. A detected
+# turn can even fall entirely outside the accepted WBs.
 #
 # Adding the results to your generation script
 # --------------------------------------------

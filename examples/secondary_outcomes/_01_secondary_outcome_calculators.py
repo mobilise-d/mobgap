@@ -45,7 +45,7 @@ reference = short_trial.reference_parameters_relative_to_wb_
 reference.wb_list[["start", "end", "n_strides"]]
 
 # %%
-# We'll use WB 2, as it contains both straight walking and turns. The start and end
+# We'll select a bout that contains both straight walking and turns. The start and end
 # of the WB refer to the full recording. We can use them directly with ``iloc``.
 #
 # The sensor was mounted in the expected orientation, so we can use
@@ -83,20 +83,20 @@ rms.calculate(data_in_wb_bf)
 rms.signal_based_parameters_
 
 # %%
-# We get a single pandas Series. Each entry describes the entire 12.32 s we
+# We get a single pandas Series. Each entry describes the entire signal we
 # passed to ``calculate``, including the turns. We can use the parameter name
 # to select an individual value.
 rms.signal_based_parameters_["rms_acc_ml"]
 
 # %%
-# At about 1.92 m/s², the side-to-side component has the largest acceleration
-# RMS in this bout. The calculator removes the mean acceleration on each axis
+# Compare ``rms_acc_ml`` with the other acceleration axes. Remember that
+# the calculator removes the mean acceleration on each axis
 # before computing the RMS. This also explains why the vertical RMS is so much
 # smaller than the acceleration due to gravity.
 #
 # If you only need the vertical component, you can set ``acc_columns=["acc_is"]``.
 # Keep all three acceleration axes if you also want the total and the ratios.
-# For example, ``rms_ratio_acc_ml`` is 1.92 divided by the total of about 2.81.
+# For example, ``rms_ratio_acc_ml`` is ``rms_acc_ml`` divided by ``rms_total_acc``.
 #
 # We can use exactly the same data to calculate the standard deviation of each
 # channel and the peak-to-peak range of the acceleration.
@@ -138,8 +138,8 @@ frequency_amplitude.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
 frequency_amplitude.signal_based_parameters_
 
 # %%
-# The dominant vertical peak is at about 1.56 Hz. For the ML axis we get a
-# frequency but no width. Measuring the width requires the spectrum to cross
+# Notice that ``freq_ml`` can have a value even if ``width_ml`` is missing.
+# Measuring the width requires the spectrum to cross
 # half the peak height on both sides within the search band. A missing width
 # therefore tells us something different from a width of zero.
 #
@@ -172,9 +172,9 @@ reference_strides[
 ].head()
 
 # %%
-# The first left stride covers samples 0 to 127. The first right stride already
-# starts at sample 69. This overlap is expected. Use each stride's own exclusive
-# end position when slicing the signal.
+# Compare the end of one stride with the start of the next. Strides of
+# opposite feet overlap, so use each stride's own exclusive end position
+# when slicing the signal.
 #
 # For the coefficient of variation (CV), we only need the values in the stride
 # table. We specify the columns by name, so we can also use our own stride
@@ -188,8 +188,8 @@ stride_level.calculate(data_in_wb_bf, stride_list=reference_strides)
 stride_level.signal_based_parameters_
 
 # %%
-# The speed CV is about 39.7%. We can reproduce this value directly from the
-# 16 reference strides. Both feet contribute to the same estimate.
+# We can reproduce ``cv_speed_mps`` from the reference strides. Both feet
+# contribute to the same estimate.
 speed = reference_strides["speed_mps"]
 100 * speed.std() / speed.mean()
 
@@ -223,7 +223,7 @@ harmonic_ratio_fourier.calculate(data_in_wb_bf, **stride_inputs)
 harmonic_ratio_fourier.signal_based_parameters_
 
 # %%
-# Compare the vertical ratios. We get about 3.07 and 1.13 for the same strides.
+# Compare the vertical ratios. Both estimators use the same strides.
 # When reproducing a published analysis, check which definition was used.
 # For the Fourier variant, each stride also needs more than 40 samples to
 # resolve all 20 harmonics below the Nyquist frequency.
@@ -245,7 +245,7 @@ log_dimensionless_jerk.calculate(
 wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
 
 # %%
-# ``jerk_gyr_is`` covers both turns and all the walking in between. Keep the
+# ``jerk_gyr_is`` covers the whole bout, including turns. Keep the
 # duration alongside each score. Even repeating exactly the same movement over
 # a longer window makes LDLJ more negative.
 #
@@ -265,8 +265,8 @@ rms_jerk_ratio.signal_based_parameters_
 # Turn outcomes
 # -------------
 # So far we have always passed the entire WB to ``calculate``. For turn
-# outcomes we need to make one more cut. Our reference system identified
-# two turns in this bout and gives us their positions relative to its start.
+# outcomes we need to make one more cut. The reference table gives us the
+# start and end of each turn relative to the beginning of the bout.
 reference_turns = reference.turn_parameters.loc[wb_id]
 reference_turns
 
@@ -283,19 +283,19 @@ turn = TurnKinematics().calculate(turn_data, sampling_rate_hz=sampling_rate_hz)
 turn_duration_s, turn.signal_based_parameters_
 
 # %%
-# The slice from 659 up to, but excluding, 711 contains 52 samples at 100 Hz.
-# That's 0.52 s of signal. We use the length of the actual slice here, which
-# differs by one sample from the duration reported by INDIP.
+# We use the length of the actual slice to report the duration of the signal
+# used for the calculation. This can differ slightly from the duration in
+# the reference table.
 #
-# The peak angular velocity is about 50 degrees/s and the magnitude of the signed
-# mean is about 30 degrees/s. Both are positive. We still need the reference
-# table to tell us that this was a right turn.
+# The calculator reports the largest absolute angular velocity and the
+# magnitude of the signed mean. To distinguish left and right turns, use
+# the ``direction`` column in the reference table.
 #
 # The third result, ``turn_smoothness``, is the angular LDLJ for just this
 # turn. Both ``turn_smoothness`` and ``jerk_gyr_is`` use the same yaw signal,
 # but only the latter includes the rest of the WB. If we had passed the
 # entire bout to ``TurnKinematics``, we would have obtained a single value
-# covering both turns and the walking between them.
+# covering all the turns and the walking between them.
 #
 # In the :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`
 # we'll replace the reference intervals with detected bouts, strides and turns

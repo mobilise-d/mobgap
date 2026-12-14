@@ -65,9 +65,7 @@ reflect how the estimates were produced.
 
 ### Two ways to calculate the harmonic ratio
 
-In the single-bout example, we get a vertical harmonic ratio of about 3.07 with the peak/trough
-method and 1.13 with the Fourier method. Both use the same signal and exactly the same strides.
-
+Two estimators can give different harmonic ratios even when applied to the same signal and strides.
 The default peak/trough method averages normalized spectral coefficients across strides before
 forming a ratio. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008) calculates
 a ratio for each stride and averages those ratios. These operations give different weights to
@@ -98,11 +96,10 @@ measured value of zero have different meanings.
 
 ### Turns that cross bout boundaries
 
-In the pipeline example, a turn begins 41 samples before the start of the second accepted WB.
-We still have a measure for the entire turn. Turn detection runs within gait sequences before
-walking bouts are accepted. A detected turn can cross
-a bout boundary or fall outside all accepted bouts. Turns outside detected gait sequences are never
-searched for. A count of these turns therefore describes the detected walking context only.
+Turn detection runs within gait sequences before walking bouts are accepted. A detected turn can
+cross a bout boundary or fall outside all accepted bouts. Cutting a turn at the bout boundary can
+exclude its peak angular velocity, as the pipeline example illustrates. Turns outside detected gait
+sequences are never searched for, so turn counts describe the detected walking context only.
 
 ## Comparing recordings
 

@@ -41,34 +41,29 @@ def test_secondary_outcomes_after_pipeline():
 
     from examples.secondary_outcomes._02_secondary_outcomes_after_pipeline import (
         aggregated_sdmos,
-        first_signal,
-        first_wb,
         per_turn_metadata,
         per_turn_sdmos,
         per_wb_sdmos,
         pipeline,
-        rms,
         turn_signal,
         wb_start_s,
     )
 
-    assert {"orientation", "correction_applied"}.issubset(pipeline.gs_list_.columns)
     assert per_wb_sdmos.columns.names == ["algorithm", "parameter"]
     assert per_turn_sdmos.columns.names == ["algorithm", "parameter"]
     assert_index_equal(per_wb_sdmos.index, pipeline.per_wb_parameters_.index)
     assert_index_equal(per_turn_sdmos.index, pipeline.raw_turn_list_.index)
     assert_frame_equal(per_turn_metadata, pipeline.raw_turn_list_)
     # This trial has detected turns extending outside accepted WBs. Keep them as complete turn windows.
-    assert per_turn_metadata.loc[(1, 0), "start"] < pipeline.per_wb_parameters_.loc[1, "start"]
-    assert wb_start_s == pytest.approx(0.41)
+    first_turn = per_turn_metadata.iloc[0]
+    assert 0 < wb_start_s < first_turn.duration_s
     yaw = turn_signal["gyr_is"].abs()
     assert yaw.argmax() / pipeline.datapoint.sampling_rate_hz < wb_start_s
-    assert per_turn_sdmos.loc[(1, 0), ("turn", "turn_peak_ang_vel")] == pytest.approx(yaw.max())
-    assert len(turn_signal) == per_turn_metadata.loc[(1, 0), "end"] - per_turn_metadata.loc[(1, 0), "start"]
+    assert per_turn_sdmos.loc[first_turn.name, ("turn", "turn_peak_ang_vel")] == pytest.approx(yaw.max())
+    assert len(turn_signal) == first_turn.end - first_turn.start
+    first_wb, first_signal = next(pipeline.iter_preprocessed_gs(intersections=pipeline.per_wb_parameters_))
     assert len(first_signal) == first_wb.end - first_wb.start
-    assert per_wb_sdmos.loc[first_wb.id, ("rms", "rms_acc_is")] == pytest.approx(
-        rms.signal_based_parameters_["rms_acc_is"]
-    )
+    assert per_wb_sdmos.loc[first_wb.id, ("rms", "rms_acc_is")] == pytest.approx(first_signal["acc_is"].std(ddof=0))
     assert (per_wb_sdmos["rms", "rms_acc_is"] > 0).all()
     assert (per_turn_sdmos["turn", "turn_peak_ang_vel"] > 0).all()
     assert aggregated_sdmos.columns.names == ["algorithm", "parameter"]
