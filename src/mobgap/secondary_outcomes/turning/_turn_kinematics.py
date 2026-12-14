@@ -18,8 +18,8 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     The caller supplies correctly oriented body-frame data containing exactly the turn to analyze. No turn table,
     interval selection, metadata assembly, WB percentage or averaging across turns is performed here.
     ``turn_mean_ang_vel`` is abs(mean(yaw)), while ``turn_peak_ang_vel`` is max(abs(yaw)), both in degrees/s.
-    ``turn_smoothness`` is angular LDLJ for yaw over this full window. With all three body-frame gyroscope
-    axes present, ``turn_smoothness_norm`` also measures smoothness of the full angular velocity vector.
+    ``turn_smoothness`` is angular LDLJ for yaw over this full window.
+    ``turn_smoothness_norm`` uses all available body-frame gyroscope axes. With yaw alone, the two scores coincide.
     Negative values are expected. Smoothness requires at least three samples and is undefined for constant yaw.
     Empty data produces an empty Series.
 
@@ -33,12 +33,9 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     ----------
     zero_mean_normalisation
         Subtract the mean of each gyroscope axis before finding the peak for both smoothness scores
-        (default True). During straight walking with little net change in heading, the mean yaw rate
-        over several strides can help estimate a constant gyroscope offset.
-
-        During a turn, the mean yaw rate reflects the change in heading. Subtracting it can reduce the peak
-        and make the same turn appear less smooth. Set this parameter to ``False`` to keep that rotation
-        in the peak. The reported mean and peak yaw velocities are unchanged by this setting.
+        (default True). Use False to match the gyroscope preset of ``LogDimensionlessJerk``. The mean yaw
+        rate reflects the change in heading during a turn. Subtracting it can reduce the peak and make
+        the turn appear less smooth. The reported mean and peak yaw velocities are unchanged.
 
     Other Parameters
     ----------------
@@ -78,14 +75,12 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
             sampling_rate_hz,
             derivative_order=2,
             zero_mean_normalisation=self.zero_mean_normalisation,
-            vector_columns=BF_GYR_COLS,
         )
         out = {
             "turn_mean_ang_vel": np.abs(yaw.mean()),
             "turn_peak_ang_vel": np.max(np.abs(yaw)),
             "turn_smoothness": scores["gyr_is"],
+            "turn_smoothness_norm": norm,
         }
-        if norm is not None:
-            out["turn_smoothness_norm"] = norm
         self.signal_based_parameters_ = pd.Series(out, dtype=float)
         return self

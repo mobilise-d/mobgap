@@ -57,6 +57,5 @@ class TestTurnKinematics:
         assert row.turn_smoothness_norm == pytest.approx(-np.log(5 * 3.35 / (5 * 0.65**2 if center else 6)))
         assert row.turn_peak_ang_vel == 1
         assert row.turn_mean_ang_vel == pytest.approx(0.35)
-        assert (
-            "turn_smoothness_norm" not in calc.calculate(data[["gyr_is"]], sampling_rate_hz=10).signal_based_parameters_
-        )
+        yaw_only = calc.calculate(data[["gyr_is"]], sampling_rate_hz=10).signal_based_parameters_
+        assert yaw_only.turn_smoothness_norm == pytest.approx(yaw_only.turn_smoothness)

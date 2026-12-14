@@ -234,31 +234,28 @@ harmonic_ratio_fourier.signal_based_parameters_
 # sampling rate. Even though we now know where the individual strides are,
 # we keep the whole bout intact, including turns and gaps between strides.
 #
-# We recommend keeping ``zero_mean_normalisation=True`` for acceleration.
-# This removes the constant contribution of gravity from the peak used to
-# normalise jerk. For predominantly straight walking, we recommend the same
-# setting for the gyroscope. Over several strides with little change in
-# heading, we expect the mean yaw rate to be close to zero. Subtracting
-# the mean can then compensate for a small gyroscope offset.
+# Let's start with acceleration (LDLJ-A). The ``acc`` preset selects all three
+# body-frame acceleration axes and sets ``zero_mean_normalisation=True``.
+# Subtracting the mean before finding the peak removes the constant
+# contribution of gravity.
 from mobgap.secondary_outcomes import LogDimensionlessJerk
 
-log_dimensionless_jerk = LogDimensionlessJerk(
-    acc_columns=acc_columns,
-    gyr_columns=gyr_columns,
-    zero_mean_normalisation=True,
-)
 wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
-log_dimensionless_jerk.calculate(
-    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
-)
-wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
+ldlj_acc = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.acc)
+ldlj_acc.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
+wb_duration_s, ldlj_acc.signal_based_parameters_
 
 # %%
-# Alongside the individual axes, we get ``jerk_acc_norm`` and ``jerk_gyr_norm``
-# because we passed all three axes for each sensor. The normalisation setting
-# applies to both sensors. If you want to use different settings, pass
-# ``acc_columns`` and ``gyr_columns`` to separate instances of the calculator.
+# In addition to the individual axes, ``jerk_acc_norm`` describes the movement
+# across all the axes we selected.
 #
+# For angular velocity (LDLJ-V), we use a second instance. The ``gyr`` preset
+# sets ``zero_mean_normalisation=False`` so we keep the full peak angular velocity.
+ldlj_gyr = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.gyr)
+ldlj_gyr.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
+wb_duration_s, ldlj_gyr.signal_based_parameters_
+
+# %%
 # ``jerk_gyr_is`` covers the whole bout, including turns. Keep the
 # duration alongside each score. Even repeating exactly the same movement over
 # a longer window makes LDLJ more negative.
@@ -289,11 +286,8 @@ reference_turns
 # parameters for the entire signal we pass in. We therefore have to cut out
 # the turn ourselves.
 #
-# During a turn, the mean yaw rate reflects how much we change direction.
-# Subtracting it can reduce the peak used to normalise jerk and make the
-# turn appear less smooth. When analysing turns, we therefore recommend
-# setting ``zero_mean_normalisation=False`` for the gyroscope.
-# ``TurnKinematics`` only uses gyroscope data.
+# During a turn the mean yaw rate reflects the change in heading. This is
+# why we keep the mean when finding the peak angular velocity for LDLJ-V.
 from mobgap.secondary_outcomes import TurnKinematics
 
 first_turn = reference_turns.iloc[0]

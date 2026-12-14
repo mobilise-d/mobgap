@@ -23,9 +23,8 @@ DEFAULT_WB_SDMO_CALCULATORS: Final[Mapping[str, BaseSecondaryOutcomeCalculator]]
         "sample_entropy": SampleEntropy(dim=2, r=0.15, acc_columns=["acc_is"]),
         "harmonic_ratio": HarmonicRatioPeakTrough(acc_columns=["acc_is", "acc_pa"]),
         "sd_range": StandardDeviationAndRange(),
-        "log_dimensionless_jerk": LogDimensionlessJerk(
-            acc_columns=["acc_is", "acc_ml", "acc_pa"], gyr_columns=["gyr_is", "gyr_ml", "gyr_pa"]
-        ),
+        "log_dimensionless_jerk_acc": LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.acc),
+        "log_dimensionless_jerk_gyr": LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.gyr),
         "rms_jerk_ratio": JerkRMSRatio(),
         "freq_amp_width": SpectralPeakFeatures(acc_columns=["acc_is", "acc_ml", "acc_pa"]),
         "regularity_symmetry": GaitRegularityAndSymmetry(),

@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 
@@ -6,7 +7,8 @@ def test_secondary_outcome_calculators(snapshot):
         frequency_amplitude,
         harmonic_ratio,
         harmonic_ratio_fourier,
-        log_dimensionless_jerk,
+        ldlj_acc,
+        ldlj_gyr,
         reference_strides,
         regularity_symmetry,
         rms,
@@ -32,7 +34,8 @@ def test_secondary_outcome_calculators(snapshot):
     snapshot.assert_match(harmonic_ratio.signal_based_parameters_.to_frame().T, "harmonic_ratio_sdmo")
     snapshot.assert_match(harmonic_ratio_fourier.signal_based_parameters_.to_frame().T, "harmonic_ratio_fourier_sdmo")
     snapshot.assert_match(sd_range.signal_based_parameters_.to_frame().T, "sd_range_sdmo")
-    snapshot.assert_match(log_dimensionless_jerk.signal_based_parameters_.to_frame().T, "ldlj_sdmo")
+    ldlj = pd.concat([ldlj_acc.signal_based_parameters_, ldlj_gyr.signal_based_parameters_])
+    snapshot.assert_match(ldlj.to_frame().T, "ldlj_sdmo")
     snapshot.assert_match(rms_jerk_ratio.signal_based_parameters_.to_frame().T, "rms_jerk_ratio_sdmo")
 
 
@@ -61,10 +64,12 @@ def test_secondary_outcomes_after_pipeline():
     assert (per_wb_sdmos["rms", "rms_acc_is"] > 0).all()
     assert (per_turn_sdmos["turn", "turn_peak_ang_vel"] > 0).all()
     assert per_turn_sdmos["turn", "turn_smoothness_norm"].notna().all()
-    for parameter in ("jerk_acc_norm", "jerk_gyr_norm"):
-        assert aggregated_sdmos.loc[
-            "all_wbs", ("log_dimensionless_jerk", f"all__{parameter}__median")
-        ] == pytest.approx(per_wb_sdmos["log_dimensionless_jerk", parameter].median())
+    for sensor in ("acc", "gyr"):
+        algorithm = f"log_dimensionless_jerk_{sensor}"
+        parameter = f"jerk_{sensor}_norm"
+        assert aggregated_sdmos.loc["all_wbs", (algorithm, f"all__{parameter}__median")] == pytest.approx(
+            per_wb_sdmos[algorithm, parameter].median()
+        )
     assert aggregated_sdmos.columns.names == ["algorithm", "parameter"]
     assert aggregated_sdmos.loc["all_wbs", ("rms", "all__rms_acc_is__median")] == pytest.approx(
         per_wb_sdmos["rms", "rms_acc_is"].median()

@@ -1,6 +1,8 @@
 """LogDimensionlessJerk calculation for one prepared window."""
 
-from typing import Any, Optional, Self, Unpack
+from collections.abc import Sequence
+from types import MappingProxyType
+from typing import Any, Final, Optional, Self, Unpack
 
 import pandas as pd
 
@@ -33,14 +35,18 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
             LDLJ\text{-}V = -\ln\left(\frac{T^3}{\omega_{peak}^2}\int_0^T
             \left(\frac{d^2\omega}{dt^2}\right)^2 dt\right)
 
-    Here, :math:`T` is the duration of the signal. By default, :math:`x_{peak} = \max |x - \bar{x}|`.
-    With ``zero_mean_normalisation=False``, :math:`x_{peak} = \max |x|`. Only the peak calculation changes.
+    Here, :math:`T` is the duration of the signal. The acceleration preset uses
+    :math:`a_{peak} = \max |a - \bar{a}|` to remove a constant gravity projection from the peak.
+    The gyroscope preset uses :math:`\omega_{peak} = \max |\omega|` [1]_. During a turn, the mean yaw
+    rate reflects the change in heading. Subtracting it can reduce the peak and make the turn appear less smooth.
 
-    Each available selected axis gives one score, e.g. ``jerk_gyr_is``. Selecting all three anatomical axes
-    (IS, ML, PA) of a sensor also gives ``jerk_acc_norm`` or ``jerk_gyr_norm`` if all three are present.
-    For these scores we sum the squared derivatives of the three components and use the largest Euclidean
-    norm across samples as the peak. With centering enabled, we subtract each component's mean first.
-    This captures changes in direction even when the magnitude stays constant.
+    Each available selected axis gives one score, e.g. ``jerk_gyr_is``. For each sensor we also calculate
+    ``jerk_acc_norm`` or ``jerk_gyr_norm`` across all selected columns present in the data. With one axis,
+    this equals its individual score. Missing columns are skipped. Check that the same axes are available
+    when comparing recordings.
+
+    For the vector score we sum the squared derivatives of the components and use the largest Euclidean
+    norm across samples as the peak. This captures changes in direction even when the magnitude stays constant.
     The result is dimensionless and independent of the unit of the signal (g or m/s², deg/s or rad/s).
 
     The post-processing example uses the full accepted walking bout, including turns and gaps between retained strides.
@@ -49,6 +55,9 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     and nonfinite normalization yield NaN. Values may be negative and are dimensionless natural logarithms.
 
     .. warning::
+
+        The definitions in [1]_ were developed for discrete movements. Their validity for rhythmic
+        movements such as continuous walking has not been established.
 
         Duration can dominate smoothness differences when comparing bouts of different lengths. Repeating the same
         1 Hz motion for 5, 10 and 20 s changes acceleration LDLJ from approximately -6.20 to -7.59 to -8.97, and angular
@@ -59,19 +68,14 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     Parameters
     ----------
     acc_columns
-        Name of the accelerometer signal columns for which LDLJ-A will be calculated.
+        Columns for LDLJ-A. Use ``PredefinedParameters.acc`` for all three body-frame acceleration axes.
     gyr_columns
-        Name of the gyroscope signal columns for which LDLJ-V will be calculated.
+        Columns for LDLJ-V. Use ``PredefinedParameters.gyr`` for all three body-frame gyroscope axes.
 
     zero_mean_normalisation
-        Subtract the mean of each selected axis before finding the peak (default True).
-        For acceleration, this removes a constant gravity projection. For straight walking over several
-        strides with little net change in heading, we expect the mean yaw rate to be close to zero.
-        Subtracting the mean can then compensate for a constant gyroscope offset.
-
-        During a turn, the mean yaw rate reflects the change in heading. Subtracting it can reduce the
-        peak and make the same turn appear less smooth. To use the peak definitions in [1]_, run separate
-        instances with ``True`` for acceleration and ``False`` for angular velocity.
+        If True (default), subtract each column's mean before finding the peak. This applies to both
+        sensors and leaves the derivatives unchanged. Use separate instances to apply different settings
+        to acceleration and angular velocity, as in the ``acc`` and ``gyr`` presets.
 
     Other Parameters
     ----------------
@@ -90,10 +94,16 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
 
     """
 
+    class PredefinedParameters:
+        """Body-frame axes and peak normalisation for LDLJ-A and LDLJ-V. Use one preset per instance."""
+
+        acc: Final = MappingProxyType({"acc_columns": tuple(BF_ACC_COLS), "zero_mean_normalisation": True})
+        gyr: Final = MappingProxyType({"gyr_columns": tuple(BF_GYR_COLS), "zero_mean_normalisation": False})
+
     def __init__(
         self,
-        acc_columns: Optional[list[str]] = None,
-        gyr_columns: Optional[list[str]] = None,
+        acc_columns: Optional[Sequence[str]] = None,
+        gyr_columns: Optional[Sequence[str]] = None,
         *,
         zero_mean_normalisation: bool = True,
     ) -> None:
@@ -119,9 +129,9 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
         self.signal_based_parameters_ = pd.Series(dtype=float)
 
         out = {}
-        for columns, derivative_order, axes, sensor in (
-            (self.acc_columns, 1, BF_ACC_COLS, "acc"),
-            (self.gyr_columns, 2, BF_GYR_COLS, "gyr"),
+        for columns, derivative_order, sensor in (
+            (self.acc_columns, 1, "acc"),
+            (self.gyr_columns, 2, "gyr"),
         ):
             available = [column for column in dict.fromkeys(columns or []) if column in data.columns]
             if not available:
@@ -131,11 +141,9 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
                 sampling_rate_hz,
                 derivative_order,
                 zero_mean_normalisation=self.zero_mean_normalisation,
-                vector_columns=axes,
             )
             out.update({f"jerk_{column}": value for column, value in values.items()})
-            if norm is not None:
-                out[f"jerk_{sensor}_norm"] = norm
+            out[f"jerk_{sensor}_norm"] = norm
 
         if out:
             self.signal_based_parameters_ = pd.Series(out, dtype=float)

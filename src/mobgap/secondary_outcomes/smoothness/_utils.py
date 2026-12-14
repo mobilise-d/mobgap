@@ -1,7 +1,5 @@
 """Numerical jerk calculations shared by smoothness and turn outcomes."""
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -23,27 +21,23 @@ def _log_dimensionless_jerk(
     derivative_order: int,
     *,
     zero_mean_normalisation: bool,
-    vector_columns: list[str],
-) -> tuple[dict[str, float], Optional[float]]:
-    """Compute LDLJ per column and, for a complete anatomical triad, over the vector."""
+) -> tuple[dict[str, float], float]:
+    """Compute LDLJ per column and over the vector of all supplied columns."""
     names = list(data.columns)
-    include_norm = set(vector_columns).issubset(names)
     if len(data) < 3:
-        return dict.fromkeys(names, np.nan), np.nan if include_norm else None
+        return dict.fromkeys(names, np.nan), np.nan
 
     signal = data.to_numpy(dtype=float)
     duration = (len(signal) - 1) / sampling_rate_hz
     peak_signal = signal - signal.mean(axis=0) if zero_mean_normalisation else signal
     peak = np.max(np.abs(peak_signal), axis=0)
     integral = _integrated_squared_derivative(signal, sampling_rate_hz, derivative_order)
-    if include_norm:
-        # Differentiate each component before combining them. A rotating vector can have constant magnitude.
-        axes = data.columns.get_indexer(vector_columns)
-        peak = np.append(peak, np.linalg.norm(peak_signal[:, axes], axis=1).max())
-        integral = np.append(integral, integral[axes].sum())
+    # Differentiate each component before combining them. A rotating vector can have constant magnitude.
+    peak = np.append(peak, np.linalg.norm(peak_signal, axis=1).max())
+    integral = np.append(integral, integral.sum())
 
     arg = duration ** (2 * derivative_order - 1) * integral / np.where(peak > 0, peak**2, np.nan)
     valid = np.isfinite(arg) & (arg > 1e-12)
     result = np.full_like(arg, np.nan)
     result[valid] = -np.log(arg[valid])
-    return dict(zip(names, result[: len(names)], strict=True)), result[-1] if include_norm else None
+    return dict(zip(names, result[:-1], strict=True)), result[-1]
