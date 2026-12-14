@@ -45,8 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Changed default for gait sequence detection and the healthy pipeline.** `GsdIluz` now merges gaps of up to
-  3.5 seconds after filtering short sequences, matching the Ionescu default. This can change gait sequence
-  boundaries, walking bout counts and downstream gait parameters. Coordinate `max_gap_s` with
+  3.5 seconds after filtering short sequences, matching the Ionescu default. This simplifies downstream
+  processing and sensor reorientation by allowing one orientation correction to cover a walking bout
+  interrupted by short gaps. This can change gait sequence boundaries, walking bout counts and downstream
+  gait parameters. Coordinate `max_gap_s` with
   `MaxBreakCriteria.max_break_s` to avoid walking bouts spanning separate gait sequences.
   To restore previous gap handling, use `GsdIluz(max_gap_s=0)` or
   `MobilisedPipelineHealthy(gait_sequence_detection=GsdIluz(max_gap_s=0))`. For the universal pipeline, use
