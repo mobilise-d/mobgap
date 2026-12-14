@@ -93,6 +93,13 @@ class TestGenericAggregator:
             result.aggregated_data_, pd.DataFrame(index=pd.Index(["P001", "P002"], name="participant_id"))
         )
 
+    def test_empty_expected_groups_preserve_integer_keys_without_measurements(self):
+        data = pd.DataFrame({"participant_id": [2**53 + 1], "wb_id": [0], "duration_s": [3.0]})
+        expected = pd.Index([], dtype=float, name="participant_id")
+        with pytest.warns(UserWarning, match="No valid columns"):
+            result = GenericAggregator(groupby=["participant_id"]).aggregate(data, expected_groups=expected)
+        pd.testing.assert_index_equal(result.aggregated_data_.index, pd.Index(data["participant_id"]))
+
     def test_expected_groups_required_only_when_grouping(self, example_sdmo_data, expected_groups):
         with pytest.raises(ValueError, match="expected_groups.*must be provided"):
             GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data).aggregate(example_sdmo_data)

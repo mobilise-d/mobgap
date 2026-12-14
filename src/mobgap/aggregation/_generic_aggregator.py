@@ -183,8 +183,9 @@ class GenericAggregator(BaseAggregator):
             )
             if expected_index is not None and len(wb_dmos):
                 observed = wb_dmos.reset_index().set_index(groupby).index.dropna().unique()
-                expected_index = observed.union(self._align_expected_categorical_levels(observed, expected_index))
-            self.aggregated_data_ = pd.DataFrame(index=expected_index)
+                self.aggregated_data_ = self._reindex_expected_groups(pd.DataFrame(index=observed), expected_index)
+            else:
+                self.aggregated_data_ = pd.DataFrame(index=expected_index)
             return self
 
         if groupby and not all(col in wb_dmos.reset_index().columns for col in groupby):
