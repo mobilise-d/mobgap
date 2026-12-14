@@ -60,6 +60,11 @@ def test_secondary_outcomes_after_pipeline():
     assert per_wb_sdmos.loc[first_wb.id, ("rms", "rms_acc_is")] == pytest.approx(first_signal["acc_is"].std(ddof=0))
     assert (per_wb_sdmos["rms", "rms_acc_is"] > 0).all()
     assert (per_turn_sdmos["turn", "turn_peak_ang_vel"] > 0).all()
+    assert per_turn_sdmos["turn", "turn_smoothness_norm"].notna().all()
+    for parameter in ("jerk_acc_norm", "jerk_gyr_norm"):
+        assert aggregated_sdmos.loc[
+            "all_wbs", ("log_dimensionless_jerk", f"all__{parameter}__median")
+        ] == pytest.approx(per_wb_sdmos["log_dimensionless_jerk", parameter].median())
     assert aggregated_sdmos.columns.names == ["algorithm", "parameter"]
     assert aggregated_sdmos.loc["all_wbs", ("rms", "all__rms_acc_is__median")] == pytest.approx(
         per_wb_sdmos["rms", "rms_acc_is"].median()

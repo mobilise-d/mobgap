@@ -116,3 +116,42 @@ def test_repeated_motion_changes_ldlj_but_preserves_rms_jerk_ratio(duration, acc
     assert row["jerk_gyr_is"] == pytest.approx(gyr_expected, abs=1e-5)
     ratio = JerkRMSRatio().calculate(data, sampling_rate_hz=100).signal_based_parameters_
     assert ratio["jerk_ratio_ml_is"] == pytest.approx(4.771212547)
+
+
+@pytest.mark.parametrize("center", [True, False])
+def test_vector_ldlj_uses_peak_norm_and_integrated_squared_vector_jerk(center):
+    t = np.arange(11) / 10
+    data = pd.DataFrame(
+        {
+            "acc_is": t,
+            "acc_ml": 1 - t,
+            "acc_pa": 2.0,
+            "gyr_is": t**2,
+            "gyr_ml": 1 - t**2,
+            "gyr_pa": 2.0,
+            "extra": 100 * t,
+        }
+    )
+    row = (
+        LogDimensionlessJerk(
+            acc_columns=["extra", "acc_ml", "acc_is", "acc_pa"],
+            gyr_columns=["gyr_is", "gyr_ml", "gyr_pa"],
+            zero_mean_normalisation=center,
+        )
+        .calculate(data, sampling_rate_hz=10)
+        .signal_based_parameters_
+    )
+    # The two varying axes peak at opposite ends of the window.
+    assert row.jerk_acc_norm == pytest.approx(-np.log(2 / (0.5 if center else 5)))
+    assert row.jerk_gyr_norm == pytest.approx(-np.log(6.7 / (2 * 0.65**2 if center else 5)))
+    assert row.jerk_acc_is == pytest.approx(-np.log(4 if center else 1))
+    assert row.jerk_gyr_is == pytest.approx(-np.log(3.35 / (0.65**2 if center else 1)))
+
+
+def test_partial_or_short_signal_has_no_spurious_vector_score():
+    data = pd.DataFrame({"acc_is": [1.0, 2.0], "acc_ml": [3.0, 4.0], "acc_pa": [2.0, 3.0]})
+    calc = LogDimensionlessJerk(acc_columns=list(data))
+    assert np.isnan(calc.calculate(data, sampling_rate_hz=10).signal_based_parameters_.jerk_acc_norm)
+    assert (
+        "jerk_acc_norm" not in calc.calculate(data.drop(columns="acc_ml"), sampling_rate_hz=10).signal_based_parameters_
+    )

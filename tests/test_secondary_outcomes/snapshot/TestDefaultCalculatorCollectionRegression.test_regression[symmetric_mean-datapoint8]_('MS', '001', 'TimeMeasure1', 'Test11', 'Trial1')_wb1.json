@@ -66,6 +66,10 @@
                 "type":"number"
             },
             {
+                "name":"jerk_acc_norm",
+                "type":"number"
+            },
+            {
                 "name":"jerk_gyr_is",
                 "type":"number"
             },
@@ -75,6 +79,10 @@
             },
             {
                 "name":"jerk_gyr_pa",
+                "type":"number"
+            },
+            {
+                "name":"jerk_gyr_norm",
                 "type":"number"
             },
             {
@@ -237,9 +245,11 @@
             "jerk_acc_is":-8.1147227084,
             "jerk_acc_ml":-7.7392770859,
             "jerk_acc_pa":-7.8513912853,
+            "jerk_acc_norm":-8.4665173041,
             "jerk_gyr_is":-18.1234406262,
             "jerk_gyr_ml":-20.0565025662,
             "jerk_gyr_pa":-19.6285902494,
+            "jerk_gyr_norm":-19.1014612035,
             "jerk_ratio_ml_is":-0.062377252,
             "jerk_ratio_pa_is":-2.7378238694,
             "amplitude_is":0.1228699097,

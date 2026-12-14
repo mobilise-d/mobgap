@@ -46,3 +46,17 @@ class TestTurnKinematics:
         data = pd.DataFrame({"gyr_is": [999.0, *((np.arange(11) / 10) ** 2), 999.0]})
         row = TurnKinematics().calculate(data.iloc[1:12], sampling_rate_hz=10).signal_based_parameters_
         assert row.turn_smoothness == pytest.approx(-np.log(3.35 / 0.65**2))
+
+    @pytest.mark.parametrize("center", [True, False])
+    def test_turn_normalisation_and_vector(self, center):
+        t = np.arange(11) / 10
+        data = pd.DataFrame({"gyr_is": t**2, "gyr_ml": 2 * t**2, "gyr_pa": 1.0})
+        calc = TurnKinematics(zero_mean_normalisation=center)
+        row = calc.calculate(data, sampling_rate_hz=10).signal_based_parameters_
+        assert row.turn_smoothness == pytest.approx(-np.log(3.35 / (0.65**2 if center else 1)))
+        assert row.turn_smoothness_norm == pytest.approx(-np.log(5 * 3.35 / (5 * 0.65**2 if center else 6)))
+        assert row.turn_peak_ang_vel == 1
+        assert row.turn_mean_ang_vel == pytest.approx(0.35)
+        assert (
+            "turn_smoothness_norm" not in calc.calculate(data[["gyr_is"]], sampling_rate_hz=10).signal_based_parameters_
+        )

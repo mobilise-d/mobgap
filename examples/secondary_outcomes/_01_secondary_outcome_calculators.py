@@ -245,6 +245,11 @@ log_dimensionless_jerk.calculate(
 wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
 
 # %%
+# Alongside the individual axes, we get ``jerk_acc_norm`` and ``jerk_gyr_norm``
+# because we passed all three axes for each sensor. To use different peak
+# definitions for acceleration and angular velocity, run the calculator twice,
+# once with just ``acc_columns`` and once with just ``gyr_columns``.
+#
 # ``jerk_gyr_is`` covers the whole bout, including turns. Keep the
 # duration alongside each score. Even repeating exactly the same movement over
 # a longer window makes LDLJ more negative.
@@ -291,11 +296,11 @@ turn_duration_s, turn.signal_based_parameters_
 # magnitude of the signed mean. To distinguish left and right turns, use
 # the ``direction`` column in the reference table.
 #
-# The third result, ``turn_smoothness``, is the angular LDLJ for just this
-# turn. Both ``turn_smoothness`` and ``jerk_gyr_is`` use the same yaw signal,
-# but only the latter includes the rest of the WB. If we had passed the
-# entire bout to ``TurnKinematics``, we would have obtained a single value
-# covering all the turns and the walking between them.
+# Compare ``turn_smoothness`` with ``turn_smoothness_norm``. The first uses
+# only yaw, as we did for ``jerk_gyr_is`` over the whole bout. The second
+# also includes rotation about the other two axes.
+# To keep the mean rotation in the peak used for both scores, use
+# ``TurnKinematics(zero_mean_normalisation=False)``.
 #
 # In the :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`
 # we'll replace the reference intervals with detected bouts, strides and turns

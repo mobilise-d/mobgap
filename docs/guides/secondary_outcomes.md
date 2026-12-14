@@ -53,6 +53,21 @@ length of the individual turn.
 The two RMS jerk ratios behave differently. The common duration factor cancels between axes. Adding turns
 or other movements can still change a ratio by changing the mix of movements in the window.
 
+### The mean yaw rate can be part of the movement
+
+If we walk straight ahead for several strides and end up facing the same direction, we expect the
+mean yaw rate to be close to zero. Subtracting the mean before finding the peak can then help
+remove a constant gyroscope offset. This is the default for LDLJ in mobgap.
+
+During a turn, the mean yaw rate reflects the change in heading. Subtracting it can reduce the peak
+used to normalise jerk and make the same turn appear less smooth. To keep this part of the movement,
+use `zero_mean_normalisation=False` for angular velocity. For acceleration, subtracting the mean
+removes a constant gravity projection. This combination follows the peak definitions in
+[Melendez-Calderon et al. (2021)](https://doi.org/10.3389/fbioe.2020.558771).
+
+For turns, the yaw score describes rotation about the vertical axis. The three-axis score also
+includes movement about the other two axes. Report which signal and peak definition you used.
+
 ### The same stride sequence can give different variability estimates
 
 Stride duration comes from successive initial contacts of the same foot. Missing one contact can turn two
