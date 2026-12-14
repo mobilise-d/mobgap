@@ -16,11 +16,10 @@ from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_
 class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
     """Calculate the retained peak/trough variant of harmonic ratio from acceleration.
 
-    This variant aims to reproduce the original MATLAB harmonic-ratio approach as closely as possible by retaining
-    its spectral peak/trough extraction, amplitude normalization and coefficient averaging. It is provided for
-    continuity with that legacy method. Exact numerical replication of the MATLAB calculator is not guaranteed:
-    Python uses the supplied stride boundaries directly rather than reconstructing or adjusting them from contacts,
-    and its spectral candidate handling differs from the original implementation.
+    This variant follows the MATLAB implementation used during the Clinical Validation Study.
+    It retains the spectral peak and trough extraction, amplitude normalization and averaging of coefficients
+    across strides. Numerical results can differ because the Python implementation uses the supplied stride
+    boundaries directly and handles spectral candidates differently.
 
     Each supplied stride uses its own half-open start/end sample positions relative to the input signal, including
     strides from both feet. No offset subtraction, pairing of starts or endpoint adjustment is performed.
