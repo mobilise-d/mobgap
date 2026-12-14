@@ -134,19 +134,14 @@ mobilised_pipeline_docfiller = make_filldoc(
         Aggregated parameters for each WB.
         This contains "meta parameters" like the number of strides, duration of the WB and the average over all strides
         of cadence, stride length and walking speed (if calculated).
-        With turn detection enabled, ``n_turns`` counts fully contained detections, ``n_overlapping_turns`` counts
-        all detections with positive overlap, and ``turning_percentage`` gives the percentage of WB time spent turning.
-        All three are zero for WBs without turns. See :meth:`~mobgap.wba.WbAssembly.assemble` for the counting rules.
-        The Mobilise-D walking speed validation does not establish accuracy for these turn measures.
+        When turn detection is enabled, :meth:`~mobgap.wba.WbAssembly.assemble` adds turn measures for each WB.
     per_wb_parameter_mask_
         A "valid" mask calculated using the :func:`~mobgap.aggregation.apply_thresholds` function.
         It indicates for each WB which DMOs are valid.
         NaN indicates that the value has not been checked
     aggregated_parameters_
         The final aggregated parameters.
-        With turn detection enabled, :class:`~mobgap.aggregation.MobilisedAggregator` sums both turn counts
-        (``wb_all__n_turns__sum`` and ``wb_all__n_overlapping_turns__sum``). The ``wb_all__turning_percentage``
-        column reports what percentage of the total walking time across all eligible bouts was spent turning.
+        :class:`~mobgap.aggregation.MobilisedAggregator` includes turn measures when available.
         Aggregation uses the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),
