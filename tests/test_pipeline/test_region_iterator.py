@@ -141,30 +141,29 @@ def test_named_and_additional_aggregations_leave_other_fields_indexed():
     assert_frame_equal(iterator.results_.statistics, pd.DataFrame({"peak": [1]}, index=regions.index))
 
 
-@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
 @pytest.mark.parametrize("empty", [False, True])
 def test_pre_cut_windows_keep_the_full_index_and_omit_unset_fields(empty):
     index = pd.MultiIndex.from_tuples([(8, 1), (2, 0)], names=["recording", "event"])
     if empty:
         index = index[:0]
     windows = ((Region(key, 0, 1), pd.DataFrame({"signal": [i]})) for i, key in enumerate(index))
-    iterator = misc.TypedIterator(Summaries, aggregations=partial(aggregate_series, index=index))
+    iterator = misc.TypedIterator(Summaries)
     for (region, window), result in iterator.iterate(windows):
         if region.id == (2, 0):
             result.statistics = pd.Series({"peak": window.signal.max()})
 
     expected = pd.DataFrame(index=index) if empty else pd.DataFrame({"peak": [1]}, index=index[1:])
-    assert_frame_equal(iterator.results_.statistics, expected)
-    assert_frame_equal(iterator.results_.quality, pd.DataFrame(index=index[:0]))
+    tables = aggregate_series(Summaries, iterator.raw_results_, index=index)
+    assert_frame_equal(tables["statistics"], expected)
+    assert_frame_equal(tables["quality"], pd.DataFrame(index=index[:0]))
 
 
-@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
 @pytest.mark.parametrize("labels", [[2, 1], [1], [1, 2, 3], [1, 1]])
 def test_pre_cut_windows_reject_misaligned_index(labels):
-    iterator = misc.TypedIterator(Values, aggregations=partial(aggregate_series, index=pd.Index(labels)))
+    iterator = misc.TypedIterator(Values)
     list(iterator.iterate((Region(key, 0, 1), pd.DataFrame()) for key in [1, 2]))
     with pytest.raises(ValueError, match="region IDs"):
-        _ = iterator.results_
+        aggregate_series(Values, iterator.raw_results_, index=pd.Index(labels))
 
 
 @pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")

@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the shared `DEFAULT_WB_SDMO_CALCULATORS` preset with explicit WB/turn processing and WB aggregation.
   Original `mobgap.signal_based` imports and the `SDMOAggregator` name remain available as aliases.
 - Add `RegionIterator` to collect caller-defined Series result fields into DataFrames while preserving region
-  identities and hierarchical parameter labels. For pre-cut regions, use `mobgap.pipeline.aggregate_series` with
-  versions of `tpcp.misc.TypedIterator` that support callable aggregations.
+  identities and hierarchical parameter labels. For pre-cut regions, use `mobgap.pipeline.aggregate_series` on
+  `raw_results_` or pass it to `tpcp.misc.TypedIterator` on versions supporting callable aggregations.
 - Add generic interval-containment and sequence-orientation helpers. Reorientation methods provide static
   `apply_correction(data, correction)` while defining their own correction type; `ReorientationMethodDM` replays
   its gravity/PA rotations, including documented unresolved fallbacks. With per-GS reorientation enabled, the
