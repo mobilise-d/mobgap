@@ -619,3 +619,17 @@ def test_turning_percentage_weighted_by_valid_duration(original, column):
     assert result.loc[1, column] == 25
     assert result.loc[2, column] == 0
     assert pd.isna(result.loc[3, column])
+
+
+@pytest.mark.parametrize("dtype", ["int8", "uint8", "UInt8", "float64"])
+def test_turning_percentage_with_compact_inputs(dtype):
+    bouts = pd.DataFrame({"duration_s": [10, 30], "turning_percentage": [100, 0]}, dtype=dtype).rename_axis("wb_id")
+    result = MobilisedAggregator().aggregate(bouts).aggregated_data_
+    assert result["wb_all__turning_percentage"].item() == 25
+
+
+@pytest.mark.parametrize("column", ["turning_percentage", "stride_length_m", "walking_speed_mps"])
+def test_missing_duration_for_only_available_measure(column):
+    bouts = pd.DataFrame({column: [1]}).rename_axis("wb_id")
+    with pytest.warns(UserWarning, match="duration_s"), pytest.raises(ValueError, match=rf"{column}.*duration_s"):
+        MobilisedAggregator().aggregate(bouts)

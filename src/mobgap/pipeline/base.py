@@ -134,7 +134,8 @@ mobilised_pipeline_docfiller = make_filldoc(
         Aggregated parameters for each WB.
         This contains "meta parameters" like the number of strides, duration of the WB and the average over all strides
         of cadence, stride length and walking speed (if calculated).
-        When turn detection is enabled, :meth:`~mobgap.wba.WbAssembly.assemble` adds turn measures for each WB.
+        With turn detection enabled, :meth:`~mobgap.wba.WbAssembly.assemble` summarizes detected turns for each WB.
+        See the :ref:`turn detection validation note <mobilised_turn_validation>`.
     per_wb_parameter_mask_
         A "valid" mask calculated using the :func:`~mobgap.aggregation.apply_thresholds` function.
         It indicates for each WB which DMOs are valid.

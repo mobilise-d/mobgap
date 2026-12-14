@@ -51,7 +51,9 @@ class MobilisedAggregator(BaseAggregator):
         The pipelines count only the part of each turn inside the bout and count overlapping time once per bout.
         Bouts with missing or masked percentages or nonpositive durations are excluded from both totals.
         Without eligible walking time the result is missing.
-        The short names for these last two measures are mobgap extensions.
+        If bouts overlap, shared seconds contribute once per bout to walking time and, where applicable,
+        to turning time. The overlapping-turn sum and overall turning percentage are mobgap extensions
+        in both naming modes.
       - Number of walking bouts ["wb_all_sum"/"wb_all__count"]
       - Median duration of walking bouts in s ["wbdur_all_avg"/"wb_all__duration_s__avg"]
       - 90th percentile of duration of walking bouts in s ["wbdur_all_max"/"wb_all__duration_s__max"
@@ -125,9 +127,9 @@ class MobilisedAggregator(BaseAggregator):
         The id does not have to be unique globally, but only within the groups defined by ``groupby``.
         Aka ``wb_dmos.reset_index().set_index([*groupby, unique_wb_id_column]).index.is_unique`` must be ``True``.
     use_original_names
-        If ``True``, the original names used in Mobilise-D are used for the aggregated data.
-        They use shorthands for many parameters and are hence, less easy to understand.
-        The "new" names are more descriptive and easier to understand and are hence, the default.
+        If ``True``, use the original Mobilise-D names for shared measures and the short names
+        ``overlapping_turns_all_sum`` and ``turning_all_pct`` for the mobgap extensions.
+        The default uses descriptive names.
 
     Other Parameters
     ----------------
@@ -162,8 +164,8 @@ class MobilisedAggregator(BaseAggregator):
 
     Notes
     -----
-    The outputs of this aggregation algorithm are analogous to the outputs of the original Mobilise-D R-Script for
-    aggregation (when using `use_original_names=Tue`), with 3 exceptions.
+    For measures shared with the original Mobilise-D R script, ``use_original_names=True`` gives analogous
+    outputs with three exceptions.
     Values are not rounded to 3 decimal places, stride length values are not converted to cm, and variance values are
     expressed as ratios instead of percentages.
     This is done for consistency within mobgap, but if you want to directly reproduce the original Mobilise-D results,
@@ -449,7 +451,8 @@ class MobilisedAggregator(BaseAggregator):
                 if available_aggs:
                     available_filters_and_aggs.append((filt, available_aggs))
         if not available_filters_and_aggs:
-            raise ValueError("Aggregating turning_percentage requires duration_s.")
+            measures = ", ".join(col for col in self.INPUT_COLUMNS if col in data_columns)
+            raise ValueError(f"Aggregating {measures} requires duration_s.")
         return available_filters_and_aggs
 
     @staticmethod
@@ -466,8 +469,8 @@ class MobilisedAggregator(BaseAggregator):
                 groups = groupby or pd.Series("all_wbs", index=internal_filtered.index)
                 result = internal_filtered.groupby(groups).agg(**agg)
                 if filt is None and {"turning_percentage", "duration_s"}.issubset(internal_filtered):
-                    percentage = internal_filtered["turning_percentage"]
-                    duration = internal_filtered["duration_s"]
+                    percentage = internal_filtered["turning_percentage"].astype(float)
+                    duration = internal_filtered["duration_s"].astype(float)
                     weights = duration.where(percentage.notna() & (duration > 0))
                     weighted_sum = (percentage * weights).groupby(groups).sum()
                     total_duration = weights.groupby(groups).sum(min_count=1)

@@ -199,13 +199,16 @@ ws_per_sec = ws.walking_speed_per_sec_
 ws_per_sec
 
 # %%
+# .. _mobilised_turn_validation:
+#
 # Step 6: Turn Detection
 # ----------------------
 # Independent of all other parameters, we detect turns in the gait sequence.
 # We use these detections to count fully contained turns (``n_turns``) and turns with any positive overlap
 # (``n_overlapping_turns``), and to calculate the percentage of each bout spent turning (``turning_percentage``).
-# Note, that the turning detection is usually done on the non-refined gs.
-# But this shouldn't really matter.
+# We detect turns on the original gait sequence. Trimming it to the first and last initial contacts before
+# detection can change which turns are detected near the edges. Walking-bout assembly later counts the turns
+# and clips their intervals to each final bout when calculating time spent turning.
 #
 # .. warning:: The turning algorithm is not evaluated. If you are planning to use detailed turning information, you
 #              should perform your own evaluation for your specific use-case.
