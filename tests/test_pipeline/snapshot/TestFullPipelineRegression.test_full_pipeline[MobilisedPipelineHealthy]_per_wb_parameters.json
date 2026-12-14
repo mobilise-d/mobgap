@@ -36,6 +36,15 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"n_overlapping_turns",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"turning_percentage",
+                "type":"number"
+            },
+            {
                 "name":"stride_duration_s",
                 "type":"number"
             },
@@ -67,6 +76,8 @@
             "duration_s":10.58,
             "n_raw_initial_contacts":17,
             "n_turns":2,
+            "n_overlapping_turns":2,
+            "turning_percentage":50.8506616257,
             "stride_duration_s":1.1786666667,
             "cadence_spm":92.1516135183,
             "stride_length_m":0.8437328078,
@@ -81,6 +92,8 @@
             "duration_s":13.78,
             "n_raw_initial_contacts":17,
             "n_turns":2,
+            "n_overlapping_turns":2,
+            "turning_percentage":29.8984034833,
             "stride_duration_s":1.3392307692,
             "cadence_spm":81.8067305436,
             "stride_length_m":0.8335588712,
@@ -95,6 +108,8 @@
             "duration_s":10.3,
             "n_raw_initial_contacts":16,
             "n_turns":2,
+            "n_overlapping_turns":2,
+            "turning_percentage":90.8737864078,
             "stride_duration_s":1.1292307692,
             "cadence_spm":92.5767143789,
             "stride_length_m":0.6439690217,
@@ -109,6 +124,8 @@
             "duration_s":34.9,
             "n_raw_initial_contacts":53,
             "n_turns":6,
+            "n_overlapping_turns":6,
+            "turning_percentage":59.5128939828,
             "stride_duration_s":1.18375,
             "cadence_spm":93.9790221529,
             "stride_length_m":0.7303686915,
@@ -123,6 +140,8 @@
             "duration_s":24.35,
             "n_raw_initial_contacts":34,
             "n_turns":7,
+            "n_overlapping_turns":8,
+            "turning_percentage":76.6324435318,
             "stride_duration_s":1.345483871,
             "cadence_spm":85.3386264448,
             "stride_length_m":0.8509596978,

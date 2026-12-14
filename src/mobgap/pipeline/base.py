@@ -133,17 +133,20 @@ mobilised_pipeline_docfiller = make_filldoc(
         Aggregated parameters for each WB.
         This contains "meta parameters" like the number of strides, duration of the WB and the average over all strides
         of cadence, stride length and walking speed (if calculated).
-        When turn detection is enabled, ``n_turns`` gives the number of turns per WB, including zero for WBs
-        without turns. See :meth:`~mobgap.wba.WbAssembly.assemble` for the counting rule.
+        With turn detection enabled, ``n_turns`` counts fully contained detections, ``n_overlapping_turns`` counts
+        all detections with positive overlap, and ``turning_percentage`` gives the percentage of WB time spent turning.
+        All three are zero for WBs without turns. See :meth:`~mobgap.wba.WbAssembly.assemble` for the counting rules.
+        The Mobilise-D walking speed validation does not establish accuracy for these turn measures.
     per_wb_parameter_mask_
         A "valid" mask calculated using the :func:`~mobgap.aggregation.apply_thresholds` function.
         It indicates for each WB which DMOs are valid.
         NaN indicates that the value has not been checked
     aggregated_parameters_
         The final aggregated parameters.
-        With turn detection enabled, :class:`~mobgap.aggregation.MobilisedAggregator` sums fully contained turns
-        as ``wb_all__n_turns__sum`` (or ``turns_all_sum`` with original names).
-        They are calculated based on the per WB parameters and the DMO mask.
+        With turn detection enabled, :class:`~mobgap.aggregation.MobilisedAggregator` sums both turn counts
+        (``wb_all__n_turns__sum`` and ``wb_all__n_overlapping_turns__sum``) and reports the duration-weighted
+        percentage of walking time spent turning (``wb_all__turning_percentage``).
+        Aggregation uses the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),
         or a dataframe with multiple rows, if the aggregation algorithm uses a different aggregation approach.

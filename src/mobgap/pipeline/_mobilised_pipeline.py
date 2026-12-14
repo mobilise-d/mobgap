@@ -32,6 +32,7 @@ from mobgap.utils.interpolation import naive_sec_paras_to_regions
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
 from mobgap.wba import StrideSelection, WbAssembly
+from mobgap.wba._wb_assembly import _turn_parameters
 
 
 @mobilised_pipeline_docfiller
@@ -330,7 +331,6 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         self.wba_ = self.wba.reset().assemble(
             self.stride_selection_.filtered_stride_list_,
             raw_initial_contacts=ic_list,
-            raw_turn_list=self.raw_turn_list_ if self.turn_detection is not None else None,
             sampling_rate_hz=sampling_rate_hz,
         )
 
@@ -461,6 +461,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         return stride_list
 
     def _aggregate_per_wb(self, per_stride_parameters: pd.DataFrame, wb_meta_parameters: pd.DataFrame) -> pd.DataFrame:
+        if self.turn_detection is not None:
+            wb_meta_parameters = wb_meta_parameters.join(_turn_parameters(wb_meta_parameters, self.raw_turn_list_))
         # TODO: Make a class constant
         params_to_aggregate = [
             "stride_duration_s",

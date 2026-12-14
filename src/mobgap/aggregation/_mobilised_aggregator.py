@@ -39,7 +39,15 @@ class MobilisedAggregator(BaseAggregator):
       - Total number of turns across walking bouts [``turns_all_sum``/``wb_all__n_turns__sum``].
         The aggregator sums the supplied ``n_turns`` values. The Mobilise-D pipelines count a turn only when
         a final walking bout fully contains it (``wb_start <= turn_start`` and ``turn_end <= wb_end``).
-        A turn that crosses a bout boundary is excluded. Each turn counts at most once.
+        Only the first bout that fully contains the turn receives the count.
+      - Sum of ``n_overlapping_turns`` [``overlapping_turns_all_sum``/``wb_all__n_overlapping_turns__sum``].
+        Each bout counts all detected turns that overlap it for a positive duration, including fully contained
+        turns. A turn spanning two bouts contributes twice. Touching only at an endpoint does not count.
+      - Percentage of walking time spent turning [``turning_all_pct``/``wb_all__turning_percentage``].
+        This is the duration-weighted mean of ``turning_percentage`` (0 to 100). The pipelines count only the
+        part of each turn inside the bout and count overlapping time once per bout. Bouts with missing or masked
+        percentages or nonpositive durations are excluded. Without eligible walking time the result is missing.
+        The short names for these last two measures are mobgap extensions.
       - Number of walking bouts ["wb_all_sum"/"wb_all__count"]
       - Median duration of walking bouts in s ["wbdur_all_avg"/"wb_all__duration_s__avg"]
       - 90th percentile of duration of walking bouts in s ["wbdur_all_max"/"wb_all__duration_s__max"
@@ -83,6 +91,8 @@ class MobilisedAggregator(BaseAggregator):
     - ``duration_s``
     - ``n_raw_initial_contacts``
     - ``n_turns``
+    - ``n_overlapping_turns``
+    - ``turning_percentage`` (requires ``duration_s``)
     - ``walking_speed_mps``
     - ``stride_length_m``
     - ``cadence_spm``
@@ -161,10 +171,10 @@ class MobilisedAggregator(BaseAggregator):
     When ``groupby`` is set, ``expected_groups`` is required and ``aggregated_data_`` includes the union of all
     observed groups in ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
     Groups with zero walking bouts receive ``0`` for all present count and sum parameters (``wb_all_sum``,
-    ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``, and
-    ``walkdur_all_sum``, or their alternative names when ``use_original_names=False``), matching a group whose
-    walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``, while all gait-quality summary
-    metrics remain missing (``NaN`` or ``<NA>`` depending on the input float dtype).
+    ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``,
+    ``overlapping_turns_all_sum``, and ``walkdur_all_sum``, or their names when ``use_original_names=False``).
+    This matches a group whose walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``.
+    All gait-quality summary metrics remain missing (``NaN`` or ``<NA>`` depending on the input float dtype).
     Build ``expected_groups`` independently of ``wb_dmos`` from your list of processed, eligible groups (for example,
     valid wear-time days) so unprocessed or ineligible days are not turned into zero-walking rows.
     """
@@ -197,6 +207,8 @@ class MobilisedAggregator(BaseAggregator):
         "wb_60_sum": "wb_60__count",
         "wbsteps_all_sum": "wb_all__n_raw_initial_contacts__sum",
         "turns_all_sum": "wb_all__n_turns__sum",
+        "overlapping_turns_all_sum": "wb_all__n_overlapping_turns__sum",
+        "turning_all_pct": "wb_all__turning_percentage",
     }
 
     INPUT_COLUMNS: typing.ClassVar[list[str]] = [
@@ -204,6 +216,8 @@ class MobilisedAggregator(BaseAggregator):
         "stride_duration_s",
         "n_raw_initial_contacts",
         "n_turns",
+        "n_overlapping_turns",
+        "turning_percentage",
         "walking_speed_mps",
         "stride_length_m",
         "cadence_spm",
@@ -214,6 +228,7 @@ class MobilisedAggregator(BaseAggregator):
         "walkdur_all_sum": ("duration_s", "sum"),
         "wbsteps_all_sum": ("n_raw_initial_contacts", "sum"),
         "turns_all_sum": ("n_turns", "sum"),
+        "overlapping_turns_all_sum": ("n_overlapping_turns", "sum"),
         "wbdur_all_avg": ("duration_s", "median"),
         "wbdur_all_p90": ("duration_s", _custom_quantile),
         "wbdur_all_var": ("duration_s", _coefficient_of_variation),
@@ -268,6 +283,7 @@ class MobilisedAggregator(BaseAggregator):
         "wb_all_sum",
         "wbsteps_all_sum",
         "turns_all_sum",
+        "overlapping_turns_all_sum",
     ]
 
     _FLOAT_SUM_COLUMNS: typing.ClassVar = [
@@ -428,6 +444,8 @@ class MobilisedAggregator(BaseAggregator):
                 available_aggs = {key: value for key, value in aggs.items() if value[0] in data_columns}
                 if available_aggs:
                     available_filters_and_aggs.append((filt, available_aggs))
+        if not available_filters_and_aggs:
+            raise ValueError("Aggregating turning_percentage requires duration_s.")
         return available_filters_and_aggs
 
     @staticmethod
@@ -441,11 +459,16 @@ class MobilisedAggregator(BaseAggregator):
         for make_context, (filt, agg) in iter_with_warning_error_context(available_filters_and_aggs):
             with make_context("dmo_aggregation_filter", {"filter": filt}):
                 internal_filtered = filtered_data if filt is None else filtered_data.query(filt)
-                if groupby:
-                    data_to_agg = internal_filtered.groupby(groupby)
-                else:
-                    data_to_agg = internal_filtered.groupby(pd.Series("all_wbs", index=internal_filtered.index))
-                aggregated_results.append(data_to_agg.agg(**agg))
+                groups = groupby or pd.Series("all_wbs", index=internal_filtered.index)
+                result = internal_filtered.groupby(groups).agg(**agg)
+                if filt is None and {"turning_percentage", "duration_s"}.issubset(internal_filtered):
+                    percentage = internal_filtered["turning_percentage"]
+                    duration = internal_filtered["duration_s"]
+                    weights = duration.where(percentage.notna() & (duration > 0))
+                    weighted_sum = (percentage * weights).groupby(groups).sum()
+                    total_duration = weights.groupby(groups).sum(min_count=1)
+                    result["turning_all_pct"] = weighted_sum / total_duration
+                aggregated_results.append(result)
         return pd.concat(aggregated_results, axis=1)
 
     def _fillna_count_columns(self, data: pd.DataFrame) -> pd.DataFrame:

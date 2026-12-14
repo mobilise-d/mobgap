@@ -8,8 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- With turn detection enabled, the Mobilise-D pipelines report `n_turns` per walking bout and
-  `wb_all__n_turns__sum` (`turns_all_sum` with original names) across bouts. Only fully contained turns count.
+- With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
+  positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
+  (`turning_percentage`). The aggregator sums both counts and weights the percentage by bout duration.
   (https://github.com/mobilise-d/mobgap/issues/275)
 
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or

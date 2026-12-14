@@ -601,3 +601,21 @@ class TestBaseAggregator:
         # Sequence (e.g., tuple) groupby is also supported by _normalize_expected_groups
         normalized = BaseAggregator._normalize_expected_groups(expected, ("day",))
         assert normalized.equals(expected)
+
+
+@pytest.mark.parametrize("original, column", [(True, "turning_all_pct"), (False, "wb_all__turning_percentage")])
+def test_turning_percentage_weighted_by_valid_duration(original, column):
+    bouts = pd.DataFrame(
+        {"day": [1, 1, 1, 2], "duration_s": [10, 30, 20, 10], "turning_percentage": [100, 0, 50, 0]}
+    ).rename_axis("wb_id")
+    mask = pd.DataFrame(True, index=bouts.index, columns=["duration_s", "turning_percentage"])
+    mask.loc[2, "turning_percentage"] = False
+    mask["day"] = bouts["day"]
+    result = (
+        MobilisedAggregator(groupby=["day"], use_original_names=original)
+        .aggregate(bouts, wb_dmos_mask=mask, expected_groups=pd.Index([1, 2, 3], name="day"))
+        .aggregated_data_
+    )
+    assert result.loc[1, column] == 25
+    assert result.loc[2, column] == 0
+    assert pd.isna(result.loc[3, column])

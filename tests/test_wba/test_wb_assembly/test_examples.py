@@ -190,3 +190,32 @@ def test_turns_in_final_walking_bouts():
 
     wba.assemble(strides, sampling_rate_hz=1)
     assert "n_turns" not in wba.wb_meta_parameters_
+
+
+def test_turning_percentage_includes_partial_turns_and_counts_overlapping_time_once():
+    strides = pd.DataFrame([window(5.5, 15.5)]).set_index("s_id")
+    turns = pd.DataFrame({"start": [14, 4, 6, 14], "end": [15.5, 7, 9, 15.5]})
+    params = WbAssembly(None).assemble(strides, raw_turn_list=turns, sampling_rate_hz=1).wb_meta_parameters_
+    # The union covers 5.5 to 9 and 14 to 15.5, or five of ten seconds.
+    assert params["turning_percentage"].item() == 50
+    assert params["n_turns"].item() == 2
+
+
+def test_turn_spanning_two_bouts_counts_as_overlapping_both():
+    strides = pd.concat([naive_stride_list(5, 15, 1), naive_stride_list(20, 30, 1)])
+    turns = pd.DataFrame({"start": [4, 13, 30], "end": [5, 23, 31]})
+    wba = WbAssembly([("break", MaxBreakCriteria(3, consider_end_as_break=False))])
+    params = wba.assemble(strides, raw_turn_list=turns, sampling_rate_hz=1).wb_meta_parameters_
+    assert params["n_turns"].tolist() == [0, 0]
+    assert params["n_overlapping_turns"].tolist() == [1, 1]
+    assert params["turning_percentage"].tolist() == [20, 30]
+
+
+def test_turn_contained_in_two_bouts():
+    strides = pd.DataFrame([window(0, 20), window(1, 2), window(10, 15)]).set_index("s_id")
+    turns = pd.DataFrame({"start": [11], "end": [12]})
+    wba = WbAssembly([("break", MaxBreakCriteria(3))])
+    params = wba.assemble(strides, raw_turn_list=turns, sampling_rate_hz=1).wb_meta_parameters_
+    assert params["n_turns"].tolist() == [1, 0]
+    assert params["n_overlapping_turns"].tolist() == [1, 1]
+    assert params["turning_percentage"].tolist() == [5, 20]

@@ -202,7 +202,8 @@ ws_per_sec
 # Step 6: Turn Detection
 # ----------------------
 # Independent of all other parameters, we detect turns in the gait sequence.
-# This does not influence the calculation of the other parameters, and is only used to gather the ``n_turns`` parameter.
+# We use these detections to count fully contained turns (``n_turns``) and turns with any positive overlap
+# (``n_overlapping_turns``), and to calculate the percentage of each bout spent turning (``turning_percentage``).
 # Note, that the turning detection is usually done on the non-refined gs.
 # But this shouldn't really matter.
 #

@@ -26,6 +26,19 @@ from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.wba import StrideSelection, WbAssembly
 
 
+class _EmptyGsDetector(BaseGsDetector):
+    def detect(self, data, **kwargs):
+        self.gs_list_ = pd.DataFrame(columns=["start", "end"]).rename_axis("gs_id")
+        return self
+
+
+class _CustomAssembly(WbAssembly):
+    def assemble(self, filtered_stride_list, *, raw_initial_contacts=None, sampling_rate_hz):
+        return super().assemble(
+            filtered_stride_list, raw_initial_contacts=raw_initial_contacts, sampling_rate_hz=sampling_rate_hz
+        )
+
+
 class _FullRecordingGsDetector(BaseGsDetector):
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_kwargs: Any) -> Self:
         del sampling_rate_hz
@@ -213,8 +226,20 @@ class TestFullPipelineEdgeCases:
         assert not result.gs_list_.empty
         assert not result.raw_ic_list_.empty
         assert not result.raw_per_sec_parameters_.empty
-        assert "n_turns" not in result.per_wb_parameters_
-        assert "wb_all__n_turns__sum" not in result.aggregated_parameters_
+        assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(result.per_wb_parameters_)
+        assert {"wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"}.isdisjoint(
+            result.aggregated_parameters_
+        )
+
+    def test_no_gait_sequences_with_turn_detection(self):
+        result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector(), wba=_CustomAssembly()).run(
+            LabExampleDataset()[0]
+        )
+        assert result.raw_turn_list_.empty
+        assert result.per_wb_parameters_[["n_turns", "n_overlapping_turns", "turning_percentage"]].empty
+        assert result.aggregated_parameters_[
+            ["wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"]
+        ].empty
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
         pipeline = _minimal_pipeline().run(_sensor_frame_test_dataset())

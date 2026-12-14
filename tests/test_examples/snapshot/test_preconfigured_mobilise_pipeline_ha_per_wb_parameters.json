@@ -36,6 +36,15 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"n_overlapping_turns",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"turning_percentage",
+                "type":"number"
+            },
+            {
                 "name":"stride_duration_s",
                 "type":"number"
             },
@@ -67,6 +76,8 @@
             "duration_s":4.82,
             "n_raw_initial_contacts":9,
             "n_turns":0,
+            "n_overlapping_turns":0,
+            "turning_percentage":0.0,
             "stride_duration_s":1.18,
             "cadence_spm":100.9769645606,
             "stride_length_m":1.0912158985,
@@ -81,6 +92,8 @@
             "duration_s":7.1,
             "n_raw_initial_contacts":9,
             "n_turns":1,
+            "n_overlapping_turns":2,
+            "turning_percentage":42.2535211268,
             "stride_duration_s":1.6042857143,
             "cadence_spm":91.3612888518,
             "stride_length_m":1.087672142,
@@ -95,6 +108,8 @@
             "duration_s":23.12,
             "n_raw_initial_contacts":30,
             "n_turns":2,
+            "n_overlapping_turns":4,
+            "turning_percentage":55.7093425606,
             "stride_duration_s":1.4088888889,
             "cadence_spm":90.1552091526,
             "stride_length_m":0.7941992128,
@@ -109,6 +124,8 @@
             "duration_s":3.25,
             "n_raw_initial_contacts":6,
             "n_turns":0,
+            "n_overlapping_turns":0,
+            "turning_percentage":0.0,
             "stride_duration_s":0.8125,
             "cadence_spm":87.1099271099,
             "stride_length_m":0.8391663029,
@@ -123,6 +140,8 @@
             "duration_s":4.84,
             "n_raw_initial_contacts":8,
             "n_turns":0,
+            "n_overlapping_turns":2,
+            "turning_percentage":81.6115702479,
             "stride_duration_s":1.3433333333,
             "cadence_spm":89.6967068835,
             "stride_length_m":1.0421662632,
