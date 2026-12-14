@@ -93,6 +93,22 @@ class TestGenericAggregator:
             result.aggregated_data_, pd.DataFrame(index=pd.Index(["P001", "P002"], name="participant_id"))
         )
 
+    def test_reuse_without_measurements_replaces_filtered_bouts(self):
+        data = pd.DataFrame({"wb_id": [0, 1], "duration_s": [12.0, 20.0], "x": [1.0, 3.0]})
+        aggregator = GenericAggregator().aggregate(data)
+        durations = data.loc[[1], ["wb_id", "duration_s"]]
+        mask = durations.assign(duration_s=False)
+
+        with pytest.warns(UserWarning, match="No valid columns"):
+            aggregator.aggregate(durations, wb_dmos_mask=mask)
+
+        assert_frame_equal(aggregator.filtered_wb_dmos_, durations.set_index("wb_id").assign(duration_s=np.nan))
+        assert aggregator.aggregated_data_.empty
+
+        with pytest.warns(UserWarning, match="No valid columns"):
+            aggregator.aggregate(pd.DataFrame())
+        assert_frame_equal(aggregator.filtered_wb_dmos_, pd.DataFrame())
+
     def test_empty_expected_groups_preserve_integer_keys_without_measurements(self):
         data = pd.DataFrame({"participant_id": [2**53 + 1], "wb_id": [0], "duration_s": [3.0]})
         expected = pd.Index([], dtype=float, name="participant_id")

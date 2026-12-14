@@ -175,6 +175,25 @@ class GenericAggregator(BaseAggregator):
         value_cols = [c for c in wb_dmos.columns if c not in exclude_cols]
 
         expected_index = self._normalize_expected_groups(expected_groups, groupby)
+        index_cols = [*(groupby or []), self.unique_wb_id_column]
+        available_cols = set(wb_dmos.columns).union(wb_dmos.index.names)
+        if wb_dmos.index.empty and not value_cols and not set(index_cols).issubset(available_cols):
+            # An empty recording can lack the columns needed to build a WB index.
+            self.filtered_wb_dmos_ = wb_dmos.copy()
+        else:
+            if groupby and not set(groupby).issubset(available_cols):
+                raise ValueError(f"Not all groupby columns {groupby} found in the passed dataframe.")
+
+            data_correct_index = self._index_bouts(wb_dmos, index_cols)
+            if not data_correct_index.index.is_unique:
+                raise ValueError(
+                    f"The passed data contains multiple entries for the same groupby columns {groupby}. "
+                    "Make sure that the passed data in `unique_wb_id_column` is unique for every groupby "
+                    "column combination."
+                )
+
+            self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, index_cols)
+
         if not value_cols:
             warnings.warn(
                 "No valid columns to aggregate found in the passed dataframe.",
@@ -186,20 +205,6 @@ class GenericAggregator(BaseAggregator):
             else:
                 self.aggregated_data_ = pd.DataFrame(index=expected_index)
             return self
-
-        if groupby and not all(col in wb_dmos.reset_index().columns for col in groupby):
-            raise ValueError(f"Not all groupby columns {groupby} found in the passed dataframe.")
-
-        data_correct_index = wb_dmos.reset_index().set_index([*(groupby or []), self.unique_wb_id_column]).sort_index()
-
-        if not data_correct_index.index.is_unique:
-            raise ValueError(
-                f"The passed data contains multiple entries for the same groupby columns {groupby}. "
-                "Make sure that the passed data in `unique_wb_id_column` is unique for every groupby "
-                "column combination."
-            )
-
-        self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, groupby)
 
         # select filters and aggregations
         # Resulting column names: f"{group_name}__{col}__{metric_name}" following the convention for the primary DMOs
@@ -221,17 +226,16 @@ class GenericAggregator(BaseAggregator):
             )
         return self
 
-    def _apply_mask(self, data: pd.DataFrame, mask: pd.DataFrame | None, groupby: list[str] | None) -> pd.DataFrame:
+    @staticmethod
+    def _index_bouts(data: pd.DataFrame, index_cols: list[str]) -> pd.DataFrame:
+        keys = [col if col in data.columns else data.index.get_level_values(col) for col in index_cols]
+        return data.set_index(keys).sort_index()
+
+    def _apply_mask(self, data: pd.DataFrame, mask: pd.DataFrame | None, index_cols: list[str]) -> pd.DataFrame:
         if mask is None:
             return data.copy()
 
-        indexed_mask = (
-            mask.fillna(True)
-            .reset_index()
-            .set_index([*(groupby or []), self.unique_wb_id_column])
-            .sort_index()
-            .astype(bool)
-        )
+        indexed_mask = self._index_bouts(mask.fillna(True), index_cols).astype(bool)
         if not data.index.equals(indexed_mask.index):
             raise ValueError(
                 "The data mask seems to be missing some data indices. "
