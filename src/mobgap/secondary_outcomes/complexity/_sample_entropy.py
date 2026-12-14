@@ -29,9 +29,13 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
 
     By default input is resampled to 50 Hz before calculating entropy: adjacent samples are 20 ms apart,
     and dim=2 spans 20 ms between its first and last sample, extended to 40 ms at dim+1.
-    The >200 internal-sample threshold requires
-    more than 4 seconds of data, not 200 steps, and is not a reliability guarantee. Fewer than two extendible
-    templates give NaN even with a lowered threshold. The score is dimensionless.
+    Fewer than two extendible templates give NaN even with a lowered threshold. The score is dimensionless.
+
+    .. note::
+
+        The default threshold of more than 200 resampled samples requires more than four seconds at 50 Hz.
+        Short bouts can have too few matching patterns for a stable estimate even above this threshold.
+        Changing the internal sampling rate changes both the minimum duration and the time scale of each pattern.
 
     .. [1] B.D.L.C. Torres, et al. "Entropy in the Analysis of Gait Complexity: A State of the Art". British Journal
        of Applied Science & Technology. 3(4) 1097-1105, 2013.

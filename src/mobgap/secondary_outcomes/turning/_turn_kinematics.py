@@ -19,10 +19,14 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     interval selection, metadata assembly, WB percentage or averaging across turns is performed here.
     ``turn_mean_ang_vel`` is abs(mean(yaw)), while ``turn_peak_ang_vel`` is max(abs(yaw)), both in degrees/s.
     ``turn_smoothness`` is dimensionless angular LDLJ over this full window, with mean-centered peak normalization.
-    Negative values are expected. Duration can dominate smoothness differences between different-length turns;
-    see :class:`~mobgap.secondary_outcomes.LogDimensionlessJerk`. Smoothness requires at least three samples
-    and is undefined for constant yaw.
+    Negative values are expected. Smoothness requires at least three samples and is undefined for constant yaw.
     Empty data produces an empty Series.
+
+    .. warning::
+
+        Compare turns of similar duration or account for turn duration in the analysis. Angular LDLJ depends
+        on the length of the individual turn, even when it extends beyond a walking bout. Report the duration
+        of that turn alongside its score. See :class:`~mobgap.secondary_outcomes.LogDimensionlessJerk`.
 
     Other Parameters
     ----------------

@@ -38,8 +38,8 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     This removes a constant gravity projection from the peak amplitude; changing body-axis gravity projections remain.
     The result is dimensionless and independent of the unit of the signal (g or m/s², deg/s or rad/s).
 
-    The post-processing example uses the FULL accepted walking bout, including turns and gaps between retained strides.
-    Raw body axes are differentiated with finite differences; no additional filtering or gravity correction is applied.
+    The post-processing example uses the full accepted walking bout, including turns and gaps between retained strides.
+    Finite differences operate on the raw body axes without additional filtering or gravity correction.
     Results depend on input bandwidth, orientation and movement boundaries. Constant signals, fewer than three samples
     and nonfinite normalization yield NaN. Values may be negative and are dimensionless natural logarithms.
 
@@ -48,6 +48,8 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
         Duration can dominate smoothness differences when comparing bouts of different lengths. Repeating the same
         1 Hz motion for 5, 10 and 20 s changes acceleration LDLJ from approximately -6.20 to -7.59 to -8.97, and angular
         LDLJ from -13.09 to -15.87 to -18.64, despite unchanged per-cycle motion. Report duration alongside LDLJ.
+        Compare similar bout lengths or account for duration when comparing groups. Joining adjacent walking
+        bouts can change this score even when the movement within each stride stays the same.
 
     Parameters
     ----------

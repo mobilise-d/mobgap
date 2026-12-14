@@ -45,6 +45,7 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
         It is defined as the relative symmetry between step and stride regularity. It is calculated as the
         absolute difference between the two values divided by their mean. Value of zero means perfect symmetry and
         larger values depicting greater levels of step asymmetry in the accelerometer waveform. Implemented from [2]_.
+        The reported value is a fraction. For example, 0.1 corresponds to 10 percent.
 
     Asymmetry_G
         The exported IS result uses the linear formula ``(stride regularity-step regularity)/2`` from [3]_.
@@ -58,8 +59,11 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
     detect peaks with a minimum separation of ``floor(sampling_rate_hz / 4) + 1`` samples, and adjust them against the
     unsmoothed curve. IS/PA use the first two nonnegative candidates; ML uses a negative trough and a positive peak,
     with lower lag bounds guided by the IS step lag or PA fallback. No ICs, cadence or other outcome estimates are used.
-    For two or more candidates, correction uses a window derived from 20 percent of median candidate spacing,
-    extending farther backward than forward, excludes boundary candidates and merges nearby corrected peaks.
+    With two or more candidates, round 20 percent of the median spacing up to a whole sample to obtain the
+    correction radius. Exclude candidates within that radius of a boundary. Search the unsmoothed curve from
+    one radius before each remaining candidate through half a radius after it, rounding down. For negative
+    troughs, reverse the sign first. Group corrected peaks less than one radius from the first peak in each
+    group and keep the strongest.
     With fewer than two candidates, correction is skipped and smoothed heights are retained. These selection and
     correction details are implementation choices, not procedures established by the cited studies.
     Normalization of unbiased autocovariance does not guarantee values within [-1, 1]; outputs are not clipped.

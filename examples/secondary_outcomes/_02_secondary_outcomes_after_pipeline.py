@@ -4,12 +4,16 @@ Secondary outcomes after the primary pipeline
 
 Calculate secondary outcomes on the same body-frame signals used by the primary pipeline. Two independent loops
 process accepted walking bouts (WBs) and all detected turns. Finally, summarize the WB outcomes across the recording.
+For the inputs and options of individual calculators, see
+:ref:`sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py`.
 """
 
 # %%
 # Run the primary pipeline
 # ------------------------
-# Keep the signals after per-GS reorientation so we can reuse them without estimating or replaying corrections.
+# Retaining intermediate results keeps one body-frame signal per detected GS in memory. Calling
+# ``pipeline.iter_preprocessed_gs()`` yields the complete signals in GS order. If retention is disabled,
+# the helper raises an error. It never estimates or replays an orientation correction.
 # Gait detection must support sensor-frame inputs when per-GS reorientation is enabled.
 from dataclasses import dataclass
 
@@ -39,6 +43,10 @@ sampling_rate_hz = pipeline.datapoint.sampling_rate_hz
 # yielding any windows if a WB crosses a GS boundary. Coordinate gait sequence merging with the maximum
 # gap allowed by walking bout assembly. Retain the full WB signal, including turns and gaps between strides.
 # Inspect the correction metadata in the GS table if unresolved orientation matters for your analysis.
+#
+# The helper preserves the identifiers and order of the intersections table. Window bounds remain relative
+# to the recording. Each calculator returns a Series for one WB. Concatenating the Series gives two column
+# levels, one for the algorithm name and one for the parameter. Clone each prototype before use.
 from mobgap.secondary_outcomes import (
     DEFAULT_WB_SDMO_CALCULATORS,
     TurnKinematics,
@@ -114,6 +122,12 @@ per_turn_metadata
 # Primary-DMO validity thresholds are not automatically applied to secondary outcomes. Turn rows remain separate.
 # The defaults calculate median, sample standard deviation, and 10th/90th percentiles for all WBs and the configured
 # duration groups. Each output column identifies its duration group, source parameter and statistic.
+# The lower duration bound is exclusive and the upper bound inclusive. A median or percentile needs one
+# contributing value and sample SD needs two. Keep WB durations when comparing smoothness.
+#
+# For multiple recordings, pass ``groupby`` to the aggregator and supply ``expected_groups`` to
+# ``aggregate`` from independent recording or wear-time metadata. This retains eligible groups with
+# zero detected bouts alongside observed groups.
 from mobgap.aggregation import GenericAggregator
 
 # Aggregate each algorithm's parameter table with the existing flat-column aggregator, then retain the algorithm

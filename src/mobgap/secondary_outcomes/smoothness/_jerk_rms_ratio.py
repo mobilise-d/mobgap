@@ -28,10 +28,14 @@ class JerkRMSRatio(BaseSecondaryOutcomeCalculator):
     The un-normalised jerk is used on purpose: the amplitude of each axis is the information this ratio is supposed to
     capture. The amplitude normalisation of :class:`~mobgap.secondary_outcomes.LogDimensionlessJerk`
     would remove it.
-    Raw body-axis acceleration is differentiated without additional filtering or gravity correction. The common RMS
-    duration factor cancels in the ratio, so LDLJ's strong duration-power dependence does not apply here. Window
-    composition still matters. A zero denominator or other nonfinite ratio gives NaN; fewer than three samples
-    produce no values. These RMS ratios intentionally differ from differences of LDLJ scores.
+    Raw body-axis acceleration is differentiated without additional filtering or gravity correction.
+    A zero denominator or other nonfinite ratio gives NaN. Fewer than three samples produce no values.
+
+    .. note::
+
+        The common RMS duration factor cancels between axes. Repeating identical cycles therefore avoids the
+        duration effect of whole-bout LDLJ. Adding a turn or a pause can still change the ratio. This differs
+        from the original MATLAB calculation, which subtracts two LDLJ scores.
 
     Other Parameters
     ----------------

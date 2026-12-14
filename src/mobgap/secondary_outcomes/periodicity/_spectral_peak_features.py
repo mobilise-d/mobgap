@@ -48,6 +48,8 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
       (or the available shorter signal), default 50%% overlap, no further detrending and a window-based FFT length
       of twice the next power of two are retained. Total-length zero padding is also valid Welch configuration;
       zero padding changes the frequency grid, not the information resolution of the finite window.
+      Once a full two-second window is available, longer bouts add windows without changing the FFT grid.
+      For shorter bouts the available duration limits frequency resolution and can change the grid.
     - The strongest local maximum within the inclusive configured band is selected, including boundary peaks
       established using neighbors outside the band. Exact ties select the lower frequency. No bin-distance pruning
       is needed to select a single dominant peak. Frequencies stay on the FFT grid. No peak gives NaN outputs.
