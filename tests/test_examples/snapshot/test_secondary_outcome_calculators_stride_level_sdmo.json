@@ -6,6 +6,14 @@
                 "type":"integer"
             },
             {
+                "name":"cv_duration_s",
+                "type":"number"
+            },
+            {
+                "name":"cv_length_m",
+                "type":"number"
+            },
+            {
                 "name":"cv_speed_mps",
                 "type":"number"
             }
@@ -18,6 +26,8 @@
     "data":[
         {
             "index":0,
+            "cv_duration_s":24.9090218786,
+            "cv_length_m":38.0132669,
             "cv_speed_mps":39.703173073
         }
     ]
