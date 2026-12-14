@@ -23,6 +23,11 @@ def example_sdmo_data():
 
 
 @pytest.fixture
+def expected_groups(example_sdmo_data):
+    return example_sdmo_data.index.droplevel("wb_id").unique()
+
+
+@pytest.fixture
 def dummy_dmo_data_mask(example_sdmo_data):
     return pd.DataFrame(
         np.full(example_sdmo_data.shape, True), index=example_sdmo_data.index, columns=example_sdmo_data.columns
@@ -35,15 +40,17 @@ class TestMetaGenericAggregator(TestAlgorithmMixin):
     ALGORITHM_CLASS = GenericAggregator
 
     @pytest.fixture
-    def after_action_instance(self, example_sdmo_data):
+    def after_action_instance(self, example_sdmo_data, expected_groups):
         return self.ALGORITHM_CLASS(**self.ALGORITHM_CLASS.PredefinedParameters.cvs_sdmo_data).aggregate(
-            example_sdmo_data
+            example_sdmo_data, expected_groups=expected_groups
         )
 
 
 class TestGenericAggregator:
-    def test_default_statistics_are_calculated_separately_per_group(self, example_sdmo_data):
-        result = GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data).aggregate(example_sdmo_data)
+    def test_default_statistics_are_calculated_separately_per_group(self, example_sdmo_data, expected_groups):
+        result = GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data).aggregate(
+            example_sdmo_data, expected_groups=expected_groups
+        )
         expected = pd.DataFrame(
             {
                 "all__rms_acc_is__median": [2.0, 4.0],
@@ -54,6 +61,33 @@ class TestGenericAggregator:
             index=example_sdmo_data.index.droplevel("wb_id").unique(),
         )
         assert_frame_equal(result.aggregated_data_[expected.columns], expected)
+
+    @pytest.mark.parametrize("n_rows", [0, 2])
+    def test_expected_groups_without_bouts_have_missing_statistics(self, example_sdmo_data, expected_groups, n_rows):
+        result = (
+            GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data)
+            .aggregate(example_sdmo_data.iloc[:n_rows], expected_groups=expected_groups)
+            .aggregated_data_
+        )
+        pd.testing.assert_index_equal(result.index, expected_groups)
+        assert "all__rms_acc_is__median" in result
+        assert result.iloc[n_rows // 2 :].isna().all().all()
+
+    def test_observed_and_expected_groups_survive_duration_filter(self, example_sdmo_data):
+        data = example_sdmo_data.iloc[:2].reset_index()[["participant_id", "wb_id", "duration_s", "rms_acc_is"]]
+        result = (
+            GenericAggregator(groupby=["participant_id"], duration_filters={"long": (60, np.inf)})
+            .aggregate(data, expected_groups=pd.Index(["P002"], name="participant_id"))
+            .aggregated_data_
+        )
+        pd.testing.assert_index_equal(result.index, pd.Index(["P001", "P002"], name="participant_id"))
+        assert result.isna().all().all()
+
+    def test_expected_groups_required_only_when_grouping(self, example_sdmo_data, expected_groups):
+        with pytest.raises(ValueError, match="expected_groups.*must be provided"):
+            GenericAggregator(**GenericAggregator.PredefinedParameters.cvs_sdmo_data).aggregate(example_sdmo_data)
+        with pytest.raises(ValueError, match="expected_groups.*can only be used"):
+            GenericAggregator().aggregate(example_sdmo_data, expected_groups=expected_groups)
 
     def test_mask_is_applied_per_measure(self):
         wb_dmos = pd.DataFrame(
@@ -108,39 +142,39 @@ class TestGenericAggregator:
         assert row["wb_30__x__mean"] == 60.5
         assert row["wb_60__x__mean"] == 61.0
 
-    def test_raise_error_on_wrong_data(self):
-        with pytest.raises(ValueError):
+    def test_raise_error_on_wrong_data(self, expected_groups):
+        with pytest.raises(ValueError, match="Not all groupby columns"):
             GenericAggregator(
                 **GenericAggregator.PredefinedParameters.cvs_sdmo_data,
-            ).aggregate(pd.DataFrame({"duration_s": [12.0], "rms_acc_is": [1.0]}))
+            ).aggregate(pd.DataFrame({"duration_s": [12.0], "rms_acc_is": [1.0]}), expected_groups=expected_groups)
 
-    def test_raise_error_on_wrong_groupby(self, example_sdmo_data):
-        with pytest.raises(ValueError):
+    def test_raise_error_on_wrong_groupby(self, example_sdmo_data, expected_groups):
+        with pytest.raises(ValueError, match="index level names"):
             GenericAggregator(
                 **{**GenericAggregator.PredefinedParameters.cvs_sdmo_data, "groupby": ["do", "not", "exist"]}
-            ).aggregate(example_sdmo_data)
+            ).aggregate(example_sdmo_data, expected_groups=expected_groups)
 
-    def test_raise_error_on_wrong_data_mask(self, example_sdmo_data, dummy_dmo_data_mask):
+    def test_raise_error_on_wrong_data_mask(self, example_sdmo_data, dummy_dmo_data_mask, expected_groups):
         with pytest.raises(ValueError):
             GenericAggregator(
                 **GenericAggregator.PredefinedParameters.cvs_sdmo_data,
-            ).aggregate(example_sdmo_data, wb_dmos_mask=dummy_dmo_data_mask.iloc[:-1])
+            ).aggregate(example_sdmo_data, expected_groups=expected_groups, wb_dmos_mask=dummy_dmo_data_mask.iloc[:-1])
 
-    def test_raise_warning_on_missing_duration_column(self, example_sdmo_data):
+    def test_raise_warning_on_missing_duration_column(self, example_sdmo_data, expected_groups):
         with pytest.warns(UserWarning):
             GenericAggregator(
                 **GenericAggregator.PredefinedParameters.cvs_sdmo_data,
-            ).aggregate(example_sdmo_data.drop(columns=["duration_s"]))
+            ).aggregate(example_sdmo_data.drop(columns=["duration_s"]), expected_groups=expected_groups)
 
-    def test_nan_considered_true(self, example_sdmo_data, dummy_dmo_data_mask):
+    def test_nan_considered_true(self, example_sdmo_data, dummy_dmo_data_mask, expected_groups):
         data = example_sdmo_data.copy()
         data_mask_wit_nan = dummy_dmo_data_mask.copy().replace(True, np.nan)
 
         agg_with_nan = GenericAggregator(
             **GenericAggregator.PredefinedParameters.cvs_sdmo_data,
-        ).aggregate(data, wb_dmos_mask=data_mask_wit_nan)
+        ).aggregate(data, expected_groups=expected_groups, wb_dmos_mask=data_mask_wit_nan)
         agg_without_nan = GenericAggregator(
             **GenericAggregator.PredefinedParameters.cvs_sdmo_data,
-        ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask)
+        ).aggregate(data, expected_groups=expected_groups, wb_dmos_mask=dummy_dmo_data_mask)
 
         assert_frame_equal(agg_with_nan.aggregated_data_, agg_without_nan.aggregated_data_)

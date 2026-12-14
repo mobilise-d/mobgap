@@ -45,9 +45,10 @@ class GenericAggregator(BaseAggregator):
     Depending on available columns in the input data, calculated parameters will be added to a distinct column
     in the aggregated data.
 
-    Similar to the ``MobilisedAggregator``, the aggregation parameters are calculated for every unique group of the
-    ``groupby``. Per default, one set of aggregation results is calculated per participant and recording date.
-    This can however be adapted by passing a different list of ``groupby``.
+    By default, all walking bouts belong to one recording. When grouping is enabled, supply
+    ``expected_groups`` to include processed, eligible groups with zero detected walking bouts.
+    The output contains the union of observed and expected groups. Groups with no contributing bouts have
+    missing values for the default statistics.
 
     Output names combine duration group, input column and statistic using the same separators as
     ``MobilisedAggregator``. For example, ``all__rms_acc_is__p90``
@@ -59,8 +60,7 @@ class GenericAggregator(BaseAggregator):
     groupby
         A list of columns to group the data by. Based on the resulting groups, the aggregations are calculated.
         Possible groupings are e.g. by participant, recording date, or trial.
-        To generate daily aggregations (the default), the ``groupby`` should contain the columns "subject_code"
-        and "visit_date".
+        The ``cvs_sdmo_data`` preset groups by visit type, participant ID and measurement date.
     duration_filters
         Duration groups. If not provided, uses the default groups.
     metrics
@@ -73,8 +73,7 @@ class GenericAggregator(BaseAggregator):
 
     Other Parameters
     ----------------
-    wb_dmos
-        The SDMO data per walking bout passed to the ``aggregate`` method.
+    %(other_parameters)s
     wb_dmos_mask
         A boolean DataFrame with the same shape the ``wb_dmos`` indicating the validity of every measure.
         See ``MobilisedAggregator`` for more details.
@@ -151,6 +150,7 @@ class GenericAggregator(BaseAggregator):
         self,
         wb_dmos: pd.DataFrame,
         *,
+        expected_groups: pd.Index | None = None,
         wb_dmos_mask: pd.DataFrame | None = None,
     ) -> Self:
         """%(aggregate_short)s.
@@ -166,6 +166,7 @@ class GenericAggregator(BaseAggregator):
         %(aggregate_return)s
         """
         self.wb_dmos = wb_dmos
+        self.expected_groups = expected_groups
         self.wb_dmos_mask = wb_dmos_mask
         groupby = self.groupby if self.groupby is None else list(self.groupby)
         duration_col = "duration_s"
@@ -174,12 +175,13 @@ class GenericAggregator(BaseAggregator):
         exclude_cols.update(groupby or [])
         value_cols = [c for c in wb_dmos.columns if c not in exclude_cols]
 
+        expected_index = self._normalize_expected_groups(expected_groups, groupby)
         if not value_cols:
             warnings.warn(
                 "No valid columns to aggregate found in the passed dataframe.",
                 stacklevel=2,
             )
-            self.aggregated_data_ = pd.DataFrame()
+            self.aggregated_data_ = pd.DataFrame(index=expected_index)
             return self
 
         if groupby and not all(col in wb_dmos.reset_index().columns for col in groupby):
@@ -224,9 +226,15 @@ class GenericAggregator(BaseAggregator):
         for query, agg in filters_and_aggs:
             internal_filtered = self.filtered_wb_dmos_.query(query) if query is not None else self.filtered_wb_dmos_
             grouping = groupby or pd.Series("all_wbs", index=internal_filtered.index)
-            grouped = internal_filtered.groupby(grouping)
+            grouped = internal_filtered.groupby(grouping, observed=True)
             aggregated_results.append(grouped.agg(**agg))
         self.aggregated_data_ = pd.concat(aggregated_results, axis=1)
+        if expected_index is not None:
+            # A custom set of duration filters can exclude every bout of an observed group.
+            observed_index = data_correct_index.index.droplevel(self.unique_wb_id_column).dropna().unique()
+            self.aggregated_data_ = self._reindex_expected_groups(
+                self.aggregated_data_.reindex(observed_index), expected_index
+            )
         return self
 
     def _select_filters_and_aggregations(self, value_cols: list[str]) -> list[tuple[str, dict]]:

@@ -172,6 +172,8 @@ The distinct output names allow both methods to coexist in WB results and aggreg
 `GenericAggregator` summarizes the distribution of per-WB values with equal weight per contributing bout and NaNs
 omitted separately for each metric. With finite observations, medians and percentiles need at least one contributor; sample SD needs
 two. Groups without contributing values return NaN. Duration groups use exclusive lower and inclusive upper bounds.
+When grouping, pass `expected_groups` from independent recording or wear-time metadata to include processed,
+eligible groups with zero detected bouts. The output includes both observed and expected groups.
 These statistics are bout-summary distributions, not pooled whole-recording features. Run aggregation explicitly
 after calculating secondary outcomes; primary-DMO validity masks are not applied automatically. Turn outcomes have
 no default statistical aggregation. No new QC thresholds, missing-IC repair or clinical weighting are applied.

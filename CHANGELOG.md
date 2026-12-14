@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for one prepared window. The shared calculator call declares the signal, sampling rate and retained strides;
   `GaitRegularityAndSymmetry` and `GaitRegularityAndSymmetryTruncatedMean` provide fixed smoothing variants.
   Calculate these after primary analysis and optionally summarize WB outcomes with
-  `GenericAggregator`; primary pipeline processing and result tables remain unchanged. A pipeline-first example uses
+  `GenericAggregator`. Grouped aggregation requires `expected_groups` and includes eligible groups without bouts.
+  Primary pipeline processing and result tables remain unchanged. A pipeline-first example uses
   the shared `DEFAULT_WB_SDMO_CALCULATORS` preset with explicit WB/turn processing and WB aggregation.
   Original `mobgap.signal_based` imports and the `SDMOAggregator` name remain available as aliases.
 - Add `RegionIterator` to collect caller-defined Series result fields into DataFrames while preserving region
