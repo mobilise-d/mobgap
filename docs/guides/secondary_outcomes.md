@@ -11,15 +11,17 @@ Before using any secondary measure directly as a clinical outcome, validate that
 intended population, sensor placement, recording protocol and clinical use.
 ```
 
-For a complete analysis, follow {ref}`sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py`.
-For a worked example of each measure on a single signal window, see
-{ref}`sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py`.
+If you have a recording and want to calculate these outcomes, start with
+{ref}`the full pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
+If you already know the stride and turn boundaries, you can try
+{ref}`the individual calculators on one bout <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.
 
 ## What does each outcome describe?
 
-Most measures describe one accepted walking bout (WB). Turn measures describe one detected turn.
-The distinction matters when comparing participants who take different numbers of turns or walk for
-different lengths of time.
+First decide what you want to compare. Suppose someone takes three turns during one walking bout (WB).
+We get one smoothness score for the whole bout from the vertical gyroscope signal and three more
+for the individual turns. The whole-bout score includes the walking between turns. Averaging the three
+turn scores would answer a different question.
 
 | Research question | Measures | What to look for |
 | --- | --- | --- |
@@ -36,12 +38,16 @@ different lengths of time.
 
 ### Longer bouts can look less smooth
 
-**Repeating exactly the same movement can lower the smoothness score.** The acceleration and gyroscope
-LDLJ measures use the entire bout, including turns and gaps between retained strides. They include an
-explicit duration factor as well as an integral that grows with each repetition. Doubling the number of
-identical cycles lowers acceleration LDLJ by about 1.39 and angular LDLJ by about 2.77. Negative scores are
-expected. More negative scores indicate less smooth movement under this definition.
+Imagine taking a recording of a regular walking pattern and doubling its length by repeating the same cycles.
+Would you expect the movement to look less smooth?
 
+With log dimensionless jerk (LDLJ), **the score can change even when the movement pattern stays
+exactly the same**. Doubling the number of identical cycles lowers acceleration LDLJ by about 1.39
+and angular LDLJ by about 2.77. Both measures include an explicit duration factor and an integral
+that grows with each repetition. Negative scores are expected. More negative scores indicate less
+smooth movement under this definition.
+
+For a WB, the calculation covers the whole interval, including turns and gaps between retained strides.
 Report duration alongside LDLJ. When groups differ in bout length, compare similar durations or account for
 duration in the analysis. Even a change in how a detector joins walking sequences can change the distribution
 of bout lengths and therefore the apparent smoothness. For turn smoothness, the relevant duration is the
@@ -60,12 +66,19 @@ In the primary pipeline, stride length, cadence and speed come from per-second e
 Interpolation can smooth out real stride-to-stride variation. A low CV for those measures can therefore
 reflect how the estimates were produced.
 
-### Similar names can describe different quantities
+### Why do the two harmonic ratios disagree?
 
-- **Harmonic ratios.** The default peak/trough method averages normalized spectral coefficients before
-  forming a ratio. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008) calculates a ratio
-  for each stride and averages those ratios. The results can differ substantially even on identical strides.
-  Report which method you used. Short strides can also leave too few samples for the Fourier method.
+In the single-bout example, the vertical harmonic ratio is about 3.07 with one estimator and 1.13
+with the other. We used the same signal and exactly the same strides. What changed?
+
+The default peak/trough method averages normalized spectral coefficients across strides before
+forming a ratio. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008) calculates
+a ratio for each stride and averages those ratios. These operations give different weights to
+individual strides. Report which method you used. Short strides can also leave too few samples
+for the Fourier method.
+
+### Other conventions to check before comparing values
+
 - **Regularity and symmetry.** Peaks in the signal's autocovariance estimate the step and stride periods.
   In short or irregular bouts, a different rhythm may produce the selected peaks. The normalized estimates
   can exceed one. The side-to-side step measure reports the magnitude of a negative trough.
@@ -86,16 +99,25 @@ more than four seconds of data. Passing that minimum does not guarantee a reliab
 sampling convention consistent and check how many bouts contributed a value. A missing value and a
 measured value of zero have different meanings.
 
-Turn detection runs within gait sequences before walking bouts are accepted. A detected turn can cross
+### Which turns count?
+
+In the pipeline example, a turn begins 41 samples before the start of the second accepted WB.
+We still have a measure for the entire turn. Turn detection runs within gait sequences before
+walking bouts are accepted. A detected turn can cross
 a bout boundary or fall outside all accepted bouts. Turns outside detected gait sequences are never
 searched for. A count of these turns therefore describes the detected walking context only.
 
 ## Comparing recordings
 
-Each contributing bout has equal weight in a bout summary. A five-second bout and a one-minute bout
+In the default bout summary, each contributing bout has equal weight. A five-second bout and a one-minute bout
 each contribute one observation. Missing values are excluded separately for each measure, so two summaries
 for the same day may describe different sets of bouts. Report contributing counts and bout durations,
-especially when comparing groups with different walking patterns. Turn outcomes remain separate.
+especially when comparing groups with different walking patterns.
+
+For turn outcomes, decide whether you want to describe a typical turn or a typical participant.
+If you pool all turns, a participant with 20 detected turns contributes ten times as many observations
+as one with two. Summarizing turns within each participant first lets you give both participants
+equal weight in a group comparison.
 
 When comparing published or historical results, check the exact estimator, units and preprocessing.
 The original MATLAB calculations and the Python calculators differ in several conventions, including

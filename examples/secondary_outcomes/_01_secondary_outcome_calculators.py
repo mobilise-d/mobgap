@@ -2,13 +2,17 @@
 Secondary outcome calculators
 =============================
 
-Use one walking bout (WB) to see which inputs each calculator needs and how to interpret its output.
-For a complete recording, follow :ref:`sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py`.
+How fast did we turn? And how much did our speed vary from stride to stride?
+We can answer both questions using the same recording, but we need different parts of it.
+
+Here we have reference labels for the walking bouts (WBs), strides and turns. We'll use them
+to try out the individual calculators. If you want to detect these intervals yourself, you
+can go straight to the
+:ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
 
 Select a walking bout
 ---------------------
-This lab trial includes INDIP reference intervals. Select a WB that contains turns. The WB boundaries are
-recording-relative, while the reference stride and turn boundaries below are already relative to the WB.
+Let's load one lab trial and see which strides and turns the INDIP reference system recorded.
 """
 
 from mobgap.data import LabExampleDataset
@@ -19,21 +23,24 @@ short_trial = lab_example_data.get_subset(
 )
 
 # %%
-# Use the same coordinate system for the stride list, turn list and signal window.
+# The first level of the index tells us which WB each stride belongs to. We'll use
+# ``reference_parameters_relative_to_wb_`` so sample zero is the start of that WB.
 reference_strides = (
     short_trial.reference_parameters_relative_to_wb_.stride_parameters
 )
 reference_strides
 
 # %%
-# Keep the full turn index until we select the bout.
+# We can use the same WB IDs to find the turns. Let's look for a bout with more than one.
 reference_turns = (
     short_trial.reference_parameters_relative_to_wb_.turn_parameters
 )
 reference_turns
 
 # %%
-# We pick the walking bout for this example with turns.
+# WB 2 contains two turns. We use its recording-relative bounds to slice the sensor
+# signal. The stride and turn positions already refer to this slice. Subtracting
+# ``wb.start`` from them would shift them a second time.
 wb_id = 2
 reference_strides = reference_strides.loc[wb_id]
 reference_turns = reference_turns.loc[wb_id]
@@ -51,28 +58,28 @@ from mobgap.utils.conversions import to_body_frame
 data_in_wb_bf = to_body_frame(data_in_wb)
 
 # %%
-# Then we can initialize a representative algorithm and call the ``calculate`` method.
-# The base calculator contract names the inputs used by the shared WB call. Each calculator consumes the inputs it
-# needs and accepts the others through ``**kwargs``. Direct calls can supply only the concrete calculator's inputs.
-# The output ``signal_based_parameters_`` is a Series containing all scalar parameters for one prepared window.
-# The sampling rate is in Hz. Stride and turn bounds are positional sample offsets with exclusive ends.
-# Keep gaps and overlapping strides from different feet. Use each supplied end even if another stride
-# starts earlier. Subtracting the WB start again here would shift these reference intervals twice.
+# We'll pass the same stride list and sampling rate to each WB calculator. This lets
+# us try a different calculator without changing the call. Each one uses the inputs
+# it needs and accepts the rest as keyword arguments.
+#
+# Keep each stride's own end sample, even if the other foot has already started its
+# next stride. As with a Python slice, the end sample itself is excluded.
 params = dict(
     stride_list=reference_strides,
     sampling_rate_hz=short_trial.sampling_rate_hz,
 )
 
 # %%
-# One detected turn
-# -----------------
-# Slice the yaw signal to one turn. Mean velocity is the absolute value of the signed mean. Peak velocity
-# is the largest absolute velocity. Keep the turn duration with its angular LDLJ score for comparison.
+# How fast did we turn?
+# ---------------------
+# Our first turn starts at sample 659 and ends at 711. For this calculation we only
+# need those 52 samples and the sampling rate. Let's pass them to
+# :class:`~mobgap.secondary_outcomes.TurnKinematics` and inspect the resulting
+# ``signal_based_parameters_`` Series.
 from mobgap.secondary_outcomes import TurnKinematics
 
 turn = TurnKinematics()
 
-# Select one turn window explicitly. Metadata and iteration over turns belong to the caller.
 first_turn = reference_turns.iloc[0]
 turn_duration_s = (first_turn.end - first_turn.start) / short_trial.sampling_rate_hz
 turn.calculate(
@@ -83,10 +90,15 @@ turn.calculate(
 turn_duration_s, turn.signal_based_parameters_
 
 # %%
-# Stride variability
-# ------------------
-# Select retained stride columns. Each CV is 100 times the sample standard deviation divided by the mean,
-# pooling both feet. Check the underlying contacts before interpreting a large stride-duration CV.
+# Over these 0.52 seconds, the peak angular velocity reached about 50 degrees/s.
+# The magnitude of the mean was about 30 degrees/s. We can look up the direction
+# in ``reference_turns`` if we want to distinguish left and right turns.
+#
+# How much did our speed vary?
+# ----------------------------
+# Now we'll use all 16 strides in the bout. For each requested column that exists,
+# we pool both feet and divide the sample standard deviation by the mean. Multiplying
+# by 100 gives us the coefficient of variation (CV) in percent.
 from mobgap.secondary_outcomes import StrideParameterCV
 
 stride_level = StrideParameterCV(
@@ -104,10 +116,16 @@ stride_level.signal_based_parameters_
 
 
 # %%
+# Why did we only get one value back? Look at the column names in the reference
+# table above. Only ``speed_mps`` matches our list, giving us a CV of about 39.7%.
+# To include stride duration and length here, try replacing ``stride_duration_s``
+# and ``stride_length_m`` with ``duration_s`` and ``length_m``.
+#
 # Movement magnitude
 # ------------------
-# Choose the accelerometer and gyroscope axes explicitly. Acceleration RMS removes the mean, whereas
-# gyroscope RMS uses raw values. The total requires all three axes and axis-to-total ratios are fractions.
+# Let's go back to the signal. Along which axis did the lower back move the most?
+# We'll calculate the root mean square (RMS) for all three axes so we can also
+# compare each acceleration component with the total.
 from mobgap.secondary_outcomes import RootMeanSquare
 
 rms = RootMeanSquare(
@@ -120,16 +138,21 @@ rms.calculate(data=data_in_wb_bf, **params)
 rms.signal_based_parameters_
 
 # %%
+# The largest acceleration RMS is side to side (``rms_acc_ml``, about 1.92 m/s²).
+# Dividing by the total of 2.81 m/s² gives the fraction in ``rms_ratio_acc_ml``.
+# The acceleration calculation removes the mean. The gyroscope calculation keeps it.
+#
 # Regularity and symmetry
 # -----------------------
-# Supply all three acceleration axes. The calculator estimates timing from the signal's autocovariance.
-# It smooths over approximately 0.2 s for IS and PA and 0.1 s for ML. The IS step lag, or PA as a fallback,
-# sets the earliest ML trough and peak at half and 1.5 times that lag. With fewer than two candidates the
-# smoothed heights are retained. The API reference describes the peak correction and symmetry formulas.
+# How well does the signal repeat after one step? What about a whole stride?
+# We can estimate both from the autocovariance of the acceleration signal.
+# Here we need all three axes, as the timing on one axis helps us find the
+# corresponding peaks and troughs on the others.
 from mobgap.secondary_outcomes import GaitRegularityAndSymmetry
 
-# This class uses an odd centered mean with symmetric shrinking edge windows. To use the nominal span with
-# truncated edge windows instead, select :class:`~mobgap.secondary_outcomes.GaitRegularityAndSymmetryTruncatedMean`.
+# To see how smoothing near the edges affects peak selection, try
+# :class:`~mobgap.secondary_outcomes.GaitRegularityAndSymmetryTruncatedMean`
+# with the same inputs.
 regularity_symmetry = GaitRegularityAndSymmetry()
 
 regularity_symmetry.calculate(data=data_in_wb_bf, **params)
@@ -138,11 +161,14 @@ regularity_symmetry.signal_based_parameters_
 
 
 # %%
+# Compare ``step_regularity_is`` with ``stride_regularity_is``. Here the vertical
+# signal repeats more closely after one step. On the side-to-side axis, the
+# ordering is reversed.
+#
 # Dominant frequency and peak width
 # ---------------------------------
-# The two-second Welch windows overlap by half. The FFT grid depends on the window size. The strongest
-# local peak in each axis's search band supplies frequency and height. Width requires both interpolated
-# half-height crossings to fall inside that band.
+# We can also look for the strongest rhythm on each axis. Let's find the dominant
+# spectral peak and see how wide it is at half its height.
 from mobgap.secondary_outcomes import SpectralPeakFeatures
 
 frequency_amplitude = SpectralPeakFeatures(
@@ -155,11 +181,15 @@ frequency_amplitude.signal_based_parameters_
 
 
 # %%
+# Notice that ``freq_ml`` has a value but ``width_ml`` is missing. Finding a peak
+# is enough to report its frequency. To measure its width, we need to see the
+# spectrum cross half the peak height on both sides within the search band.
+#
 # Sample entropy
 # --------------
-# Use two-sample patterns and a tolerance of 0.15 times the population SD. Both pattern lengths use
-# the same extendible starting positions. With the default internal rate of 50 Hz, the calculator needs
-# more than 200 resampled samples. Changing that rate changes the time scale of the patterns.
+# If two short stretches of vertical acceleration look similar, how often do they
+# stay similar for one more sample? We'll start with pairs of samples (``dim=2``)
+# and use 15% of the signal's population standard deviation as our tolerance.
 from mobgap.secondary_outcomes import SampleEntropy
 
 sample_entropy = SampleEntropy(dim=2, r=0.15, acc_columns=["acc_is"])
@@ -170,6 +200,10 @@ sample_entropy.signal_based_parameters_
 
 
 # %%
+# The calculator uses 50 Hz internally by default. Our bout easily exceeds the
+# minimum of 201 resampled samples. If you're getting missing values on your
+# own data, check the durations before changing the sampling rate.
+#
 # Two harmonic-ratio estimators
 # -----------------------------
 # Use exactly the same WB and stride boundaries for both estimators. The default method combines
@@ -197,6 +231,10 @@ harmonic_ratio_fourier.signal_based_parameters_
 
 
 # %%
+# Compare the vertical ratios. We get about 3.07 with the peak/trough method and
+# 1.13 with the Fourier method, even though we used exactly the same strides.
+# Keep the estimator name with the value when reporting your results.
+#
 # Spread and range
 # ----------------
 # Select the axes for sample standard deviation and peak-to-peak range.
@@ -210,6 +248,10 @@ sd_range.signal_based_parameters_
 
 
 # %%
+# The vertical acceleration SD is very close to the RMS we calculated earlier.
+# Both use the deviations from the mean here, but the sample SD divides the sum
+# of squared deviations by one fewer sample.
+#
 # Whole-bout smoothness
 # ---------------------
 # Keep the complete WB, including turns. Acceleration is differentiated once and angular velocity twice.
@@ -227,6 +269,10 @@ log_dimensionless_jerk.calculate(data=data_in_wb_bf, **params)
 wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
 
 # %%
+# These scores describe all 12.32 seconds of this bout. Compare that with
+# the first smoothness score we calculated, which covered just one turn.
+# Even with the same movement pattern, duration alone can change the score.
+#
 # Directional jerk ratios
 # -----------------------
 # The two ratios use the raw first derivative of acceleration. Each reports 10 times the base-10 logarithm
@@ -238,3 +284,12 @@ rms_jerk_ratio = JerkRMSRatio()
 rms_jerk_ratio.calculate(data=data_in_wb_bf, **params)
 
 rms_jerk_ratio.signal_based_parameters_
+
+
+# %%
+# Both ratios are negative here. The RMS jerk along each horizontal axis is
+# smaller than the vertical RMS jerk. Equal magnitudes would give us 0 dB.
+#
+# Before comparing bouts, have a look at the
+# :doc:`secondary mobility outcomes guide </guides/secondary_outcomes>`.
+# It explains why bout duration affects some of these measures more than others.

@@ -2,17 +2,17 @@
 Secondary outcomes after the primary pipeline
 =============================================
 
-In the previous example, we calculated secondary digital mobility outcomes (SDMOs) for a single
-walking bout (WB). But how do we get from a recording to a table with all our secondary outcomes?
+We have one lab recording. How much does vertical acceleration vary during a typical
+walking bout (WB)? And how fast does the participant turn?
 
-Here, we use the walking bouts and turns detected by the primary pipeline. This also allows us to
-reuse the signals the pipeline has already prepared for each gait sequence (GS).
+We'll run the primary pipeline once and reuse the signals it prepares for each gait
+sequence (GS). We'll end up with two tables, one row per WB in the first and one row
+per turn in the second. We'll then use the first table to calculate the median
+vertical acceleration RMS across the recording.
 
-If you want to see what each individual calculator expects and outputs on a single signal window
-first, check out the
-:ref:`calculator example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.
-For more on how to interpret these measures and why we consider them a research preview, see the
-:doc:`secondary mobility outcomes guide </guides/secondary_outcomes>`.
+If you already have a signal and the corresponding stride or turn boundaries, the
+:ref:`calculator example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`
+shows how to work with a single window.
 """
 
 # %%
@@ -27,6 +27,9 @@ For more on how to interpret these measures and why we consider them a research 
 # set ``retain_intermediate_results=True``. This costs some extra memory, as we retain
 # the prepared signal for each GS. We can then access these signals using
 # :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs`.
+# Without arguments, this gives us one complete GS at a time. If you ran the pipeline
+# with retention disabled, the iterator raises a ``RuntimeError``. You'll need to rerun
+# the pipeline with retention enabled.
 #
 # In this example we also reorient the sensor data for each GS (see the
 # :ref:`reorientation example <reorientation_method_dm>`). As we have to detect the GSs before
@@ -79,19 +82,20 @@ class OutcomeResult:
 
 
 # %%
-# Next, we iterate over the accepted walking bouts in ``pipeline.per_wb_parameters_``. Passing
-# ``intersections=wbs`` to :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs`
-# slices each complete bout window (keeping any turns and inter-stride gaps intact) from its
-# containing GS. For each bout, we clone the prototypes in
-# :data:`~mobgap.secondary_outcomes.DEFAULT_WB_SDMO_CALCULATORS` and pass both the bout signal and
-# its retained strides from ``pipeline.per_stride_parameters_``.
+# Passing ``intersections=wbs`` gives us one slice per WB in the order of the rows in
+# ``wbs``. Each slice includes everything between the start and end of the bout,
+# including turns and gaps between strides.
 #
-# .. note:: Both ``wbs`` and ``pipeline.per_stride_parameters_`` use recording-relative half-open
-#           ``[start, end)`` sample bounds, while stride-consuming calculators expect sample
-#           positions relative to the start of the sliced WB window. That is why we subtract
-#           ``wb.start`` from each bout's stride bounds before calling ``calculate``.
+# The first bout starts at sample 398 in the recording. In ``prepared``, that same
+# sample is at position zero. We'll shift the stride boundaries by the same amount
+# on a copy so we can still use the original table with the full recording.
 #
-# If a WB spans multiple GSs, the iterator raises a ``ValueError``. In this case, check how
+# Each calculator returns a Series. We clone the calculators for each bout and
+# keep their names as the outer column level so we can find their results again.
+# To try just one calculator, keep only its entry in ``wb_calculators``.
+#
+# Every WB must fit inside a single GS. Otherwise we get a ``ValueError`` before
+# the first slice is returned. If a bout bridges two sequences, check how
 # ``max_gap_s`` in the GS detector compares with ``max_break_s`` in the WB assembly.
 wbs = pipeline.per_wb_parameters_
 wb_calculators = dict(DEFAULT_WB_SDMO_CALCULATORS)
@@ -100,8 +104,8 @@ for (wb, prepared), result in wb_iterator.iterate(
     pipeline.iter_preprocessed_gs(intersections=wbs)
 ):
     strides = pipeline.per_stride_parameters_.loc[wb.id].copy()
-    # ESSENTIAL. Stride bounds in per_stride_parameters_ are recording-relative, and all
-    # stride-consuming calculators expect sample positions relative to the WB start.
+    # Essential here. All calculators that use strides expect [start, end) relative
+    # to the WB. The pipeline reports both positions relative to the recording.
     strides.loc[:, ["start", "end"]] -= wb.start
     result.parameters = pd.concat(
         {
@@ -121,9 +125,10 @@ per_wb_sdmos = pd.DataFrame(wb_iterator.results_.parameters, index=wbs.index)
 per_wb_sdmos
 
 # %%
-# We now have one row per WB. The first column level contains the names we gave the calculators.
+# We have four rows, one for each WB.
 # For example, ``per_wb_sdmos["rms"]`` gives us all the parameters calculated by ``RootMeanSquare``.
-# To select just the vertical acceleration RMS, we can use ``per_wb_sdmos["rms", "rms_acc_is"]``.
+# Look at ``per_wb_sdmos["rms", "rms_acc_is"]``. The four values are about 1.87, 2.05,
+# 1.12 and 2.65 m/s². We'll come back to these when we summarize the recording.
 #
 # Individual turn outcomes
 # ------------------------
@@ -171,13 +176,10 @@ per_turn_metadata
 # We can use :class:`~mobgap.aggregation.GenericAggregator` for this. Each WB contributes
 # equally to the median. We keep the turn results separate.
 #
-# We join ``duration_s`` from ``wbs`` onto each algorithm block so the aggregator can compute its
-# default summary statistics across duration groups. Note that primary-DMO validity thresholds are
-# not applied automatically to secondary outcomes. See
-# :class:`~mobgap.aggregation.GenericAggregator` for the exact weighting, duration-bin, and
-# missing-value rules, and the
-# :ref:`Mobilised Aggregator example <mobilised_aggregator_example>` for the general aggregation
-# conventions in mobgap.
+# Why do we need to add ``duration_s`` if each WB gets the same weight? The aggregator
+# also calculates the median for subsets of bouts, for example those longer than
+# 30 seconds. Duration determines which bouts qualify for each subset.
+# The primary pipeline's validity thresholds do not apply automatically to these measures.
 from mobgap.aggregation import GenericAggregator
 
 # GenericAggregator expects flat outcome columns, so aggregate each algorithm block individually
@@ -200,7 +202,8 @@ else:
 aggregated_sdmos
 
 # %%
-# We can now find the median we were looking for in
+# Sorting the four values from above leaves 1.87 and 2.05 in the middle.
+# Their average, about 1.96 m/s², is the median we find in
 # ``aggregated_sdmos["rms", "all__rms_acc_is__median"]``. The other columns follow the
 # ``<duration_group>__<parameter>__<statistic>`` naming scheme under its outer ``algorithm`` level.
 # Notice that the longer duration groups (such as ``wb_30`` and ``wb_60``) are ``NaN`` here simply
