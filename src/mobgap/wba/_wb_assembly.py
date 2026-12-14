@@ -77,6 +77,8 @@ class WbAssembly(Algorithm):
     raw_initial_contacts
         The raw output of the initial contact algorithm.
         This is used to calculate the number of raw initial contacts per WB.
+    raw_turn_list
+        The detected turns used to calculate ``n_turns`` per WB.
     sampling_rate_hz
         The sampling rate provided to the :meth:`assemble` method.
 
@@ -152,7 +154,10 @@ class WbAssembly(Algorithm):
             columns = ["start", "end", "n_strides", "duration_s"]
             if self.raw_initial_contacts is not None:
                 columns.append("n_raw_initial_contacts")
-            return pd.DataFrame(columns=columns, index=pd.Index([], name="wb_id"))
+            empty = pd.DataFrame(columns=columns, index=pd.Index([], name="wb_id"))
+            if self.raw_turn_list is not None:
+                empty["n_turns"] = pd.Series(dtype="Int64")
+            return empty
 
         n_strides = self.annotated_stride_list_.groupby("wb_id").size().rename("n_strides")
         parameters = self.termination_reasons_.loc[n_strides.index]
@@ -173,6 +178,18 @@ class WbAssembly(Algorithm):
                 n_initial_contacts[wb_id] = max(last - first, 0)
             df["n_raw_initial_contacts"] = n_initial_contacts
 
+        if self.raw_turn_list is not None:
+            counts = pd.Series(0, index=df.index, dtype="Int64")
+            if not self.raw_turn_list.empty:
+                starts = self.raw_turn_list["start"].to_numpy()
+                ends = self.raw_turn_list["end"].to_numpy()
+                unassigned = np.ones(len(starts), dtype=bool)
+                for wb in df.itertuples():
+                    contained = unassigned & (starts >= wb.start) & (ends <= wb.end)
+                    counts.loc[wb.Index] = contained.sum()
+                    unassigned[contained] = False
+            df["n_turns"] = counts
+
         return df
 
     @property
@@ -192,6 +209,7 @@ class WbAssembly(Algorithm):
         filtered_stride_list: pd.DataFrame,
         *,
         raw_initial_contacts: Optional[pd.DataFrame] = None,
+        raw_turn_list: Optional[pd.DataFrame] = None,
         sampling_rate_hz: float,
     ) -> Self:
         """
@@ -208,7 +226,12 @@ class WbAssembly(Algorithm):
             Additional required columns depend on the rules that are used for aggregation.
         raw_initial_contacts
             Optional list of initial contacts that were detected by the IC algorithm.
-            If provided, the
+            If provided, the number of initial contacts per WB is included in ``wb_meta_parameters_``.
+        raw_turn_list
+            Optional dataframe of detected turns with ``start`` and ``end`` in the same samples as the strides.
+            A turn counts toward ``n_turns`` only if it lies entirely within a final WB, including equal boundaries.
+            If multiple WBs contain a turn, only the first counts it.
+            An empty dataframe gives zero turns per WB. Passing ``None`` omits ``n_turns``.
         sampling_rate_hz
             The sampling rate of the data in Hz.
             This is used to potentially convert the ``start`` and ``end`` values of a stride to seconds, assuming that
@@ -228,6 +251,7 @@ class WbAssembly(Algorithm):
 
         self.filtered_stride_list = filtered_stride_list
         self.raw_initial_contacts = raw_initial_contacts
+        self.raw_turn_list = raw_turn_list
         self.sampling_rate_hz = sampling_rate_hz
         stride_list_sorted = self.filtered_stride_list.sort_values(by=["start", "end"])
 

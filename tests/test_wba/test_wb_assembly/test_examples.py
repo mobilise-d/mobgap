@@ -175,3 +175,18 @@ def test_n_initial_contacts():
         wba.wb_meta_parameters_["n_raw_initial_contacts"],
         pd.Series([5, 3], index=wba.wb_meta_parameters_.index, name="n_raw_initial_contacts", dtype="Int64"),
     )
+
+
+def test_turns_in_final_walking_bouts():
+    strides = pd.concat([naive_stride_list(5, 12, 1), naive_stride_list(16, 25, 1)])
+    rules = [("break", MaxBreakCriteria(3, consider_end_as_break=False))]
+    # Only the first two turns are contained in [5, 12]. The others touch or cross a WB boundary.
+    turns = pd.DataFrame({"start": [5, 8, 12, 14, 4, 10, 15, 23], "end": [7, 12, 13, 16, 6, 18, 19, 26]})
+    wba = WbAssembly(rules).assemble(strides, raw_turn_list=turns, sampling_rate_hz=1)
+    assert wba.wb_meta_parameters_["n_turns"].tolist() == [2, 0]
+
+    wba.assemble(strides, raw_turn_list=pd.DataFrame(), sampling_rate_hz=1)
+    assert wba.wb_meta_parameters_["n_turns"].tolist() == [0, 0]
+
+    wba.assemble(strides, sampling_rate_hz=1)
+    assert "n_turns" not in wba.wb_meta_parameters_

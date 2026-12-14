@@ -21,6 +21,11 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"wb_all__n_turns__sum",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
                 "name":"wb_all__duration_s__avg",
                 "type":"number"
             },
@@ -124,6 +129,7 @@
             "wb_all__count":5,
             "total_walking_duration_min":1.0611666667,
             "wb_all__n_raw_initial_contacts__sum":98,
+            "wb_all__n_turns__sum":10,
             "wb_all__duration_s__avg":9.15,
             "wb_all__duration_s__p90":19.672,
             "wb_all__duration_s__var":0.4837798732,

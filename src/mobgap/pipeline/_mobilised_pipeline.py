@@ -330,6 +330,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         self.wba_ = self.wba.reset().assemble(
             self.stride_selection_.filtered_stride_list_,
             raw_initial_contacts=ic_list,
+            raw_turn_list=self.raw_turn_list_ if self.turn_detection is not None else None,
             sampling_rate_hz=sampling_rate_hz,
         )
 

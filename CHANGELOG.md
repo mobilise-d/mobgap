@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With turn detection enabled, the Mobilise-D pipelines report `n_turns` per walking bout and
+  `wb_all__n_turns__sum` (`turns_all_sum` with original names) across bouts. Only fully contained turns count.
+  (https://github.com/mobilise-d/mobgap/issues/275)
+
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.

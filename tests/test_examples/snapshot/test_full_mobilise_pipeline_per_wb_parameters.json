@@ -31,6 +31,11 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"n_turns",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
                 "name":"stride_duration_s",
                 "type":"number"
             },
@@ -61,6 +66,7 @@
             "rule_name":"max_break",
             "duration_s":11.05,
             "n_raw_initial_contacts":17,
+            "n_turns":2,
             "stride_duration_s":1.2113333333,
             "cadence_spm":92.9534036567,
             "stride_length_m":0.8140551395,
@@ -74,6 +80,7 @@
             "rule_name":"max_break",
             "duration_s":13.81,
             "n_raw_initial_contacts":19,
+            "n_turns":2,
             "stride_duration_s":1.4623529412,
             "cadence_spm":81.5535147067,
             "stride_length_m":0.8138796106,
@@ -87,6 +94,7 @@
             "rule_name":"max_break",
             "duration_s":10.87,
             "n_raw_initial_contacts":15,
+            "n_turns":2,
             "stride_duration_s":1.4246153846,
             "cadence_spm":82.836029325,
             "stride_length_m":0.6624010739,
@@ -100,6 +108,7 @@
             "rule_name":"max_break",
             "duration_s":35.42,
             "n_raw_initial_contacts":54,
+            "n_turns":6,
             "stride_duration_s":1.2202,
             "cadence_spm":96.2519867651,
             "stride_length_m":0.6944985421,
@@ -113,6 +122,7 @@
             "rule_name":"max_break",
             "duration_s":24.86,
             "n_raw_initial_contacts":36,
+            "n_turns":7,
             "stride_duration_s":1.3554545455,
             "cadence_spm":91.0644796483,
             "stride_length_m":0.8154802178,

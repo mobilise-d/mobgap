@@ -133,12 +133,16 @@ mobilised_pipeline_docfiller = make_filldoc(
         Aggregated parameters for each WB.
         This contains "meta parameters" like the number of strides, duration of the WB and the average over all strides
         of cadence, stride length and walking speed (if calculated).
+        When turn detection is enabled, ``n_turns`` gives the number of turns per WB, including zero for WBs
+        without turns. See :meth:`~mobgap.wba.WbAssembly.assemble` for the counting rule.
     per_wb_parameter_mask_
         A "valid" mask calculated using the :func:`~mobgap.aggregation.apply_thresholds` function.
         It indicates for each WB which DMOs are valid.
         NaN indicates that the value has not been checked
     aggregated_parameters_
         The final aggregated parameters.
+        With turn detection enabled, :class:`~mobgap.aggregation.MobilisedAggregator` sums fully contained turns
+        as ``wb_all__n_turns__sum`` (or ``turns_all_sum`` with original names).
         They are calculated based on the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),

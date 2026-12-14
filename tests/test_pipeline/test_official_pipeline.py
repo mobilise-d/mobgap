@@ -213,6 +213,8 @@ class TestFullPipelineEdgeCases:
         assert not result.gs_list_.empty
         assert not result.raw_ic_list_.empty
         assert not result.raw_per_sec_parameters_.empty
+        assert "n_turns" not in result.per_wb_parameters_
+        assert "wb_all__n_turns__sum" not in result.aggregated_parameters_
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
         pipeline = _minimal_pipeline().run(_sensor_frame_test_dataset())
@@ -249,6 +251,8 @@ class TestFullPipelineEdgeCases:
         assert result.raw_per_stride_parameters_.empty
         assert result.per_stride_parameters_.empty
         assert result.per_wb_parameters_.empty
+        assert "n_turns" in result.per_wb_parameters_
+        assert result.aggregated_parameters_["wb_all__n_turns__sum"].empty
 
     def test_per_gs_reorientation_is_used_for_refined_gs_data(self) -> None:
         sensor_data = pd.DataFrame(

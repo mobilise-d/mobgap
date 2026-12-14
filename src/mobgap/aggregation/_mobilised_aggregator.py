@@ -36,7 +36,10 @@ class MobilisedAggregator(BaseAggregator):
 
       - Duration of all walking bouts in h ["walkdur_all_sum"/"total_walking_duration_h]
       - Number of raw initial contacts in all walking bouts ["wbsteps_all_sum"/"wb_all__n_raw_initial_contacts__sum"]
-      - Number of turns in all walking bouts ["turns_all_sum"/"wb_all__n_turns__sum"]
+      - Total number of turns across walking bouts [``turns_all_sum``/``wb_all__n_turns__sum``].
+        The aggregator sums the supplied ``n_turns`` values. The Mobilise-D pipelines count a turn only when
+        a final walking bout fully contains it (``wb_start <= turn_start`` and ``turn_end <= wb_end``).
+        A turn that crosses a bout boundary is excluded. Each turn counts at most once.
       - Number of walking bouts ["wb_all_sum"/"wb_all__count"]
       - Median duration of walking bouts in s ["wbdur_all_avg"/"wb_all__duration_s__avg"]
       - 90th percentile of duration of walking bouts in s ["wbdur_all_max"/"wb_all__duration_s__max"

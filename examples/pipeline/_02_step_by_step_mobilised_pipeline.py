@@ -378,6 +378,7 @@ ss = StrideSelection().filter(
 wba = WbAssembly().assemble(
     ss.filtered_stride_list_,
     raw_initial_contacts=results.ic_list,
+    raw_turn_list=results.turn_list,
     sampling_rate_hz=sampling_rate_hz,
 )
 
