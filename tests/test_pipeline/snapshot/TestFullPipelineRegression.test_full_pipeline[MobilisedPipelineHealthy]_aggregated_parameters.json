@@ -21,6 +21,16 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"wb_all__n_turns__sum",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"wb_all__n_overlapping_turns__sum",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
                 "name":"wb_all__duration_s__avg",
                 "type":"number"
             },
@@ -46,6 +56,10 @@
             },
             {
                 "name":"wb_all__stride_duration_s__var",
+                "type":"number"
+            },
+            {
+                "name":"wb_all__turning_percentage",
                 "type":"number"
             },
             {
@@ -124,6 +138,8 @@
             "wb_all__count":5,
             "total_walking_duration_min":1.5651666667,
             "wb_all__n_raw_initial_contacts__sum":137,
+            "wb_all__n_turns__sum":19,
+            "wb_all__n_overlapping_turns__sum":20,
             "wb_all__duration_s__avg":13.78,
             "wb_all__duration_s__p90":30.68,
             "wb_all__duration_s__var":0.5678688294,
@@ -131,6 +147,7 @@
             "wb_all__stride_duration_s__avg":1.2352724152,
             "wb_all__cadence_spm__var":0.0594788609,
             "wb_all__stride_duration_s__var":0.081011973,
+            "wb_all__turning_percentage":62.0700670855,
             "wb_10_30__count":4,
             "wb_10_30__walking_speed_mps__avg":0.5828865878,
             "wb_10_30__stride_length_m__avg":0.7930550996,

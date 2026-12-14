@@ -93,7 +93,8 @@ mobilised_pipeline_docfiller = make_filldoc(
         sequences.
     wba
         A valid instance of a walking bout assembly algorithm.
-        This will be called with the filtered stride list from the stride selection algorithm.
+        The pipeline passes the filtered strides, raw initial contacts and ``raw_turn_list`` to ``assemble``.
+        The turn list contains recording-relative detections or is ``None`` when turn detection is disabled.
         The final list of strides that are part of a valid WB are available via the ``per_stride_parameters_``
         attribute.
         The aggregated parameters for each WB are available via the ``per_wb_parameters_`` attribute.
@@ -133,13 +134,16 @@ mobilised_pipeline_docfiller = make_filldoc(
         Aggregated parameters for each WB.
         This contains "meta parameters" like the number of strides, duration of the WB and the average over all strides
         of cadence, stride length and walking speed (if calculated).
+        With turn detection enabled, :meth:`~mobgap.wba.WbAssembly.assemble` summarizes detected turns for each WB.
+        See the :ref:`turn detection validation note <mobilised_turn_validation>`.
     per_wb_parameter_mask_
         A "valid" mask calculated using the :func:`~mobgap.aggregation.apply_thresholds` function.
         It indicates for each WB which DMOs are valid.
         NaN indicates that the value has not been checked
     aggregated_parameters_
         The final aggregated parameters.
-        They are calculated based on the per WB parameters and the DMO mask.
+        :class:`~mobgap.aggregation.MobilisedAggregator` includes turn measures when available.
+        Aggregation uses the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),
         or a dataframe with multiple rows, if the aggregation algorithm uses a different aggregation approach.

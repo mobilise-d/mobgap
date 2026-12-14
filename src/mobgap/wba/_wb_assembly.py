@@ -9,8 +9,34 @@ import pandas as pd
 from tpcp import Algorithm, cf
 from tpcp.misc import iter_with_warning_error_context, set_defaults
 
+from mobgap.utils.array_handling import merge_intervals
 from mobgap.wba._wb_criteria import MaxBreakCriteria, NStridesCriteria
 from mobgap.wba._wb_criteria_base import BaseWbCriteria, EndOfList
+
+
+def _turn_parameters(bouts: pd.DataFrame, turns: pd.DataFrame) -> pd.DataFrame:
+    """Summarize recording-relative turn intervals for each final walking bout."""
+    result = pd.DataFrame(0, index=bouts.index, columns=["n_turns", "n_overlapping_turns"], dtype="Int64")
+    result["turning_percentage"] = 0.0
+    if bouts.empty or turns.empty:
+        return result
+
+    # Overlapping gait sequences can report the same recording-relative turn.
+    intervals = turns[["start", "end"]].dropna().drop_duplicates().to_numpy(dtype=float)
+    intervals = intervals[intervals[:, 1] > intervals[:, 0]]
+    starts, ends = intervals.T
+    merged_starts, merged_ends = merge_intervals(intervals).T
+    unassigned = np.ones(len(starts), dtype=bool)
+    for wb in bouts.itertuples():
+        contained = unassigned & (starts >= wb.start) & (ends <= wb.end)
+        result.loc[wb.Index, "n_turns"] = contained.sum()
+        unassigned[contained] = False
+        result.loc[wb.Index, "n_overlapping_turns"] = ((starts < wb.end) & (ends > wb.start)).sum()
+        overlap = np.minimum(merged_ends, wb.end) - np.maximum(merged_starts, wb.start)
+        duration = wb.end - wb.start
+        covered = overlap.clip(min=0).sum()
+        result.loc[wb.Index, "turning_percentage"] = 100 * covered / duration if duration > 0 else np.nan
+    return result
 
 
 class WbAssembly(Algorithm):
@@ -43,6 +69,8 @@ class WbAssembly(Algorithm):
     wb_meta_parameters_
         A dataframe containing the general parameters per WB.
         This includes the start, the end, the number of strides and the duration of the WB.
+        When ``raw_turn_list`` is supplied, this also includes ``n_turns``, ``n_overlapping_turns`` and
+        ``turning_percentage``. See :meth:`assemble` for the counting rules.
     excluded_stride_list_
         A dataframe containing all strides that are considered invalid, as they are not part of a WB.
         This can happen, because strides were part of a preliminary WB that was later discarded or because they were
@@ -77,6 +105,8 @@ class WbAssembly(Algorithm):
     raw_initial_contacts
         The raw output of the initial contact algorithm.
         This is used to calculate the number of raw initial contacts per WB.
+    raw_turn_list
+        The detected turns used to calculate turn counts and time spent turning per WB.
     sampling_rate_hz
         The sampling rate provided to the :meth:`assemble` method.
 
@@ -152,7 +182,10 @@ class WbAssembly(Algorithm):
             columns = ["start", "end", "n_strides", "duration_s"]
             if self.raw_initial_contacts is not None:
                 columns.append("n_raw_initial_contacts")
-            return pd.DataFrame(columns=columns, index=pd.Index([], name="wb_id"))
+            empty = pd.DataFrame(columns=columns, index=pd.Index([], name="wb_id"))
+            if self.raw_turn_list is not None:
+                return empty.join(_turn_parameters(empty, self.raw_turn_list))
+            return empty
 
         n_strides = self.annotated_stride_list_.groupby("wb_id").size().rename("n_strides")
         parameters = self.termination_reasons_.loc[n_strides.index]
@@ -173,6 +206,8 @@ class WbAssembly(Algorithm):
                 n_initial_contacts[wb_id] = max(last - first, 0)
             df["n_raw_initial_contacts"] = n_initial_contacts
 
+        if self.raw_turn_list is not None:
+            return df.join(_turn_parameters(start_end, self.raw_turn_list))
         return df
 
     @property
@@ -192,6 +227,7 @@ class WbAssembly(Algorithm):
         filtered_stride_list: pd.DataFrame,
         *,
         raw_initial_contacts: Optional[pd.DataFrame] = None,
+        raw_turn_list: Optional[pd.DataFrame] = None,
         sampling_rate_hz: float,
     ) -> Self:
         """
@@ -208,7 +244,18 @@ class WbAssembly(Algorithm):
             Additional required columns depend on the rules that are used for aggregation.
         raw_initial_contacts
             Optional list of initial contacts that were detected by the IC algorithm.
-            If provided, the
+            If provided, the number of initial contacts per WB is included in ``wb_meta_parameters_``.
+        raw_turn_list
+            Supply the detector's final ``turn_list_`` with ``start`` and ``end`` in the same units and relative
+            to the same origin as the strides. For multiple gait sequences, use the offset-adjusted
+            ``GsIterator.results_.turn_list``. Identical intervals count as one turn. No detector filters are reapplied.
+
+            - ``n_turns`` counts each turn in the first final WB that fully contains it, allowing equal boundaries.
+            - ``n_overlapping_turns`` counts a turn in every WB with positive overlap. Touching endpoints do not count.
+            - ``turning_percentage`` is the percentage of WB duration covered by turns. Intervals are half-open
+              and overlapping time is counted once per WB.
+
+            An empty dataframe gives zeros for all three measures. Passing ``None`` omits them.
         sampling_rate_hz
             The sampling rate of the data in Hz.
             This is used to potentially convert the ``start`` and ``end`` values of a stride to seconds, assuming that
@@ -228,6 +275,7 @@ class WbAssembly(Algorithm):
 
         self.filtered_stride_list = filtered_stride_list
         self.raw_initial_contacts = raw_initial_contacts
+        self.raw_turn_list = raw_turn_list
         self.sampling_rate_hz = sampling_rate_hz
         stride_list_sorted = self.filtered_stride_list.sort_values(by=["start", "end"])
 

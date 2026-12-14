@@ -31,6 +31,20 @@
                 "extDtype":"Int64"
             },
             {
+                "name":"n_turns",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"n_overlapping_turns",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"turning_percentage",
+                "type":"number"
+            },
+            {
                 "name":"stride_duration_s",
                 "type":"number"
             },
@@ -61,6 +75,9 @@
             "rule_name":"max_break",
             "duration_s":8.56,
             "n_raw_initial_contacts":14,
+            "n_turns":1,
+            "n_overlapping_turns":2,
+            "turning_percentage":62.0327102804,
             "stride_duration_s":1.305,
             "cadence_spm":92.5763263521,
             "stride_length_m":0.9236297928,
@@ -74,6 +91,9 @@
             "rule_name":"max_break",
             "duration_s":7.52,
             "n_raw_initial_contacts":11,
+            "n_turns":0,
+            "n_overlapping_turns":0,
+            "turning_percentage":0.0,
             "stride_duration_s":1.175,
             "cadence_spm":87.8085531292,
             "stride_length_m":0.9147823853,
@@ -87,6 +107,9 @@
             "rule_name":"max_break",
             "duration_s":9.15,
             "n_raw_initial_contacts":14,
+            "n_turns":1,
+            "n_overlapping_turns":2,
+            "turning_percentage":92.4590163934,
             "stride_duration_s":1.0745454545,
             "cadence_spm":100.5759340407,
             "stride_length_m":0.6781291751,
@@ -100,6 +123,9 @@
             "rule_name":"max_break",
             "duration_s":16.96,
             "n_raw_initial_contacts":29,
+            "n_turns":2,
+            "n_overlapping_turns":2,
+            "turning_percentage":40.625,
             "stride_duration_s":1.1281481481,
             "cadence_spm":100.2945436445,
             "stride_length_m":0.8792665863,
@@ -113,6 +139,9 @@
             "rule_name":"max_break",
             "duration_s":21.48,
             "n_raw_initial_contacts":30,
+            "n_turns":6,
+            "n_overlapping_turns":7,
+            "turning_percentage":73.8361266294,
             "stride_duration_s":1.2576923077,
             "cadence_spm":84.2254055687,
             "stride_length_m":0.9018333789,

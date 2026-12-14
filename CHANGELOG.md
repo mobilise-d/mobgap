@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
+  positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
+  (`turning_percentage`). The aggregator sums both counts and reports the percentage of total walking time
+  spent turning across all eligible bouts (`wb_all__turning_percentage`).
+  (https://github.com/mobilise-d/mobgap/issues/275, https://github.com/mobilise-d/mobgap/pull/296)
+
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
@@ -43,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allows mobgap to be used "end-to-end" with no other installs required. (https://github.com/mobilise-d/mobgap/pull/253)
 
 ### Changed
+
+- **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
+  `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
+  `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
+  `wb_meta_parameters_`. (https://github.com/mobilise-d/mobgap/pull/296)
 
 - **Changed default for gait sequence detection and the healthy pipeline.** `GsdIluz` now merges gaps of up to
   3.5 seconds after filtering short sequences, matching the Ionescu default. This simplifies downstream
