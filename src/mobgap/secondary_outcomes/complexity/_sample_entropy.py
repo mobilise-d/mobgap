@@ -1,11 +1,10 @@
 """SampleEntropy calculation for one prepared window."""
 
-from typing import Any, Optional
+from typing import Any, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
 from numba import njit
-from typing_extensions import Self, Unpack
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.data_transform import Resample

@@ -3,13 +3,12 @@ from __future__ import annotations
 import typing
 import warnings
 from types import MappingProxyType
-from typing import Final
+from typing import Final, Self
 
 import numpy as np
 import pandas as pd
 from tpcp import cf
 from tpcp.misc import set_defaults
-from typing_extensions import Self
 
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
 

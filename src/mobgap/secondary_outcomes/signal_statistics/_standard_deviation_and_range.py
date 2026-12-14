@@ -1,9 +1,8 @@
 """StandardDeviationAndRange calculation for one prepared window."""
 
-from typing import Any
+from typing import Any, Self, Unpack
 
 import pandas as pd
-from typing_extensions import Self, Unpack
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller

@@ -1,11 +1,10 @@
 """RootMeanSquare calculation for one prepared window."""
 
 import warnings
-from typing import Any, Optional
+from typing import Any, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
-from typing_extensions import Self, Unpack
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
