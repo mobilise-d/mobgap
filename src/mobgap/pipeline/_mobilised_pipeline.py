@@ -376,7 +376,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         ----------
         intersections
             By default, yield one window per detected gait sequence. Pass a table such as ``per_wb_parameters_``
-            or ``raw_turn_list_`` to yield one window per row in table order. Its index must be unique and
+            or ``raw_turn_list_`` to yield one window per row in table order. Empty tables yield no windows,
+            even if they have no columns. For nonempty tables, the index must be unique and
             ``start`` and ``end`` must be integer sample positions in the recording, with ``end`` exclusive.
             Each interval must fit entirely inside exactly one GS. Check the detector's gap merging and walking
             bout assembly rules if a WB spans multiple sequences.
@@ -399,6 +400,10 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             raise RuntimeError("Run the pipeline with retain_intermediate_results=True before iterating GS signals.")
 
         gs_list = self.gs_list_
+        regions = gs_list if intersections is None else intersections
+        if regions.index.empty:
+            return
+
         id_col = _infer_id_col(gs_list)
         if id_col in gs_list.columns:
             gs_list = gs_list.set_index(id_col)
@@ -408,8 +413,6 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             return
 
         bounds = intersections[["start", "end"]]
-        if bounds.empty:
-            return
         parents = self._get_containing_gs_ids(bounds, gs_list)
         starts = gs_list["start"].to_dict()
         for (key, start, end), gs_id in zip(bounds.itertuples(name=None), parents, strict=True):

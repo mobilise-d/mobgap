@@ -247,6 +247,7 @@ class TestFullPipelineEdgeCases:
         assert not result.gs_list_.empty
         assert not result.raw_ic_list_.empty
         assert not result.raw_per_sec_parameters_.empty
+        assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(result.per_wb_parameters_)
         assert {"wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"}.isdisjoint(
             result.aggregated_parameters_
@@ -255,6 +256,9 @@ class TestFullPipelineEdgeCases:
     def test_no_gait_sequences_with_turn_detection(self):
         result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector()).run(LabExampleDataset()[0])
         assert result.raw_turn_list_.empty
+        assert list(result.iter_preprocessed_gs()) == []
+        assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
+        assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert result.per_wb_parameters_[["n_turns", "n_overlapping_turns", "turning_percentage"]].empty
         assert result.aggregated_parameters_[
             ["wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"]
@@ -472,6 +476,7 @@ class TestFullPipelineEdgeCases:
         assert result.raw_per_stride_parameters_.empty
         assert result.per_stride_parameters_.empty
         assert result.per_wb_parameters_.empty
+        assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
         assert "n_turns" in result.per_wb_parameters_
         assert result.aggregated_parameters_["wb_all__n_turns__sum"].empty
 
