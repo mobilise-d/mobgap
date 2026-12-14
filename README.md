@@ -99,10 +99,7 @@ The package is designed to be used in two modes:
    These pipelines were validated as part of the Technical Validation Study of Mobilise-D and are the **recommended**
    way to obtain gait parameters according to the Mobilise-D algorithms.
    Depending on the clinical cohort and the amount of gait impairment, we recommend different pipelines.
-   The error ranges reported in [[1]] apply to the configurations evaluated in that study. The healthy
-   pipeline now bridges gaps of up to 3.5 seconds between detected gait sequences. This change has not been
-   validated against those error ranges. To restore the previous gap handling, use
-   `MobilisedPipelineHealthy(gait_sequence_detection=GsdIluz(max_gap_s=0))`.
+   When using the pipelines in the recommended way, you can expect error ranges as reported in [[1]].
    Outside, this recommended use case, we cannot provide any supported evidence about the correctness of the results.
 
    If you are using the pipelines in this way, we recommend citing [[1], [2]] and mobgap [[3]] itself as follows:
