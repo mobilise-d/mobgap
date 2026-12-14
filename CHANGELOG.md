@@ -8,26 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add standalone secondary outcome calculators in `mobgap.secondary_outcomes`, grouped by calculation family with
-  one algorithm per module, for stride CV, signal magnitude, entropy, spectral parameters,
-  regularity/symmetry, smoothness, harmonic ratios and individual turns. Each exposes a parameter-indexed Series
-  for one prepared window. The shared calculator call declares the signal, sampling rate and retained strides;
-  `GaitRegularityAndSymmetry` and `GaitRegularityAndSymmetryTruncatedMean` provide fixed smoothing variants.
-  Calculate these after primary analysis and optionally summarize WB outcomes with
-  `GenericAggregator`. Grouped aggregation requires `expected_groups` and includes eligible groups without bouts.
-  Primary pipeline processing and result tables remain unchanged. A pipeline-first example uses
-  the shared `DEFAULT_WB_SDMO_CALCULATORS` preset with explicit WB/turn processing and WB aggregation.
-  Original `mobgap.signal_based` imports and the `SDMOAggregator` name remain available as aliases.
-- Add `RegionIterator` to collect caller-defined Series result fields into DataFrames while preserving region
-  identities and hierarchical parameter labels. Signal preparation and metadata access remain in the caller's loop.
-- Retain the full body-frame signal for each detected gait sequence in `preprocessed_data_per_gs_` when
-  `retain_intermediate_results=True`, including sequences without initial contacts. Use `iter_preprocessed_gs()`
-  to reuse these signals or pass `intersections` to extract complete walking bouts or turns within individual GSs.
-- Add generic interval-containment and sequence-orientation helpers. Reorientation methods provide static
-  `apply_correction(data, correction)` while defining their own correction type; `ReorientationMethodDM` replays
-  its gravity/PA rotations, including documented unresolved fallbacks. With per-GS reorientation enabled, the
-  primary pipeline exposes replayable `orientation` and `correction_applied` columns in `gs_list_`, including when
-  intermediate retention is disabled.
+- Add `mobgap.secondary_outcomes` as a research preview. Calculate movement magnitude, stride variability,
+  regularity, symmetry, spectral features, entropy, harmonic ratios and smoothness for individual walking bouts,
+  and angular velocity and smoothness for individual turns. Use `GenericAggregator` to summarize bout outcomes
+  by recording and duration group. (https://github.com/mobilise-d/mobgap/pull/277)
+
+- Add `RegionIterator` to collect Series results into tables that preserve region IDs and hierarchical column
+  labels. (https://github.com/mobilise-d/mobgap/pull/277)
+
+- With per-gait-sequence reorientation enabled, `gs_list_` records the orientation and whether a correction
+  was applied. Use `apply_correction` to replay the correction without estimating it again.
+  (https://github.com/mobilise-d/mobgap/pull/277)
 
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
   positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
@@ -45,7 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `retain_intermediate_results=True` to `GenericMobilisedPipeline`, `MobilisedPipelineHealthy` and
   `MobilisedPipelineImpaired`. Set it to `False` to release executed internal objects and the dataset reference
-  after a run while preserving all output tables. The default keeps the existing debugging attributes.
+  after a run while preserving the output tables. With retention enabled, `iter_preprocessed_gs()` yields the
+  body-frame signal for each detected gait sequence. Pass `intersections` to extract whole bouts or turns.
+  Each requested interval must fit within a single gait sequence.
+  (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
   experimental and has not been properly validated; the TVS evaluation uses full IMU recordings.
@@ -111,8 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
   require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
   (https://github.com/mobilise-d/mobgap/pull/286)
-- Consolidate interval matching, counting, conversion, filtering and reduction helpers in `mobgap.utils.intervals`.
-  Existing import paths remain available as re-exports; performance scores remain in the evaluation modules.
+
+- Consolidate interval matching, counting, conversion, filtering and reduction in `mobgap.utils.intervals`.
+  Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
   walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
@@ -170,8 +165,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   zero-bout groups.
 - Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
   and total walking duration without requiring additional DMO columns.
-- Clear the executed primary aggregator and aggregate result when aggregation is disabled, including when reusing
-  a pipeline after an aggregated run, while still releasing temporary action arguments.
+
+- Clear the previous aggregator and its results when rerunning a pipeline with aggregation disabled.
+  (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
