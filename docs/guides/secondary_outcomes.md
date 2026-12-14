@@ -94,12 +94,11 @@ more than four seconds of data. Passing that minimum does not guarantee a reliab
 sampling convention consistent and check how many bouts contributed a value. A missing value and a
 measured value of zero have different meanings.
 
-### Turns that cross bout boundaries
+### Interpreting turn counts
 
-Turn detection runs within gait sequences before walking bouts are accepted. A detected turn can
-cross a bout boundary or fall outside all accepted bouts. Cutting a turn at the bout boundary can
-exclude its peak angular velocity, as the pipeline example illustrates. Turns outside detected gait
-sequences are never searched for, so turn counts describe the detected walking context only.
+The pipeline looks for turns within detected gait sequences, before it assembles walking bouts.
+Turn counts therefore include turns that fall partly or entirely outside the final bouts, but
+exclude any turns outside the detected gait sequences.
 
 ## Comparing recordings
 

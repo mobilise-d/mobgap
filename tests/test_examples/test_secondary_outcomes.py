@@ -45,8 +45,6 @@ def test_secondary_outcomes_after_pipeline():
         per_turn_sdmos,
         per_wb_sdmos,
         pipeline,
-        turn_signal,
-        wb_start_s,
     )
 
     assert per_wb_sdmos.columns.names == ["algorithm", "parameter"]
@@ -54,13 +52,9 @@ def test_secondary_outcomes_after_pipeline():
     assert_index_equal(per_wb_sdmos.index, pipeline.per_wb_parameters_.index)
     assert_index_equal(per_turn_sdmos.index, pipeline.raw_turn_list_.index)
     assert_frame_equal(per_turn_metadata, pipeline.raw_turn_list_)
-    # This trial has detected turns extending outside accepted WBs. Keep them as complete turn windows.
-    first_turn = per_turn_metadata.iloc[0]
-    assert 0 < wb_start_s < first_turn.duration_s
-    yaw = turn_signal["gyr_is"].abs()
-    assert yaw.argmax() / pipeline.datapoint.sampling_rate_hz < wb_start_s
-    assert per_turn_sdmos.loc[first_turn.name, ("turn", "turn_peak_ang_vel")] == pytest.approx(yaw.max())
-    assert len(turn_signal) == first_turn.end - first_turn.start
+    for turn, signal in pipeline.iter_preprocessed_gs(intersections=per_turn_metadata):
+        assert len(signal) == turn.end - turn.start
+        assert per_turn_sdmos.loc[turn.id, ("turn", "turn_peak_ang_vel")] == pytest.approx(signal["gyr_is"].abs().max())
     first_wb, first_signal = next(pipeline.iter_preprocessed_gs(intersections=pipeline.per_wb_parameters_))
     assert len(first_signal) == first_wb.end - first_wb.start
     assert per_wb_sdmos.loc[first_wb.id, ("rms", "rms_acc_is")] == pytest.approx(first_signal["acc_is"].std(ddof=0))

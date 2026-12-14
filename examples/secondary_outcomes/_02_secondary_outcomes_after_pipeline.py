@@ -147,9 +147,12 @@ aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
 # %%
 # Calculating outcomes for individual turns
 # -----------------------------------------
-# The pipeline detects turns before it assembles WBs. To get the complete
-# signal for each turn, we pass the original turn table to the same iterator.
-# We only need one calculator here and we don't need to look up any strides.
+# If you're interested in turn outcomes, we recommend using all turns in
+# ``pipeline.raw_turn_list_``. The pipeline often misses strides during turns,
+# so a turn can fall partly or entirely outside the final WBs.
+#
+# Passing the turn list directly to ``iter_preprocessed_gs`` gives us the
+# complete signal for each detected turn.
 from mobgap.secondary_outcomes import TurnKinematics
 
 turns = pipeline.raw_turn_list_
@@ -176,32 +179,3 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 # and duration. Keep the duration alongside the smoothness score, as the
 # score depends on the length of the turn. See the
 # :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
-#
-# To see why we use a separate loop, let's plot the first turn and mark
-# the start of the WB it overlaps.
-import matplotlib.pyplot as plt
-import numpy as np
-
-first_turn, turn_signal = next(
-    pipeline.iter_preprocessed_gs(intersections=turns.head(1))
-)
-time_s = np.arange(len(turn_signal)) / sampling_rate_hz
-overlapping_wbs = wbs[
-    (wbs.start < first_turn.end) & (wbs.end > first_turn.start)
-]
-wb_start_s = (
-    overlapping_wbs.iloc[0].start - first_turn.start
-) / sampling_rate_hz
-
-fig, ax = plt.subplots(figsize=(7, 3))
-ax.plot(time_s, turn_signal["gyr_is"], color="C0")
-ax.axvspan(0, wb_start_s, color="C1", alpha=0.2, label="Outside the WB")
-ax.axvline(wb_start_s, color="C1", label="Start of the WB")
-ax.set(xlabel="Time since turn onset [s]", ylabel="Yaw velocity [°/s]")
-ax.legend()
-fig.tight_layout()
-
-# %%
-# The shaded part of the signal falls outside the WB. Cutting the turn at
-# the WB boundary would remove the peak we're trying to measure. A detected
-# turn can even fall entirely outside the accepted WBs.
