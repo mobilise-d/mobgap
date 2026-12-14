@@ -67,13 +67,12 @@ dmos = {
 }
 
 # %%
-# Why full reorientation mode here?
-# ---------------------------------
-# The full-pipeline misorientation validation is not meant to model realistic
-# mounting-error prevalence. Instead, it deliberately creates an equal number of
-# datasets for the identity orientation and for every simulated misorientation.
-# With eight simulated orientation classes, the validation therefore corresponds
-# to the prevalence example below.
+# Full reorientation in the simulation
+# ------------------------------------
+# We run each recording through all eight orientations. Only one of them
+# corresponds to a correctly mounted sensor. That gives mounting errors
+# much more weight here than we'd typically expect in a study.
+# Let's look at how often each case occurs in the simulation.
 equal_prevalence_example = pd.DataFrame(
     {
         "Prevalence in this validation": [
