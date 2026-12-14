@@ -1,6 +1,7 @@
 """Collect Series results from signal regions into indexed DataFrames."""
 
 from collections.abc import Iterator
+from dataclasses import fields
 from typing import Any, Generic, TypeVar
 
 import pandas as pd
@@ -29,6 +30,8 @@ def aggregate_series(
 
     Use ``partial(aggregate_series, index=regions.index)`` as the ``aggregations`` argument of
     :class:`~tpcp.misc.TypedIterator` with tpcp versions supporting callable aggregations.
+    With older versions, use the default iterator and call
+    ``aggregate_series(Results, iterator.raw_results_, index=regions.index)`` after iteration.
 
     Parameters
     ----------
@@ -52,7 +55,11 @@ def aggregate_series(
         or (ids and index.get_indexer(ids).tolist() != list(range(len(ids))))
     ):
         raise ValueError("The region IDs must match the unique index in length and order.")
-    values = misc.collect_iterator_results(data_type, raw_results)
+    if hasattr(misc, "collect_iterator_results"):
+        values = misc.collect_iterator_results(data_type, raw_results)
+    else:
+        # tpcp through 3.7 supports direct assembly from raw_results_ only.
+        values = {field.name: [getattr(row.result, field.name) for row in raw_results] for field in fields(data_type)}
     return {name: _assemble_series(rows, index) for name, rows in values.items()}
 
 
