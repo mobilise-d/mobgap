@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by recording and duration group. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add `RegionIterator` to collect Series results into tables that preserve region IDs and hierarchical column
-  labels. (https://github.com/mobilise-d/mobgap/pull/277)
+  labels. Use `mobgap.pipeline.aggregate_series` with `tpcp.misc.TypedIterator` to assemble results from
+  pre-cut regions. (https://github.com/mobilise-d/mobgap/pull/277, https://github.com/mobilise-d/mobgap/pull/295)
 
 - With per-gait-sequence reorientation enabled, `gs_list_` records the orientation and whether a correction
   was applied. Use `apply_correction` to replay the correction without estimating it again.
