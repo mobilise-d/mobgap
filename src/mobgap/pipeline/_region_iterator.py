@@ -1,14 +1,59 @@
 """Collect Series results from signal regions into indexed DataFrames."""
 
-from collections.abc import Callable, Iterator
-from typing import Generic, TypeVar
+from collections.abc import Iterator
+from typing import Any, Generic, TypeVar
 
 import pandas as pd
-from tpcp.misc import BaseTypedIterator
+from tpcp import misc
+from tpcp.misc import BaseTypedIterator, TypedIteratorResultTuple
 
 from mobgap.pipeline._gs_iterator import Region, RegionDataTuple, iter_gs
 
 ResultT = TypeVar("ResultT")
+
+
+def _assemble_series(values: list[pd.Series], index: pd.Index) -> pd.DataFrame:
+    positions = [i for i, value in enumerate(values) if value is not BaseTypedIterator.NULL_VALUE]
+    result = pd.DataFrame([values[i] for i in positions])
+    result.index = index.take(positions)
+    return result
+
+
+def aggregate_series(
+    data_type: type[ResultT],
+    raw_results: list[TypedIteratorResultTuple[tuple[Region, pd.DataFrame], ResultT]],
+    *,
+    index: pd.Index,
+) -> dict[str, pd.DataFrame]:
+    """Assemble Series from pre-cut regions into one indexed DataFrame per result field.
+
+    Use ``partial(aggregate_series, index=regions.index)`` as the ``aggregations`` argument of
+    :class:`~tpcp.misc.TypedIterator` with tpcp versions supporting callable aggregations.
+
+    Parameters
+    ----------
+    data_type
+        Result dataclass supplied by the iterator.
+    raw_results
+        Raw iteration results with ``(region, window)`` inputs in source order.
+    index
+        Unique region identifiers, including all index levels and names for empty inputs.
+        The identifiers must match the yielded region IDs in order.
+
+    Returns
+    -------
+    dict
+        One DataFrame per field, with Series labels as columns. Each field omits its own unset rows.
+    """
+    ids = [row.input[0].id for row in raw_results]
+    if (
+        not index.is_unique
+        or len(ids) != len(index)
+        or (ids and index.get_indexer(ids).tolist() != list(range(len(ids))))
+    ):
+        raise ValueError("The region IDs must match the unique index in length and order.")
+    values = misc.collect_iterator_results(data_type, raw_results)
+    return {name: _assemble_series(rows, index) for name, rows in values.items()}
 
 
 class RegionIterator(BaseTypedIterator[RegionDataTuple, ResultT], Generic[ResultT]):
@@ -35,7 +80,8 @@ class RegionIterator(BaseTypedIterator[RegionDataTuple, ResultT], Generic[Result
         As with :class:`~tpcp.misc.BaseTypedIterator`, field types differ between individual and assembled results.
     aggregations
         Optional custom assembly functions, as in :class:`GsIterator`. These override the default for named fields
-        and can also assemble other result types.
+        and can also assemble other result types. On tpcp versions supporting a single aggregation callable,
+        that callable controls all fields.
     """
 
     def iterate(self, data: pd.DataFrame, region_list: pd.DataFrame) -> Iterator[tuple[RegionDataTuple, ResultT]]:
@@ -68,18 +114,14 @@ class RegionIterator(BaseTypedIterator[RegionDataTuple, ResultT], Generic[Result
         )
         yield from self._iterate(windows)
 
-    def _get_default_agg(self, field_name: str) -> Callable:
-        def assemble_series(values: list[BaseTypedIterator.IteratorResult]) -> pd.DataFrame:
-            rows = []
-            positions = []
-            for position, value in enumerate(values):
-                row = getattr(value.result, field_name)
-                if row is self.NULL_VALUE:
-                    continue
-                rows.append(row)
-                positions.append(position)
-            result = pd.DataFrame(rows)
-            result.index = self._region_index.take(positions)
-            return result
+    def _agg_result(self, raw_results: list[BaseTypedIterator.IteratorResult]) -> tuple[dict[str, Any], dict[str, Any]]:
+        results, additional = super()._agg_result(raw_results)
+        if callable(self.aggregations):
+            return results, additional
 
-        return assemble_series
+        # tpcp collects fields without a named aggregation into lists.
+        custom_fields = dict(self.aggregations)
+        for name, values in results.items():
+            if name not in custom_fields:
+                results[name] = _assemble_series(values, self._region_index)
+        return results, additional

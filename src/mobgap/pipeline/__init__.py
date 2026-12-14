@@ -13,7 +13,7 @@ from mobgap.pipeline._mobilised_pipeline import (
     MobilisedPipelineImpaired,
     MobilisedPipelineUniversal,
 )
-from mobgap.pipeline._region_iterator import RegionIterator
+from mobgap.pipeline._region_iterator import RegionIterator, aggregate_series
 
 __all__ = [
     "FullPipelinePerGsResult",
@@ -24,6 +24,7 @@ __all__ = [
     "MobilisedPipelineUniversal",
     "Region",
     "RegionIterator",
+    "aggregate_series",
     "create_aggregate_df",
     "iter_gs",
 ]

@@ -1,9 +1,12 @@
 from dataclasses import dataclass
+from functools import partial
 
 import pandas as pd
+import pytest
 from pandas.testing import assert_frame_equal
+from tpcp import misc
 
-from mobgap.pipeline import RegionIterator
+from mobgap.pipeline import Region, RegionIterator, aggregate_series
 
 
 @dataclass
@@ -122,3 +125,65 @@ def test_keyed_series_keep_two_level_columns_and_repeated_parameter_names():
         columns=pd.MultiIndex.from_tuples([("offset", "value"), ("spread", "value")], names=["algorithm", "parameter"]),
     )
     assert_frame_equal(iterator.results_.values, expected)
+
+
+def test_named_and_additional_aggregations_leave_other_fields_indexed():
+    regions = pd.DataFrame({"start": [0], "end": [1]}, index=pd.Index([7], name="segment"))
+    iterator = RegionIterator(
+        Summaries, aggregations=[("quality", lambda rows: rows[0].result.quality), ("n_regions", len)]
+    )
+    for _, result in iterator.iterate(pd.DataFrame({"signal": [1]}), regions):
+        result.statistics = pd.Series({"peak": 1})
+        result.quality = 42
+
+    assert iterator.results_.quality == 42
+    assert iterator.additional_results_ == {"n_regions": 1}
+    assert_frame_equal(iterator.results_.statistics, pd.DataFrame({"peak": [1]}, index=regions.index))
+
+
+@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
+@pytest.mark.parametrize("empty", [False, True])
+def test_pre_cut_windows_keep_the_full_index_and_omit_unset_fields(empty):
+    index = pd.MultiIndex.from_tuples([(8, 1), (2, 0)], names=["recording", "event"])
+    if empty:
+        index = index[:0]
+    windows = ((Region(key, 0, 1), pd.DataFrame({"signal": [i]})) for i, key in enumerate(index))
+    iterator = misc.TypedIterator(Summaries, aggregations=partial(aggregate_series, index=index))
+    for (region, window), result in iterator.iterate(windows):
+        if region.id == (2, 0):
+            result.statistics = pd.Series({"peak": window.signal.max()})
+
+    expected = pd.DataFrame(index=index) if empty else pd.DataFrame({"peak": [1]}, index=index[1:])
+    assert_frame_equal(iterator.results_.statistics, expected)
+    assert_frame_equal(iterator.results_.quality, pd.DataFrame(index=index[:0]))
+
+
+@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
+@pytest.mark.parametrize("labels", [[2, 1], [1], [1, 2, 3], [1, 1]])
+def test_pre_cut_windows_reject_misaligned_index(labels):
+    iterator = misc.TypedIterator(Values, aggregations=partial(aggregate_series, index=pd.Index(labels)))
+    list(iterator.iterate((Region(key, 0, 1), pd.DataFrame()) for key in [1, 2]))
+    with pytest.raises(ValueError, match="region IDs"):
+        _ = iterator.results_
+
+
+@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
+def test_pre_cut_windows_preserve_nullable_integer_index():
+    index = pd.Index([7], dtype="Int64", name="segment")
+    iterator = misc.TypedIterator(Values, aggregations=partial(aggregate_series, index=index))
+    for _, result in iterator.iterate([(Region(7, 0, 1), pd.DataFrame({"signal": [1]}))]):
+        result.values = pd.Series({"peak": 1})
+    assert_frame_equal(iterator.results_.values, pd.DataFrame({"peak": [1]}, index=index))
+
+
+@pytest.mark.skipif(not hasattr(misc, "collect_iterator_results"), reason="Requires callable tpcp aggregations")
+def test_region_iterator_respects_whole_result_callable():
+    def aggregate(data_type, raw_results):
+        return {**misc.collect_iterator_results(data_type, raw_results), "count": len(raw_results)}
+
+    iterator = RegionIterator(Values, aggregations=aggregate)
+    regions = pd.DataFrame({"start": [0], "end": [1]})
+    for _, result in iterator.iterate(pd.DataFrame({"signal": [1]}), regions):
+        result.values = 42
+    assert iterator.results_.values == [42]
+    assert iterator.additional_results_ == {"count": 1}
