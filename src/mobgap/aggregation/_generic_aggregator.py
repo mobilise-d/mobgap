@@ -200,26 +200,7 @@ class GenericAggregator(BaseAggregator):
                 "column combination."
             )
 
-        self.filtered_wb_dmos_ = data_correct_index.copy()
-        if wb_dmos_mask is not None:
-            indexed_mask = (
-                wb_dmos_mask.fillna(True)
-                .reset_index()
-                .set_index([*(groupby or []), self.unique_wb_id_column])
-                .sort_index()
-                .astype(bool)
-            )
-            if not data_correct_index.index.equals(indexed_mask.index):
-                raise ValueError(
-                    "The data mask seems to be missing some data indices. "
-                    "`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping."
-                )
-            if not data_correct_index.columns.equals(indexed_mask.columns):
-                raise ValueError("`wb_dmos_mask` must have exactly the same columns as `wb_dmos` after grouping.")
-
-            self.filtered_wb_dmos_ = data_correct_index.where(indexed_mask)
-            if duration_col in data_correct_index.columns and duration_col in indexed_mask.columns:
-                self.filtered_wb_dmos_.loc[~indexed_mask[duration_col], :] = np.nan
+        self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, groupby)
 
         # select filters and aggregations
         # Resulting column names: f"{group_name}__{col}__{metric_name}" following the convention for the primary DMOs
@@ -240,6 +221,30 @@ class GenericAggregator(BaseAggregator):
                 self.aggregated_data_.reindex(observed_index), expected_index
             )
         return self
+
+    def _apply_mask(self, data: pd.DataFrame, mask: pd.DataFrame | None, groupby: list[str] | None) -> pd.DataFrame:
+        if mask is None:
+            return data.copy()
+
+        indexed_mask = (
+            mask.fillna(True)
+            .reset_index()
+            .set_index([*(groupby or []), self.unique_wb_id_column])
+            .sort_index()
+            .astype(bool)
+        )
+        if not data.index.equals(indexed_mask.index):
+            raise ValueError(
+                "The data mask seems to be missing some data indices. "
+                "`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping."
+            )
+        if not data.columns.equals(indexed_mask.columns):
+            raise ValueError("`wb_dmos_mask` must have exactly the same columns as `wb_dmos` after grouping.")
+
+        filtered = data.where(indexed_mask)
+        if "duration_s" in data.columns:
+            filtered.loc[~indexed_mask["duration_s"], :] = np.nan
+        return filtered
 
     def _select_filters_and_aggregations(self, value_cols: list[str]) -> list[tuple[str, dict]]:
         duration_col = "duration_s"

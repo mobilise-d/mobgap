@@ -81,7 +81,9 @@ from mobgap.secondary_outcomes import TurnKinematics
 turn = TurnKinematics()
 
 first_turn = reference_turns.iloc[0]
-turn_duration_s = (first_turn.end - first_turn.start) / short_trial.sampling_rate_hz
+turn_duration_s = (
+    first_turn.end - first_turn.start
+) / short_trial.sampling_rate_hz
 turn.calculate(
     data=data_in_wb_bf.iloc[int(first_turn.start) : int(first_turn.end)],
     sampling_rate_hz=short_trial.sampling_rate_hz,

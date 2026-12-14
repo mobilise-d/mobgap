@@ -154,7 +154,9 @@ for (turn, prepared), result in turn_iterator.iterate(
         names=["algorithm", "parameter"],
     )
 
-per_turn_sdmos = pd.DataFrame(turn_iterator.results_.parameters, index=turns.index)
+per_turn_sdmos = pd.DataFrame(
+    turn_iterator.results_.parameters, index=turns.index
+)
 per_turn_sdmos
 
 # %%
