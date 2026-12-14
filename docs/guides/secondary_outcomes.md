@@ -26,8 +26,8 @@ optionally summarizes WB outcomes. Run both steps after the primary pipeline. Th
 {ref}`sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py` example shows the complete flow.
 `DEFAULT_WB_SDMO_CALCULATORS` supplies named prototypes for the WB calculator dictionary.
 
-The clinical reliability and validity of these SDMOs differ by cohort; the current per-cohort recommendations are
-listed below.
+The cohort lists below record historical selections from the original documentation. Their selection criteria
+and validation results are unavailable in this repository.
 
 ## Input conventions and interpretation
 
@@ -178,7 +178,7 @@ These statistics are bout-summary distributions, not pooled whole-recording feat
 after calculating secondary outcomes; primary-DMO validity masks are not applied automatically. Turn outcomes have
 no default statistical aggregation. No new QC thresholds, missing-IC repair or clinical weighting are applied.
 
-The historical cohort recommendations below describe research outcomes. Passing software checks does not establish
+Passing software checks does not establish
 clinical validity for these modified estimators or new cohorts, placements or protocols. The regularity/symmetry
 algorithm is retained, with its additional implementation choices documented above. Both harmonic-ratio definitions
 and their stride-window behavior are documented above.
@@ -219,7 +219,11 @@ accepted WBs. Turn identity and metadata remain aligned to the parameter table b
 optional caller-owned interval matching. This does not extend detection beyond the gait sequences. Raw turn
 records and individual turn outcomes do not enter `GenericAggregator`.
 
-## Recommended SDMOs Per-Cohort
+(recommended-sdmos-per-cohort)=
+## Historical SDMO selections by cohort
+
+These lists preserve the original selections for reference. The cited study [1] addresses recording time for
+primary DMOs. It does not provide the basis for choosing these secondary outcomes for clinical use.
 
 ### MS
 - `wb_10__amplitude_is__p90`
