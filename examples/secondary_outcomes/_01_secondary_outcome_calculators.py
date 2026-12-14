@@ -119,8 +119,8 @@ stride_level.signal_based_parameters_
 
 
 # %%
-# Why did we only get one value back? Look at the column names in the reference
-# table above. Only ``speed_mps`` matches our list, giving us a CV of about 39.7%.
+# We asked for four measures but only got a CV for speed (about 39.7%).
+# Of the four column names we supplied, only ``speed_mps`` occurs in the reference table.
 # To include stride duration and length here, try replacing ``stride_duration_s``
 # and ``stride_length_m`` with ``duration_s`` and ``length_m``.
 #

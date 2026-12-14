@@ -16,7 +16,7 @@ If you have a recording and want to calculate these outcomes, start with
 If you already know the stride and turn boundaries, you can try
 {ref}`the individual calculators on one bout <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.
 
-## What does each outcome describe?
+## Choosing a measure
 
 First decide what you want to compare. Suppose someone takes three turns during one walking bout (WB).
 We get one smoothness score for the whole bout from the vertical gyroscope signal and three more
@@ -38,11 +38,8 @@ turn scores would answer a different question.
 
 ### Longer bouts can look less smooth
 
-Imagine taking a recording of a regular walking pattern and doubling its length by repeating the same cycles.
-Would you expect the movement to look less smooth?
-
-With log dimensionless jerk (LDLJ), **the score can change even when the movement pattern stays
-exactly the same**. Doubling the number of identical cycles lowers acceleration LDLJ by about 1.39
+**Repeating the same movement can lower the smoothness score.** For example, doubling the number
+of identical walking cycles lowers acceleration log dimensionless jerk (LDLJ) by about 1.39
 and angular LDLJ by about 2.77. Both measures include an explicit duration factor and an integral
 that grows with each repetition. Negative scores are expected. More negative scores indicate less
 smooth movement under this definition.
@@ -66,10 +63,10 @@ In the primary pipeline, stride length, cadence and speed come from per-second e
 Interpolation can smooth out real stride-to-stride variation. A low CV for those measures can therefore
 reflect how the estimates were produced.
 
-### Why do the two harmonic ratios disagree?
+### Two ways to calculate the harmonic ratio
 
-In the single-bout example, the vertical harmonic ratio is about 3.07 with one estimator and 1.13
-with the other. We used the same signal and exactly the same strides. What changed?
+In the single-bout example, we get a vertical harmonic ratio of about 3.07 with the peak/trough
+method and 1.13 with the Fourier method. Both use the same signal and exactly the same strides.
 
 The default peak/trough method averages normalized spectral coefficients across strides before
 forming a ratio. The [Fourier method](https://doi.org/10.1016/j.jbiomech.2012.12.008) calculates
@@ -99,7 +96,7 @@ more than four seconds of data. Passing that minimum does not guarantee a reliab
 sampling convention consistent and check how many bouts contributed a value. A missing value and a
 measured value of zero have different meanings.
 
-### Which turns count?
+### Turns that cross bout boundaries
 
 In the pipeline example, a turn begins 41 samples before the start of the second accepted WB.
 We still have a measure for the entire turn. Turn detection runs within gait sequences before

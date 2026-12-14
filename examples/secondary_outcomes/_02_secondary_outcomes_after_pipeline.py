@@ -176,9 +176,9 @@ per_turn_metadata
 # median vertical acceleration RMS across all four WBs. Each WB contributes
 # equally to the median. We keep the turn results separate.
 #
-# Why do we need to add ``duration_s`` if each WB gets the same weight? The aggregator
-# also calculates the median for subsets of bouts, for example those longer than
-# 30 seconds. Duration determines which bouts qualify for each subset.
+# We add ``duration_s`` so the aggregator can also select subsets of bouts,
+# for example those longer than 30 seconds. Within each subset, all bouts
+# still contribute equally.
 # The primary pipeline's validity thresholds do not apply automatically to these measures.
 from mobgap.aggregation import GenericAggregator
 
