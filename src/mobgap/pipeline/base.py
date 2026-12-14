@@ -145,8 +145,8 @@ mobilised_pipeline_docfiller = make_filldoc(
     aggregated_parameters_
         The final aggregated parameters.
         With turn detection enabled, :class:`~mobgap.aggregation.MobilisedAggregator` sums both turn counts
-        (``wb_all__n_turns__sum`` and ``wb_all__n_overlapping_turns__sum``) and reports the duration-weighted
-        percentage of walking time spent turning (``wb_all__turning_percentage``).
+        (``wb_all__n_turns__sum`` and ``wb_all__n_overlapping_turns__sum``). The ``wb_all__turning_percentage``
+        column reports what percentage of the total walking time across all eligible bouts was spent turning.
         Aggregation uses the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),

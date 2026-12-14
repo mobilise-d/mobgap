@@ -43,10 +43,14 @@ class MobilisedAggregator(BaseAggregator):
       - Sum of ``n_overlapping_turns`` [``overlapping_turns_all_sum``/``wb_all__n_overlapping_turns__sum``].
         Each bout counts all detected turns that overlap it for a positive duration, including fully contained
         turns. A turn spanning two bouts contributes twice. Touching only at an endpoint does not count.
-      - Percentage of walking time spent turning [``turning_all_pct``/``wb_all__turning_percentage``].
-        This is the duration-weighted mean of ``turning_percentage`` (0 to 100). The pipelines count only the
-        part of each turn inside the bout and count overlapping time once per bout. Bouts with missing or masked
-        percentages or nonpositive durations are excluded. Without eligible walking time the result is missing.
+      - Percentage of total walking time spent turning [``turning_all_pct``/``wb_all__turning_percentage``].
+        The aggregator converts each bout's ``turning_percentage`` back to seconds using ``duration_s``.
+        It adds up the seconds spent turning across all eligible bouts, divides by their total walking time
+        in seconds and multiplies by 100. For example, 5 seconds of turning in a 10-second bout and 9 seconds
+        in a 90-second bout give 14 seconds of turning in 100 seconds of walking (14%%).
+        The pipelines count only the part of each turn inside the bout and count overlapping time once per bout.
+        Bouts with missing or masked percentages or nonpositive durations are excluded from both totals.
+        Without eligible walking time the result is missing.
         The short names for these last two measures are mobgap extensions.
       - Number of walking bouts ["wb_all_sum"/"wb_all__count"]
       - Median duration of walking bouts in s ["wbdur_all_avg"/"wb_all__duration_s__avg"]
