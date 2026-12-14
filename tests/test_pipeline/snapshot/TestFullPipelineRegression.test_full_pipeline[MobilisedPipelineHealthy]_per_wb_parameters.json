@@ -95,41 +95,28 @@
         {
             "wb_id":3,
             "start":11308,
-            "end":14795,
-            "n_strides":47,
+            "end":14798,
+            "n_strides":48,
             "rule_name":"max_break",
-            "duration_s":34.87,
-            "n_raw_initial_contacts":52,
-            "stride_duration_s":1.1855319149,
-            "cadence_spm":94.6336060982,
-            "stride_length_m":0.7170491521,
-            "walking_speed_mps":0.5728652773
+            "duration_s":34.9,
+            "n_raw_initial_contacts":53,
+            "stride_duration_s":1.18375,
+            "cadence_spm":93.9790221529,
+            "stride_length_m":0.7303686915,
+            "walking_speed_mps":0.5789619291
         },
         {
             "wb_id":4,
-            "start":20055,
-            "end":21035,
-            "n_strides":15,
-            "rule_name":"max_break",
-            "duration_s":9.8,
-            "n_raw_initial_contacts":17,
-            "stride_duration_s":1.1446666667,
-            "cadence_spm":99.9225416085,
-            "stride_length_m":0.7828408053,
-            "walking_speed_mps":0.6522561642
-        },
-        {
-            "wb_id":5,
-            "start":21372,
+            "start":20000,
             "end":22435,
-            "n_strides":12,
+            "n_strides":31,
             "rule_name":"max_break",
-            "duration_s":10.63,
-            "n_raw_initial_contacts":15,
-            "stride_duration_s":1.1925,
-            "cadence_spm":74.7726316171,
-            "stride_length_m":0.8438577408,
-            "walking_speed_mps":0.5388838182
+            "duration_s":24.35,
+            "n_raw_initial_contacts":34,
+            "stride_duration_s":1.345483871,
+            "cadence_spm":85.3386264448,
+            "stride_length_m":0.8509596978,
+            "walking_speed_mps":0.5998395033
         }
     ]
 }

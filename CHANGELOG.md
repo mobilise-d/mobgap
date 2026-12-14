@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Gait sequence detection:** `GsdIluz` and `GsdIluzAdaptiveGravity` now merge gaps of up to 3.5 seconds
+  after filtering short sequences, matching the default `max_gap_s` of both Ionescu detectors. This can change
+  gait sequence boundaries, counts and downstream pipeline results. Set `max_gap_s=0` on either Iluz detector
+  to reproduce the previous behavior. Coordinate this threshold with `MaxBreakCriteria.max_break_s` to avoid
+  assembling walking bouts across separate gait sequences.
+
 - Require `tpcp>=3.7.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,
   revalidation scripts, and large-scale workflow examples, and document recommended `runtime_safety_checks` usage in

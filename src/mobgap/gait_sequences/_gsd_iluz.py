@@ -60,7 +60,7 @@ _gsd_iluz_docfiller = make_filldoc(
         from lying to standing).
     min_gsd_duration_s
         The minimum duration of a gait sequence in seconds.
-        This is applied after the gait sequences are detected.
+        This is applied after merging overlapping windows and before bridging gaps with ``max_gap_s`.
     use_original_peak_detection
         If True, the original peak detection algorithm is used.
         It uses zero crossings to identify peaks and further interpolate the existence of peaks, when none are found
@@ -105,6 +105,7 @@ class GsdIluz(BaseGsDetector):
     Parameters
     ----------
     %(common_parameters)s
+    %(max_gap_s)s
 
     Other Parameters
     ----------------
@@ -195,6 +196,7 @@ class GsdIluz(BaseGsDetector):
             ),
             "allowed_acc_v_change_per_window": 0.15,
             "min_gsd_duration_s": 5,
+            "max_gap_s": 3.5,
         }
 
         @classproperty
@@ -244,6 +246,7 @@ class GsdIluz(BaseGsDetector):
         allowed_steps_per_s: tuple[float, float],
         allowed_acc_v_change_per_window: float,
         min_gsd_duration_s: float,
+        max_gap_s: float,
         use_original_peak_detection: bool,
     ) -> None:
         self.window_length_s = window_length_s
@@ -257,6 +260,7 @@ class GsdIluz(BaseGsDetector):
         self.step_detection_thresholds = step_detection_thresholds
         self.allowed_acc_v_change_per_window = allowed_acc_v_change_per_window
         self.min_gsd_duration_s = min_gsd_duration_s
+        self.max_gap_s = max_gap_s
         self.use_original_peak_detection = use_original_peak_detection
 
     @timed_action_method
@@ -410,10 +414,11 @@ class GsdIluz(BaseGsDetector):
 
         gs_list = pd.DataFrame(gs_list, columns=["start", "end"]).clip(0, len(data))
 
-        # Finally, we remove all gsds that are shorter than `min_duration` seconds
+        # Only bridge gaps between sequences that independently meet the duration threshold.
         gs_list = gs_list[(gs_list["end"] - gs_list["start"]) / sampling_rate_hz >= self.min_gsd_duration_s]
 
-        return _unify_gs_df(gs_list.reset_index(drop=True).copy())
+        merged = self._merge_gait_sequences(gs_list.to_numpy(), sampling_rate_hz=sampling_rate_hz)
+        return _unify_gs_df(pd.DataFrame(merged, columns=["start", "end"]))
 
     def _count_pa_peaks(
         self,
@@ -481,6 +486,7 @@ class GsdIluzAdaptiveGravity(GsdIluz):
         accelerometer sample.
     %(pa_peak_aggregation)s
     %(common_parameters)s
+    %(max_gap_s)s
 
     Other Parameters
     ----------------
@@ -518,6 +524,7 @@ class GsdIluzAdaptiveGravity(GsdIluz):
         allowed_steps_per_s: tuple[float, float],
         allowed_acc_v_change_per_window: float,
         min_gsd_duration_s: float,
+        max_gap_s: float,
         use_original_peak_detection: bool,
     ) -> None:
         super().__init__(
@@ -532,6 +539,7 @@ class GsdIluzAdaptiveGravity(GsdIluz):
             allowed_steps_per_s=allowed_steps_per_s,
             allowed_acc_v_change_per_window=allowed_acc_v_change_per_window,
             min_gsd_duration_s=min_gsd_duration_s,
+            max_gap_s=max_gap_s,
             use_original_peak_detection=use_original_peak_detection,
         )
         self.expected_pa_axis = expected_pa_axis

@@ -3,14 +3,26 @@
 from collections.abc import Iterable
 from typing import Any, Self, Union, Unpack
 
+import numpy as np
 import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
 from mobgap._utils_internal.misc import MeasureTimeResults, timer_doc_filler
+from mobgap.utils.array_handling import merge_intervals
+from mobgap.utils.conversions import as_samples
 
 base_gsd_docfiller = make_filldoc(
     {
+        "max_gap_s": """
+    max_gap_s
+        Merge consecutive detected gait sequences when the gap between them is at most this many seconds
+        (default 3.5). The merged sequence includes the intervening samples. Set to 0 to merge only overlapping
+        or touching sequences.
+        When using :class:`~mobgap.wba.WbAssembly`, choose a value at least as large as ``max_break_s`` in
+        :class:`~mobgap.wba.MaxBreakCriteria`. Otherwise, a walking bout can span separate gait sequences
+        and include samples that were never processed as part of either sequence.
+    """,
         "other_parameters": """
     data
         The raw IMU data in the body frame passed to the ``detect`` method.
@@ -98,6 +110,8 @@ class BaseGsDetector(Algorithm):
 
     _action_methods = ("detect",)
 
+    max_gap_s: float
+
     # Other Parameters
     data: pd.DataFrame
     sampling_rate_hz: float
@@ -106,6 +120,10 @@ class BaseGsDetector(Algorithm):
     gs_list_: pd.DataFrame
 
     perf_: MeasureTimeResults
+
+    def _merge_gait_sequences(self, sequences: np.ndarray, *, sampling_rate_hz: float) -> np.ndarray:
+        """Merge candidate intervals at the sampling rate of their sample coordinates."""
+        return merge_intervals(sequences, as_samples(self.max_gap_s, sampling_rate_hz))
 
     @base_gsd_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **kwargs: Unpack[dict[str, Any]]) -> Self:
