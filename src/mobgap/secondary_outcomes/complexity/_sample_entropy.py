@@ -32,9 +32,9 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
 
     .. note::
 
-        The default threshold of more than 200 resampled samples requires more than four seconds at 50 Hz.
-        Short bouts can have too few matching patterns for a stable estimate even above this threshold.
-        Changing the internal sampling rate changes both the minimum duration and the time scale of each pattern.
+        Short bouts can have too few matching patterns for a stable estimate even above the duration threshold.
+        Changing the internal sampling rate changes the time scale of each pattern. Keep it consistent
+        across recordings you want to compare.
 
     .. [1] B.D.L.C. Torres, et al. "Entropy in the Analysis of Gait Complexity: A State of the Art". British Journal
        of Applied Science & Technology. 3(4) 1097-1105, 2013.
@@ -49,8 +49,9 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
     r
         used for defining similarity between two sequences. Set to 0.15 as default in the original implementation.
     %(acc_columns_para)s
-    num_samples_threshold
-        Threshold number of samples for calculating entropy after resampling. Default is 200 from [1].
+    min_duration_s
+        Minimum input duration in seconds, checked before resampling. Windows with a duration
+        (``len(data) / sampling_rate_hz``) at or below this threshold return NaN for each available axis.
     internal_sampling_rate_hz
         Sampling rate in Hertz used internally to calculate the sample entropy. The input data is resampled to this
         sampling rate before calculating the metric.
@@ -73,13 +74,13 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         dim: int = 2,
         r: float = 0.15,
         acc_columns: Optional[list[str]] = None,
-        num_samples_threshold: int = 200,
+        min_duration_s: float = 4.0,
         internal_sampling_rate_hz: float = 50.0,
     ) -> None:
         self.dim = dim
         self.r = r
         self.acc_columns = acc_columns
-        self.num_samples_threshold = num_samples_threshold
+        self.min_duration_s = min_duration_s
         self.internal_sampling_rate_hz = internal_sampling_rate_hz
 
     @timed_action_method
@@ -104,7 +105,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         dim = self.dim
         r = self.r
         num_samples = round(len(data) * self.internal_sampling_rate_hz / sampling_rate_hz)
-        if num_samples <= self.num_samples_threshold or num_samples - dim < 2:
+        if len(data) / sampling_rate_hz <= self.min_duration_s or num_samples - dim < 2:
             self.signal_based_parameters_ = pd.Series(
                 {f"sample_entropy_{col_name}": np.nan for col_name in acc_columns}, dtype=float
             )
@@ -112,6 +113,9 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
 
         accs = data[acc_columns].astype(float)
         if sampling_rate_hz != self.internal_sampling_rate_hz:
+            # Entropy is invariant to offsets. Removing them first prevents FFT roundoff from creating
+            # artificial variation in flat signals.
+            accs = accs - accs.iloc[0]
             accs = (
                 Resample(target_sampling_rate_hz=self.internal_sampling_rate_hz, attempt_index_resample=False)
                 .transform(accs, sampling_rate_hz=sampling_rate_hz)

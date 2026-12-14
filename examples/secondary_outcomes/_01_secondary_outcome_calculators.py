@@ -157,9 +157,9 @@ sample_entropy.signal_based_parameters_
 # %%
 # Here ``r=0.15`` sets the tolerance to 15% of the signal's population standard
 # deviation. The less often a match persists, the larger the entropy.
-# By default the calculator resamples to 50 Hz and needs more than 200 samples
-# at that rate. Check the duration of short bouts before changing the internal
-# rate, as that would also change the time spanned by each pattern.
+# By default we need more than four seconds of data. We check the duration
+# before resampling to 50 Hz. Keep this rate consistent across recordings,
+# as it determines the time spanned by each pattern.
 #
 # Adding stride information
 # ~~~~~~~~~~~~~~~~~~~~~~~~~

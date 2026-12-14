@@ -89,7 +89,7 @@ for the Fourier method.
 
 ### Short windows change which observations contribute
 
-Sample entropy depends on the time between samples. At the default internal rate of 50 Hz it requires
+Sample entropy depends on the time between samples. By default, the calculator requires
 more than four seconds of data. Passing that minimum does not guarantee a reliable estimate. Keep the
 sampling convention consistent and check how many bouts contributed a value. A missing value and a
 measured value of zero have different meanings.

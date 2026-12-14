@@ -33,7 +33,7 @@ class TestSampleEntropy:
         # For 000010: m=2 has 3 unordered matching pairs, m=3 has 1.
         # 00010 has one matching pair at m=2 and none at m=3.
         row = (
-            SampleEntropy(acc_columns=["acc_is"], r=0.15, num_samples_threshold=0)
+            SampleEntropy(acc_columns=["acc_is"], r=0.15, min_duration_s=0)
             .calculate(pd.DataFrame({"acc_is": np.asarray(values, dtype=dtype)}), sampling_rate_hz=50)
             .signal_based_parameters_
         )
@@ -52,20 +52,36 @@ class TestSampleEntropy:
         assert result.signal_based_parameters_.empty
 
     @pytest.mark.parametrize("n_samples", [0, 1, 300, 400])
-    def test_sample_threshold_is_applied_per_axis_after_resampling(self, n_samples):
+    def test_short_windows_return_nan_per_axis(self, n_samples):
         data = pd.DataFrame(
             np.random.default_rng(0).normal(size=(n_samples, 2)),
             columns=["acc_is", "acc_ml"],
         )
 
-        result = SampleEntropy(acc_columns=["acc_is", "acc_ml"], num_samples_threshold=200).calculate(
-            data, sampling_rate_hz=100
-        )
+        result = SampleEntropy(acc_columns=["acc_is", "acc_ml"], min_duration_s=4).calculate(data, sampling_rate_hz=100)
 
         pd.testing.assert_series_equal(
             result.signal_based_parameters_,
             pd.Series({"sample_entropy_acc_is": np.nan, "sample_entropy_acc_ml": np.nan}),
         )
+
+    @pytest.mark.parametrize("internal_rate", [25, 50, 100])
+    @pytest.mark.parametrize("threshold", [2.5, 4.0])
+    def test_duration_cutoff_uses_input_duration_before_rounding(self, internal_rate, threshold):
+        calc = SampleEntropy(acc_columns=["acc_is"], internal_sampling_rate_hz=internal_rate, min_duration_s=threshold)
+        time = np.arange(int(threshold * 100) + 1) / 100
+        data = pd.DataFrame({"acc_is": np.sin(2 * np.pi * time)})
+        assert np.isnan(calc.calculate(data.iloc[:-1], sampling_rate_hz=100).signal_based_parameters_.iloc[0])
+        assert np.isfinite(calc.calculate(data, sampling_rate_hz=100).signal_based_parameters_.iloc[0])
+
+    @pytest.mark.parametrize("rate, length", [(100, 503), (128, 601)])
+    def test_resampling_preserves_constant_signals_and_offset_invariance(self, rate, length):
+        signal = np.sin(2 * np.pi * np.arange(length) / rate)
+        data = pd.DataFrame({"flat": 9.81, "original": signal, "shifted": signal + 9.81})
+        row = SampleEntropy(acc_columns=list(data)).calculate(data, sampling_rate_hz=rate).signal_based_parameters_
+        assert row.sample_entropy_flat == 0
+        assert row.sample_entropy_original > 0
+        assert row.sample_entropy_shifted == pytest.approx(row.sample_entropy_original)
 
     def test_entropy_is_independent_of_other_requested_axes(self):
         data = pd.DataFrame(
