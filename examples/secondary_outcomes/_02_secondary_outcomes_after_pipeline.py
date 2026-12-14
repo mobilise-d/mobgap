@@ -2,12 +2,12 @@
 Secondary outcomes after the primary pipeline
 =============================================
 
-We have one lab recording. How much does vertical acceleration vary during a typical
-walking bout (WB)? And how fast does the participant turn?
+We'll calculate secondary outcomes for all walking bouts (WBs) and turns in one lab
+recording. We only need to run the primary pipeline once. We can then reuse the signals
+it prepares for each gait sequence (GS).
 
-We'll run the primary pipeline once and reuse the signals it prepares for each gait
-sequence (GS). We'll end up with two tables, one row per WB in the first and one row
-per turn in the second. We'll then use the first table to calculate the median
+We'll collect the results in two tables, one row per WB in the first and one row
+per turn in the second. Finally, we'll use the first table to calculate the median
 vertical acceleration RMS across the recording.
 
 If you already have a signal and the corresponding stride or turn boundaries, the
@@ -63,9 +63,9 @@ sampling_rate_hz = pipeline.datapoint.sampling_rate_hz
 # %%
 # Walking-bout outcomes
 # ---------------------
-# Let's start with the walking bouts. We could calculate the turn parameters in the same loop.
-# However, what would happen to a turn that starts just before a WB? We would miss at least
-# part of it. So we will come back to the turns in a separate loop.
+# Let's start with the walking bouts. A turn can start just before a WB. If we
+# cut the signal into bouts first, we'd lose the beginning of that turn.
+# We'll come back to the turns in a separate loop.
 #
 # To collect the results, we use :class:`~tpcp.misc.TypedIterator` (following the
 # same pattern as in the :ref:`Gait Sequence Iterator example <gs_iterator_example>`). We start by
@@ -172,10 +172,8 @@ per_turn_metadata
 #
 # Aggregate secondary outcomes across WBs
 # ---------------------------------------
-# So far, we have one set of results per WB and one per turn. What if we want a single value
-# for the entire recording, e.g. the median vertical acceleration RMS across all WBs?
-#
-# We can use :class:`~mobgap.aggregation.GenericAggregator` for this. Each WB contributes
+# We can now use :class:`~mobgap.aggregation.GenericAggregator` to calculate the
+# median vertical acceleration RMS across all four WBs. Each WB contributes
 # equally to the median. We keep the turn results separate.
 #
 # Why do we need to add ``duration_s`` if each WB gets the same weight? The aggregator

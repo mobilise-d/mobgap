@@ -2,11 +2,12 @@
 Secondary outcome calculators
 =============================
 
-How fast did we turn? And how much did our speed vary from stride to stride?
-We can answer both questions using the same recording, but we need different parts of it.
+We'll use one walking bout (WB) to calculate secondary outcomes at two different levels.
+For turn velocity, we'll take just the signal from the first turn. For stride variability,
+we'll use all the strides in the bout.
 
-Here we have reference labels for the walking bouts (WBs), strides and turns. We'll use them
-to try out the individual calculators. If you want to detect these intervals yourself, you
+The reference labels tell us where each bout, stride and turn starts and ends.
+If you want to detect these intervals yourself, you
 can go straight to the
 :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
 
@@ -70,8 +71,8 @@ params = dict(
 )
 
 # %%
-# How fast did we turn?
-# ---------------------
+# Turn velocity
+# -------------
 # Our first turn starts at sample 659 and ends at 711. For this calculation we only
 # need those 52 samples and the sampling rate. Let's pass them to
 # :class:`~mobgap.secondary_outcomes.TurnKinematics` and inspect the resulting
@@ -96,8 +97,8 @@ turn_duration_s, turn.signal_based_parameters_
 # The magnitude of the mean was about 30 degrees/s. We can look up the direction
 # in ``reference_turns`` if we want to distinguish left and right turns.
 #
-# How much did our speed vary?
-# ----------------------------
+# Stride variability
+# ------------------
 # Now we'll use all 16 strides in the bout. For each requested column that exists,
 # we pool both feet and divide the sample standard deviation by the mean. Multiplying
 # by 100 gives us the coefficient of variation (CV) in percent.
@@ -125,9 +126,9 @@ stride_level.signal_based_parameters_
 #
 # Movement magnitude
 # ------------------
-# Let's go back to the signal. Along which axis did the lower back move the most?
-# We'll calculate the root mean square (RMS) for all three axes so we can also
-# compare each acceleration component with the total.
+# Let's compare the movement of the lower back along the three body axes.
+# Calculating the root mean square (RMS) for all three also lets us compare
+# each acceleration component with the total.
 from mobgap.secondary_outcomes import RootMeanSquare
 
 rms = RootMeanSquare(
@@ -146,8 +147,8 @@ rms.signal_based_parameters_
 #
 # Regularity and symmetry
 # -----------------------
-# How well does the signal repeat after one step? What about a whole stride?
-# We can estimate both from the autocovariance of the acceleration signal.
+# We can use the autocovariance of the acceleration signal to compare how closely
+# the movement repeats after one step and after a whole stride.
 # Here we need all three axes, as the timing on one axis helps us find the
 # corresponding peaks and troughs on the others.
 from mobgap.secondary_outcomes import GaitRegularityAndSymmetry
@@ -189,9 +190,9 @@ frequency_amplitude.signal_based_parameters_
 #
 # Sample entropy
 # --------------
-# If two short stretches of vertical acceleration look similar, how often do they
-# stay similar for one more sample? We'll start with pairs of samples (``dim=2``)
-# and use 15% of the signal's population standard deviation as our tolerance.
+# We'll look for pairs of similar stretches of vertical acceleration and check
+# how often they stay similar for one more sample. We start with two samples
+# (``dim=2``) and use 15% of the signal's population standard deviation as our tolerance.
 from mobgap.secondary_outcomes import SampleEntropy
 
 sample_entropy = SampleEntropy(dim=2, r=0.15, acc_columns=["acc_is"])
