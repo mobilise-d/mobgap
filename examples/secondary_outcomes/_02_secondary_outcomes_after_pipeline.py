@@ -174,7 +174,8 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 # %%
 # The ``(gs_id, turn_id)`` index links each result to the original direction
 # and duration. Keep the duration alongside the smoothness score, as the
-# score depends on the length of the turn.
+# score depends on the length of the turn. See the
+# :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
 #
 # To see why we use a separate loop, let's plot the first turn and mark
 # the start of the WB it overlaps.
@@ -204,14 +205,3 @@ fig.tight_layout()
 # The shaded part of the signal falls outside the WB. Cutting the turn at
 # the WB boundary would remove the peak we're trying to measure. A detected
 # turn can even fall entirely outside the accepted WBs.
-#
-# Adding the results to your generation script
-# --------------------------------------------
-# Before moving on to the next recording, save ``per_wb_sdmos`` and, if needed,
-# ``aggregated_sdmos``, ``per_turn_sdmos`` and ``per_turn_metadata``. Keep the
-# recording identifier with each table, as WB and turn IDs can repeat across
-# recordings. Check for empty WB and turn tables independently before selecting
-# individual rows or summarizing results.
-#
-# See the :doc:`secondary outcomes guide </guides/secondary_outcomes>` for advice
-# on comparing bouts and turns of different durations.
