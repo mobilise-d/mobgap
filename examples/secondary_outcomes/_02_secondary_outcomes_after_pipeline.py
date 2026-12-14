@@ -199,7 +199,6 @@ ax.axvline(wb_start_s, color="C1", label="Start of the WB")
 ax.set(xlabel="Time since turn onset [s]", ylabel="Yaw velocity [°/s]")
 ax.legend()
 fig.tight_layout()
-plt.show()
 
 # %%
 # The shaded part of the signal falls outside the WB. Cutting the turn at
