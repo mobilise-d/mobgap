@@ -32,9 +32,13 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     Parameters
     ----------
     zero_mean_normalisation
-        Subtract each axis mean before finding the peak for both smoothness scores (default True).
-        During a turn this can remove part of the movement from the peak. Set to False to use the full
-        peak angular velocity. This setting leaves the reported mean and peak yaw velocities unchanged.
+        Subtract the mean of each gyroscope axis before finding the peak for both smoothness scores
+        (default True). During straight walking with little net change in heading, the mean yaw rate
+        over several strides can help estimate a constant gyroscope offset.
+
+        During a turn, the mean yaw rate reflects the change in heading. Subtracting it can reduce the peak
+        and make the same turn appear less smooth. Set this parameter to ``False`` to keep that rotation
+        in the peak. The reported mean and peak yaw velocities are unchanged by this setting.
 
     Other Parameters
     ----------------

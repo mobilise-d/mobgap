@@ -64,10 +64,14 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
         Name of the gyroscope signal columns for which LDLJ-V will be calculated.
 
     zero_mean_normalisation
-        Subtract the mean of each selected axis when calculating the peak (default True).
-        This removes a constant gravity projection from acceleration. For straight walking with little net
-        rotation, it can also remove a gyroscope offset. During turns the mean includes actual rotation.
-        To follow [1]_ use True for acceleration and False for angular velocity in separate instances.
+        Subtract the mean of each selected axis before finding the peak (default True).
+        For acceleration, this removes a constant gravity projection. For straight walking over several
+        strides with little net change in heading, we expect the mean yaw rate to be close to zero.
+        Subtracting the mean can then compensate for a constant gyroscope offset.
+
+        During a turn, the mean yaw rate reflects the change in heading. Subtracting it can reduce the
+        peak and make the same turn appear less smooth. To use the peak definitions in [1]_, run separate
+        instances with ``True`` for acceleration and ``False`` for angular velocity.
 
     Other Parameters
     ----------------
