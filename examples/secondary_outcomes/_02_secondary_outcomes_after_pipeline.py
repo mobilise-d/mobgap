@@ -2,15 +2,20 @@
 Calculating secondary outcomes after running a Mobilise-D pipeline
 ==================================================================
 
-In the :ref:`previous example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`
-we selected a walking bout (WB) by hand and used reference data to find the strides and turns.
-For most recordings we won't have that luxury. Fortunately, the Mobilise-D pipelines already
-give us the intervals we need.
+Usually, you'll want to calculate secondary digital mobility outcomes (SDMOs) alongside
+the primary outcomes for each recording in your dataset. As support for SDMOs is still
+experimental, the Mobilise-D pipelines leave this step to you.
 
-Here we'll use the same lab trial again. This time we'll calculate secondary outcomes for
-all detected WBs and turns, and summarize the WB results for the recording. We'll follow
-one parameter, the root mean square (RMS) of vertical acceleration, from the signal
-all the way to the recording summary.
+In practice, you can add the calculations to the same script you use to generate your
+primary results. Immediately after ``safe_run``, loop over the final walking bouts (WBs)
+in ``pipeline.per_wb_parameters_`` and calculate the measures you're interested in.
+You can then save the results alongside the primary outcomes using the same WB IDs.
+If you're also interested in turns, use a separate loop over the detected turns.
+
+We'll do this for one recording and follow the root mean square (RMS) of vertical
+acceleration from the first WB to the recording summary. The
+:ref:`previous example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`
+explains the inputs and results of the individual calculators.
 
 Running the primary pipeline
 ----------------------------
@@ -18,9 +23,20 @@ We'll use the pipeline for healthy participants. If you've already run one of th
 :ref:`preconfigured pipelines <sphx_glr_auto_examples_pipeline__03_preconfigured_mobilised_pipelines.py>`
 with ``retain_intermediate_results=True`` (the default), you can start at the next section.
 
-Keeping the intermediate results costs memory, but it gives us access to the body-frame
-signal the pipeline used for each gait sequence (GS). If you disabled retention,
-``iter_preprocessed_gs()`` will raise a ``RuntimeError`` and you'll need to rerun the pipeline.
+.. important::
+    If you enable reorientation, calculate SDMOs on the **reoriented signal**.
+    Slicing the raw recording at the correct WB boundaries would still give you the
+    original sensor axes. The pipeline can apply a different correction to each gait
+    sequence (GS), so even the channel representing vertical acceleration can change
+    within a recording.
+
+    :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs` gives you
+    the body-frame data the pipeline actually used, including any correction.
+    You don't need to estimate or apply the orientation again.
+
+Keeping these signals in memory is the reason we enable retention. With retention
+disabled, ``iter_preprocessed_gs()`` raises a ``RuntimeError``. You'll need to rerun
+the pipeline with retention enabled.
 """
 
 from mobgap.data import LabExampleDataset
@@ -49,14 +65,16 @@ pipeline = MobilisedPipelineHealthy(
 # We can get everything we need from the executed pipeline. Let's first look
 # at the sections of the recording for which we have a prepared signal.
 sampling_rate_hz = pipeline.datapoint.sampling_rate_hz
-pipeline.gs_list_[["start", "end", "correction_applied"]]
+pipeline.gs_list_.filter(items=["start", "end", "correction_applied"])
 
 # %%
-# Calling :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs`
-# without arguments would give us one signal per row of this table. Any
-# orientation correction is already included. If you're interpreting individual
-# axes, also check ``pipeline.gs_list_["orientation"]``. The flag alone doesn't
-# tell you whether the orientation could be resolved.
+# Here ``correction_applied`` is false for all GSs. We deliberately use the
+# same iterator whether a correction was necessary or not. If you enabled
+# reorientation, you can inspect ``pipeline.gs_list_["orientation"]`` as well.
+# The flag alone doesn't tell you whether the orientation could be resolved.
+#
+# Without arguments, ``iter_preprocessed_gs()`` gives us one signal per row
+# of this table.
 #
 # For our analysis we want one result per accepted WB. The pipeline can discard
 # strides or split a GS into several WBs, so let's look at the WB boundaries.
@@ -89,9 +107,8 @@ first_wb, first_signal.shape
 #
 # Selecting the calculators
 # -------------------------
-# Secondary outcomes are calculated separately from the primary pipeline.
-# We can therefore try out different calculators without having to rerun
-# gait sequence detection, initial contact detection, etc.
+# We can try different sets of calculators on the same pipeline results.
+# Let's start with the collection of WB calculators provided by mobgap.
 from mobgap.secondary_outcomes import DEFAULT_WB_SDMO_CALCULATORS
 
 wb_calculators = dict(DEFAULT_WB_SDMO_CALCULATORS)
@@ -174,9 +191,47 @@ per_wb_sdmos["rms"]
 wbs[["duration_s"]].join(per_wb_sdmos["rms"][["rms_acc_is"]])
 
 # %%
+# Summarizing walking bouts
+# -------------------------
+# We'd also like a single value for vertical acceleration RMS across WBs.
+# If we only need the median, we can calculate it directly.
+per_wb_sdmos["rms", "rms_acc_is"].median()
+
+# %%
+# This gives us about 1.96 m/s². Each of the four WBs contributes one value,
+# regardless of its duration. If we also want the usual summaries for different
+# bout durations, we can use :class:`~mobgap.aggregation.GenericAggregator`.
+#
+# The default duration groups require a flat table with a ``duration_s`` column. We therefore
+# select one calculator at a time and add the duration from the original WB
+# table. Concatenating the results restores the calculator names.
+from mobgap.aggregation import GenericAggregator
+
+summaries = {}
+for name in per_wb_sdmos.columns.get_level_values("algorithm").unique():
+    bout_data = per_wb_sdmos[name].join(wbs[["duration_s"]])
+    summaries[name] = GenericAggregator().aggregate(bout_data).aggregated_data_
+
+aggregated_sdmos = pd.concat(
+    summaries, axis=1, names=["algorithm", "parameter"]
+)
+aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
+
+# %%
+# ``all__rms_acc_is__median`` matches our calculation above. The median for
+# ``wb_10`` is about 2.05 m/s² because the first WB lasted only 7.74 seconds
+# and drops out. No WB lasted longer than 30 seconds, hence the missing values
+# for ``wb_30`` and ``wb_60``.
+#
+# For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
+# so recordings with no detected bouts can still be represented. The validity
+# thresholds for primary outcomes are not applied automatically.
+
+# %%
 # Calculating outcomes for individual turns
 # -----------------------------------------
-# The pipeline detects turns within gait sequences before it assembles WBs.
+# If you're only interested in WB outcomes, you can stop here. For turn
+# outcomes we'll go back to the turns detected in each GS before WB assembly.
 # Let's put the beginning of the first detected turn next to the beginning
 # of the WB it overlaps.
 turns = pipeline.raw_turn_list_
@@ -243,43 +298,13 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 # 122 degrees/s on the same row. Keep the duration with the smoothness score,
 # as the score depends on the length of the turn.
 #
-# Summarizing the recording
-# -------------------------
-# Finally, we'd like a single value for vertical acceleration RMS across WBs.
-# If we only need the median, we can calculate it directly.
-per_wb_sdmos["rms", "rms_acc_is"].median()
-
-# %%
-# This gives us about 1.96 m/s². Each of the four WBs contributes one value,
-# regardless of its duration. If we also want the usual summaries for different
-# bout durations, we can use :class:`~mobgap.aggregation.GenericAggregator`.
+# Adding the results to your generation script
+# --------------------------------------------
+# Before moving on to the next recording, save ``per_wb_sdmos`` and, if needed,
+# ``aggregated_sdmos``, ``per_turn_sdmos`` and ``per_turn_metadata``. Keep the
+# recording identifier with each table, as WB and turn IDs can repeat across
+# recordings. Check for empty WB and turn tables independently before selecting
+# individual rows or summarizing results.
 #
-# The default duration groups require a flat table with a ``duration_s`` column. We therefore
-# select one calculator at a time and add the duration from the original WB
-# table. Concatenating the results restores the calculator names.
-from mobgap.aggregation import GenericAggregator
-
-summaries = {}
-for name in per_wb_sdmos.columns.get_level_values("algorithm").unique():
-    bout_data = per_wb_sdmos[name].join(wbs[["duration_s"]])
-    summaries[name] = GenericAggregator().aggregate(bout_data).aggregated_data_
-
-aggregated_sdmos = pd.concat(
-    summaries, axis=1, names=["algorithm", "parameter"]
-)
-aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
-
-# %%
-# ``all__rms_acc_is__median`` matches our calculation above. The median for
-# ``wb_10`` is about 2.05 m/s² because the first WB lasted only 7.74 seconds
-# and drops out. No WB lasted longer than 30 seconds, hence the missing values
-# for ``wb_30`` and ``wb_60``.
-#
-# When adapting this to your own recordings, check for empty WB and turn
-# tables independently before selecting an example row or summarizing results.
-# For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
-# so recordings with no detected bouts can still be represented.
-#
-# The validity thresholds for primary outcomes are not applied automatically.
-# See the :doc:`secondary outcomes guide </guides/secondary_outcomes>` for the
-# research-preview status and advice on comparing bouts of different durations.
+# See the :doc:`secondary outcomes guide </guides/secondary_outcomes>` for advice
+# on comparing bouts and turns of different durations.

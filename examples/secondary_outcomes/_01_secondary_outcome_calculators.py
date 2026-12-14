@@ -1,26 +1,35 @@
 """
-Calculating secondary outcomes for a single walking bout
-========================================================
+Calculating secondary outcomes for walking bouts and turns
+==========================================================
 
-If you want to calculate the root mean square (RMS) of the acceleration during walking,
-all you need is the acceleration signal for the part of the recording you are interested in.
-You don't have to run a gait analysis pipeline for that.
+The calculators in :mod:`mobgap.secondary_outcomes` all work on one section of a
+recording at a time. You decide which part of the signal to pass to ``calculate``.
+For most secondary digital mobility outcomes (SDMOs) we recommend using **one
+final walking bout (WB)**, as we did in Mobilise-D.
 
-We'll start with this simple case and then look at measures for which we need a little more
-information. For example, to calculate a harmonic ratio we need to know where each stride
-starts and ends. To calculate the peak angular velocity of a turn, we need to know when
-the participant turned.
+You could also apply these calculators to an entire gait sequence (GS), provided
+you have the inputs they need. The distinction matters. During WB assembly we
+may discard some strides or split one GS into several WBs. If you want to compare
+a secondary outcome with the walking speed reported by the pipeline, it makes
+sense to calculate both for the same stretch of walking.
 
-Here we have all this information from a reference system. In the
-:ref:`next example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`
-we'll use the output of a Mobilise-D pipeline instead.
+**Turn outcomes** are a separate group. Here we pass in one complete turn and
+get one set of results per turn. We'll come back to this at the end of the example.
+
+We'll use reference data to select the intervals so we can concentrate on the
+individual calculators. If you usually run a Mobilise-D pipeline and want to add
+SDMOs to your results, you can go straight to the
+:ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
 
 .. note:: Secondary outcomes are a research preview. See the
           :doc:`secondary outcomes guide </guides/secondary_outcomes>` for the limitations
           of the individual measures and their use in clinical studies.
 
-Selecting the data
-------------------
+Walking bout outcomes
+---------------------
+
+Selecting a single bout
+~~~~~~~~~~~~~~~~~~~~~~~
 For this example, we'll use a simulated daily living trial from the
 :class:`~mobgap.data.LabExampleDataset`. Let's first look at the walking bouts (WBs)
 identified by the INDIP reference system.
@@ -58,11 +67,13 @@ data_in_wb_bf.head()
 # that same axis in degrees/s. The other two axes point side to side (ML) and
 # front to back (PA).
 #
-# Calculating our first set of parameters
-# ---------------------------------------
+# Movement magnitude
+# ~~~~~~~~~~~~~~~~~~
 # As with other mobgap algorithms, we specify the configuration when we create
 # the instance and pass the data to the action method. For secondary outcomes
-# this method is called ``calculate``. Let's select all three axes of both sensors.
+# this method is called ``calculate``. We'll start with the root mean square
+# (RMS) of the acceleration and angular velocity. All we need for this is
+# the signal itself. Let's select all three axes of both sensors.
 from mobgap.secondary_outcomes import RootMeanSquare
 
 acc_columns = ["acc_is", "acc_ml", "acc_pa"]
@@ -100,7 +111,7 @@ sd_range.signal_based_parameters_
 # For the gyroscope the RMS also includes the mean angular velocity.
 #
 # Using the sampling rate
-# -----------------------
+# ~~~~~~~~~~~~~~~~~~~~~~~
 # To relate samples to a step or a stride, we also need the sampling rate in Hz.
 # For the following calculations we can still use the full bout, even if we
 # don't know the positions of the individual foot contacts.
@@ -133,7 +144,7 @@ frequency_amplitude.signal_based_parameters_
 # therefore tells us something different from a width of zero.
 #
 # Sample entropy
-# --------------
+# ~~~~~~~~~~~~~~
 # So far we've looked for a repeating rhythm. With sample entropy we start much
 # smaller. We look for pairs of similar two-sample patterns in the vertical
 # acceleration and check how often they still match when we add a third sample.
@@ -151,7 +162,7 @@ sample_entropy.signal_based_parameters_
 # rate, as that would also change the time spanned by each pattern.
 #
 # Adding stride information
-# -------------------------
+# ~~~~~~~~~~~~~~~~~~~~~~~~~
 # Let's have a look at the strides in our WB. We deliberately selected
 # ``reference_parameters_relative_to_wb_`` above. This means we can use the
 # stride positions directly with the slice we passed to the other calculators.
@@ -184,7 +195,7 @@ speed = reference_strides["speed_mps"]
 
 # %%
 # Comparing two harmonic ratios
-# -----------------------------
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Unlike the CV calculation, both harmonic ratio calculators cut the acceleration
 # signal into individual strides. They use ``start`` and ``end`` as positions within
 # the supplied data. We'll give them the same strides and sampling rate and compare the vertical results.
@@ -217,10 +228,45 @@ harmonic_ratio_fourier.signal_based_parameters_
 # For the Fourier variant, each stride also needs more than 40 samples to
 # resolve all 20 harmonics below the Nyquist frequency.
 #
-# A single turn within the bout
-# -----------------------------
-# The reference system also gives us the positions of two turns relative to
-# the start of this WB. Let's look at the first one.
+# Smoothness of the whole bout
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# For log dimensionless jerk (LDLJ) we again only need the signal and its
+# sampling rate. Even though we now know where the individual strides are,
+# we keep the whole bout intact, including turns and gaps between strides.
+from mobgap.secondary_outcomes import LogDimensionlessJerk
+
+log_dimensionless_jerk = LogDimensionlessJerk(
+    acc_columns=acc_columns, gyr_columns=gyr_columns
+)
+wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
+log_dimensionless_jerk.calculate(
+    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
+)
+wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
+
+# %%
+# ``jerk_gyr_is`` covers both turns and all the walking in between. Keep the
+# duration alongside each score. Even repeating exactly the same movement over
+# a longer window makes LDLJ more negative.
+#
+# For the relative magnitude of horizontal and vertical jerk, we can use the
+# acceleration signals alone. This time the common duration factor cancels.
+from mobgap.secondary_outcomes import JerkRMSRatio
+
+rms_jerk_ratio = JerkRMSRatio().calculate(
+    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
+)
+rms_jerk_ratio.signal_based_parameters_
+
+# %%
+# Both ratios are negative here. The RMS jerk along each horizontal axis is
+# smaller than the vertical RMS jerk. Equal magnitudes would give us 0 dB.
+#
+# Turn outcomes
+# -------------
+# So far we have always passed the entire WB to ``calculate``. For turn
+# outcomes we need to make one more cut. Our reference system identified
+# two turns in this bout and gives us their positions relative to its start.
 reference_turns = reference.turn_parameters.loc[wb_id]
 reference_turns
 
@@ -245,39 +291,11 @@ turn_duration_s, turn.signal_based_parameters_
 # mean is about 30 degrees/s. Both are positive. We still need the reference
 # table to tell us that this was a right turn.
 #
-# Smoothness of the whole bout
-# ----------------------------
-# The third value, ``turn_smoothness``, is the log dimensionless jerk (LDLJ) of
-# the yaw signal during that turn. We can run the same calculation on the whole
-# bout and also include the other axes and the accelerometer.
-from mobgap.secondary_outcomes import LogDimensionlessJerk
-
-log_dimensionless_jerk = LogDimensionlessJerk(
-    acc_columns=acc_columns, gyr_columns=gyr_columns
-)
-wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
-log_dimensionless_jerk.calculate(
-    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
-)
-wb_duration_s, log_dimensionless_jerk.signal_based_parameters_
-
-# %%
-# ``jerk_gyr_is`` now covers both turns and all the walking in between. Keep the
-# duration alongside each score. Even repeating exactly the same movement over
-# a longer window makes LDLJ more negative.
-#
-# For the relative magnitude of horizontal and vertical jerk, we can use the
-# acceleration signals alone. This time the common duration factor cancels.
-from mobgap.secondary_outcomes import JerkRMSRatio
-
-rms_jerk_ratio = JerkRMSRatio().calculate(
-    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
-)
-rms_jerk_ratio.signal_based_parameters_
-
-# %%
-# Both ratios are negative here. The RMS jerk along each horizontal axis is
-# smaller than the vertical RMS jerk. Equal magnitudes would give us 0 dB.
+# The third result, ``turn_smoothness``, is the angular LDLJ for just this
+# turn. Both ``turn_smoothness`` and ``jerk_gyr_is`` use the same yaw signal,
+# but only the latter includes the rest of the WB. If we had passed the
+# entire bout to ``TurnKinematics``, we would have obtained a single value
+# covering both turns and the walking between them.
 #
 # In the :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`
 # we'll replace the reference intervals with detected bouts, strides and turns

@@ -3,6 +3,7 @@
 Secondary mobility outcomes
 ---------------------------
 
-If you already have stride and turn boundaries, start with the individual calculators.
-To get from a recording to tables with one row per walking bout or turn, go straight
-to the pipeline example.
+The first example shows how to calculate secondary outcomes for one final walking
+bout and, separately, for one turn. If you already run a Mobilise-D pipeline,
+the second example shows how to add these calculations to your generation script
+and reuse the signals prepared by the pipeline.
