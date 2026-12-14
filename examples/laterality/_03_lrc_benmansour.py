@@ -2,14 +2,13 @@
 BenMansour L/R Classifier
 =========================
 
-Can we tell left from right foot contacts using only the mediolateral
-acceleration axis? :class:`~mobgap.laterality.LrcBenMansour` classifies each
-initial contact from the sign of the derivative of ``acc_ml`` without requiring
-gyroscope data.
+:class:`~mobgap.laterality.LrcBenMansour` uses just the mediolateral acceleration
+to tell left and right foot contacts apart. It assigns each initial contact to
+a foot based on the sign of the derivative of ``acc_ml``.
 
-Below, we run ``LrcBenMansour`` on a simulated daily-living trial from an MS
-participant using reference initial contacts, then compare every predicted
-``lr_label`` against the INDIP reference side by side.
+We'll use the initial contacts recorded by INDIP during a simulated daily-living
+trial from the MS cohort. This lets us compare each predicted ``lr_label``
+directly with the reference label for the same contact.
 """
 
 from mobgap.data import LabExampleDataset

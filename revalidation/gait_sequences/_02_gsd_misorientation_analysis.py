@@ -4,10 +4,10 @@
 GSD performance under simulated mounting errors
 ===============================================
 
-Which gait sequence detectors keep working when a lower-back sensor is mounted
-upside down or sideways, and which orientations break them? This analysis
-compares free-living gait sequence detection performance across all eight
-simulated mounting orientations using the results from
+Mounting a lower-back sensor sideways or upside down changes how the sensor
+axes line up with the body. We'll compare how well each gait sequence detector
+handles eight simulated orientations on the same free-living recordings.
+We use the results from
 :ref:`Revalidation of gait sequence detection under simulated mounting errors <gsd_misorientation_val_gen>`.
 
 The plot shows the per-recording F1 score for each algorithm and orientation,

@@ -4,10 +4,10 @@
 Full-pipeline performance under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation)
 ==================================================================================================
 
-How well does pairing :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity`
-with per-gait-sequence reorientation recover DMO accuracy under simulated
-mounting errors? This analysis compares free-living full-pipeline results across
-all eight simulated lower-back orientations using the outputs from
+Here we pair :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with
+reorientation for each gait sequence. We compare the resulting mobility
+estimates across eight simulated lower-back sensor orientations using the
+free-living recordings from
 :ref:`Full-pipeline validation under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation) <pipeline_val_mounting_error_gen>`.
 
 The main plots show signed combined DMO errors. Each box summarizes all

@@ -7,11 +7,12 @@ Experimental acceleration-only pipeline
 
 .. warning:: This is not the approved Mobilise-D pipeline. The approved pipeline always requires gyroscope data.
 
-Can the Mobilise-D gait pipeline estimate walking speed, cadence, and stride
-length from accelerometer channels alone? Below, we strip the gyroscope columns
-from a lab recording, swap the gyroscope-based left/right detector for
-:class:`~mobgap.laterality.LrcBenMansour`, and disable turn detection to check
-which walking-bout outcomes remain available.
+We'll remove the gyroscope channels from a lab recording and use the remaining
+acceleration data to estimate walking speed, cadence and stride length.
+
+To do this, we replace the gyroscope-based left/right classifier with
+:class:`~mobgap.laterality.LrcBenMansour` and disable turn detection. We'll then
+check which outcomes we get for each walking bout.
 
 Running without a gyroscope can reduce sensor cost and battery use, but without
 turn detection and angular velocity, most secondary outcomes are unavailable and
