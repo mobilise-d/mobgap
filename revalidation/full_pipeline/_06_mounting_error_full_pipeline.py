@@ -71,7 +71,7 @@ local_data_path = (
 loader = ValidationResultLoader(
     "full_pipeline_mounting_error",
     result_path=local_data_path,
-    version="feat/gsd-max-gap",
+    version="main",
 )
 
 

@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   To restore previous gap handling, use `GsdIluz(max_gap_s=0)` or
   `MobilisedPipelineHealthy(gait_sequence_detection=GsdIluz(max_gap_s=0))`. For the universal pipeline, use
   `MobilisedPipelineUniversal().set_params(pipelines__healthy__gait_sequence_detection__max_gap_s=0)`.
+  (https://github.com/mobilise-d/mobgap/pull/294, https://github.com/mobilise-d/mobgap_validation/pull/14)
 
 - Require `tpcp>=3.7.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,

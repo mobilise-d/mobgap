@@ -55,7 +55,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "feat/gsd-max-gap"
+__RESULT_VERSION = "main"
 loader = ValidationResultLoader(
     "gsd_misorientation",
     result_path=local_data_path,

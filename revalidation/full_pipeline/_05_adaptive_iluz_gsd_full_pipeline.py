@@ -114,7 +114,7 @@ local_data_path = (
 loader = ValidationResultLoader(
     "full_pipeline",
     result_path=local_data_path,
-    version="feat/gsd-max-gap",
+    version="main",
 )
 
 free_living_index_cols = [
