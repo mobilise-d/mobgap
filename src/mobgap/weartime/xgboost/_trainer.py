@@ -125,11 +125,11 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
     Parameters
     ----------
     algo
-        Untrained detector defining the classifier type and model inputs. Its clf is fitted on a cloned detector.
+        Untrained detector defining the classifier type and model inputs. Its ``clf`` is fitted on a cloned detector.
     training_overlap
-        Fractional training window overlap, independent of algo.overlap during inference.
+        Fractional training window overlap in ``[0, 1)``, independent of ``algo.overlap`` during inference.
     n_jobs
-        Joblib processes over training recordings. algo.n_jobs_features controls feature threads per recording.
+        Joblib processes over training recordings. ``algo.n_jobs_features`` controls feature threads per recording.
     convert_to_body_frame
         Convert recording columns to the body frame lazily while loading training data.
 

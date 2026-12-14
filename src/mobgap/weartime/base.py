@@ -114,8 +114,7 @@ class BaseWeartimeDetector(Algorithm):
     otherwise, sample zero is assumed to be midnight with a warning. Only wear-time within the configured window is
     counted, even for partial days. Localized recordings must lie within one local calendar date, which may span 23 or
     25 hours across a clock change. Without a localized index, recordings may span at most 24 hours.
-    The default waking-hours window is 07:00-22:00. Subclasses can expose ``waking_hours`` as an init parameter
-    to configure it.
+    Subclasses can expose ``waking_hours`` as an init parameter to configure the window.
 
     **Implementation Notes**
 

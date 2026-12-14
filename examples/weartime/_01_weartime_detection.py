@@ -21,9 +21,9 @@ them freely inside :class:`~mobgap.weartime.pipeline.WtdEmulationPipeline`:
   shipped with pretrained weights.
 
 Below, we run all four packaged detectors on the same recording and compare
-their outputs side by side. If you want to see how daily wear time fits into
-the full Mobilise-D gait pipeline and weekly aggregation, check out
-:ref:`example_weartime_and_pipeline`.
+their outputs side by side. To see how daily wear time fits into the full
+Mobilise-D gait pipeline and weekly aggregation, see
+:ref:`Combining wear-time detection with the full Mobilise-D pipeline <example_weartime_and_pipeline>`.
 
 .. note::
     The pretrained models and default thresholds were developed on the SUSTAIN
@@ -51,10 +51,10 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # worn lab trial into two ~53-minute worn blocks and drop a 45-minute
 # stationary block (resting gravity plus tiny sensor noise) in between.
 #
-# Making the blocks this long ensures both the coarse macro-window signal
-# detector (60-minute window) and the 5-second ML models can clearly resolve
-# the transition. We wrap the result in ``GaitDatasetFromData`` so we can pass
-# it straight into ``WtdEmulationPipeline``.
+# Keeping each block at least 45 minutes long gives both the coarse 60-minute
+# macro window in ``WtdMegaritisSignal`` and the 5-second ML models room to
+# resolve the transition. We wrap the result in ``GaitDatasetFromData`` so we
+# can pass it straight into ``WtdEmulationPipeline``.
 lab_trial = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"
 ).get_subset(cohort="MS", participant_id="001", test="Test11", trial="Trial1")
@@ -113,15 +113,19 @@ detectors = {
 # %%
 # Run all detectors with the same pipeline
 # ----------------------------------------
-# ``WtdEmulationPipeline`` takes care of converting sensor-frame data to the
-# body frame and passing the sampling rate and timestamps to the detector.
+# ``WtdEmulationPipeline`` converts sensor-frame data to the body frame and
+# passes the sampling rate and timestamps to the detector. In the summary table
+# below, check two things: the two ~53-minute worn blocks should yield around
+# 106 minutes of total wear across 2 intervals, and notice the runtime gap
+# between the signal, XGBoost, and neural detectors.
 #
 # .. tip::
 #     When running ML wear-time detectors (XGBoost, CNN, CNN-LSTM) across many
-#     recordings, disabling ``tpcp`` runtime safety checks via
-#     ``tpcp.set_config(runtime_safety_checks=False)`` (after an initial smoke
-#     test) avoids deep-copying and hashing the pretrained models on every
-#     recording. See :ref:`runtime_safety_checks` for details.
+#     recordings, disable ``tpcp`` runtime safety checks via
+#     ``tpcp.set_config(runtime_safety_checks=False)`` after an initial smoke
+#     test to avoid deep-copying and hashing the pretrained models on every
+#     recording. See :ref:`Performance and Runtime Safety Checks <runtime_safety_checks>`
+#     for details.
 with tpcp.config_context(runtime_safety_checks=False):
     results = {
         name: WtdEmulationPipeline(detector).run(recording)
@@ -152,15 +156,13 @@ results["XGBoost"].weartime_list_
 # %%
 # Compare the detectors visually
 # ------------------------------
-# Let's plot the vertical acceleration (``acc_is``) together with each
-# detector's predicted wear bouts and the dashed boundaries of our synthetic
-# 45-minute non-wear gap.
+# Plot vertical acceleration (``acc_is``) with each detector's orange wear
+# spans and the dashed black boundaries of the synthetic 45-minute non-wear gap.
 #
-# All four detectors pick up the gap cleanly. You can also see the practical
-# trade-off between approaches: ``WtdMegaritisSignal`` works on a coarse
-# 60-minute macro window (stepped every 15 minutes), while the XGBoost, CNN,
-# and CNN-LSTM models operate on 5-second windows and follow the exact
-# transitions much more tightly.
+# Look closely at the dashed vertical lines in each panel: ``WtdMegaritisSignal``
+# steps a 60-minute macro window every 15 minutes, so its shaded boundaries stop
+# on a coarse grid, while XGBoost, CNN, and CNN-LSTM classify 5-second windows
+# and hug the transition lines tightly.
 acc_is = results["Signal"].algo_.data["acc_is"].to_numpy()
 step = 20  # Downsample only for faster plotting.
 time_min = np.arange(0, len(acc_is), step) / (sampling_rate_hz * 60)
@@ -199,12 +201,14 @@ plt.show()
 # %%
 # Training your own models
 # ------------------------
-# Want to train XGBoost, CNN, or CNN-LSTM on your own labeled dataset? MobGap
-# provides :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`,
+# If you need to train XGBoost, CNN, or CNN-LSTM on your own labeled dataset,
+# use :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`,
 # :class:`~mobgap.weartime.cnn.WtdMegaritisCNNTrainer`, and
 # :class:`~mobgap.weartime.optimization.WearTimeOptunaSearch`.
 #
-# Take a look at our `training script on GitHub
+# See the `training script on GitHub
 # <https://github.com/mobilise-d/mobgap/blob/main/scripts/retrain_weartime_models/train.py>`_
-# for a complete end-to-end example covering hyperparameter search, refitting,
-# and exporting models for reuse.
+# and its accompanying `setup README
+# <https://github.com/mobilise-d/mobgap/blob/main/scripts/retrain_weartime_models/README.md>`_
+# for a complete workflow covering hyperparameter search, refitting, and model
+# export.

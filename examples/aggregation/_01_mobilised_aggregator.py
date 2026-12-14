@@ -64,10 +64,9 @@ data_mask = apply_thresholds(
 # In this example, the data is grouped by visit (``visit_type``), participant (``participant_id``), and day
 # (``measurement_date``).
 #
-# When aggregating across multiple recordings or days with ``groupby`` set, ``expected_groups`` must be provided with
-# all processed, eligible groups (for example, valid worn days derived from your wear-time or recording metadata).
-# This guarantees that processed days with zero detected walking bouts are preserved in the aggregated output instead
-# of disappearing silently.
+# When aggregating across multiple recordings or days with ``groupby`` set, pass ``expected_groups`` with
+# all processed, eligible groups (for example, valid worn days from your wear-time or recording metadata).
+# This keeps processed days with zero detected walking bouts in the aggregated output instead of dropping them silently.
 expected_groups = pd.MultiIndex.from_tuples(
     [("T1", 12345, "2023-01-01")],
     names=["visit_type", "participant_id", "measurement_date"],
@@ -95,12 +94,12 @@ agg_data
 # downstream weekly averages upward.
 #
 # Passing a :class:`pandas.MultiIndex` (or :class:`pandas.Index` for a single ``groupby`` column) containing all
-# processed, valid days via ``expected_groups`` retains that day with ``0`` for all walking-bout counts, step/turn
-# sums, and total walking duration, while leaving gait-quality metrics as ``NaN``.
+# processed, valid days via ``expected_groups`` keeps that day in the output. Check the ``2023-01-02`` row below:
+# walking-bout counts, step/turn sums, and total walking duration are ``0``, while gait-quality metrics stay ``NaN``.
 # If your metadata starts as a :class:`pandas.DataFrame`, convert the grouping columns with
 # ``pd.MultiIndex.from_frame(...)`` (or pass ``df.index`` if already indexed by ``groupby``).
-# Only include groups that actually completed processing and meet your study's eligibility criteria (e.g., wear-time
-# requirements) so unprocessed or invalid days are not turned into zero-walking rows.
+# Only include groups that completed processing and meet your eligibility criteria (such as wear-time requirements)
+# so unprocessed or invalid days are not turned into zero-walking rows.
 expected_days = pd.MultiIndex.from_tuples(
     [("T1", 12345, "2023-01-01"), ("T1", 12345, "2023-01-02")],
     names=["visit_type", "participant_id", "measurement_date"],

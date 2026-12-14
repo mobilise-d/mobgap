@@ -140,9 +140,9 @@ and set `__test__ = True`.
 For more details see the docstring of the mixin.
 
 Keep `tpcp` runtime safety checks enabled (`runtime_safety_checks=True`, enforced in `tests/conftest.py`) during unit
-tests so action safety invariants are always verified. Inside algorithm action methods and pipelines, call `.reset()`
-before running nested algorithms for inference, and keep `.clone()` whenever parameters will be modified (e.g. before
-`set_params()` or `self_optimize()`).
+tests so tests catch accidental parameter mutations or state leakage between runs. Inside algorithm action methods and
+pipelines, call `.reset()` before running nested algorithms for inference, and call `.clone()` whenever you modify
+parameters (for example, before `set_params()` or `self_optimize()`).
 
 #### Test Data
 

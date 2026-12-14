@@ -1,5 +1,8 @@
 # Wear-time revalidation and retraining
 
+Use this guide to run wear-time revalidation on the SUSTAIN dataset or to retrain the packaged XGBoost, CNN, and
+CNN-LSTM wear-time models.
+
 Run these commands from the repository root with Python 3.11 or 3.12.
 The `weartime` extra installs Optuna, XGBoost, and the AX6 reader.
 The `weartime-nn` extra installs TensorFlow and Keras for the CNN models.
@@ -47,9 +50,9 @@ To run selected algorithms, temporarily comment out the other entries in the
 generation script and align the analysis selection with the available outputs.
 Restore those edits afterward. Reuse the existing hyperparameter-search presets.
 
-Results are written to the companion results checkout configured in `.env`.
-Check `results_base_path` in the scripts for the destination. Keep the raw result
-files together so the analysis can find them. Review the analysis before deciding
+The generation script writes results to the companion results checkout configured in `.env`.
+Check `results_base_path` in the scripts for the exact destination. Keep the raw result
+files together so the analysis script can find them. Review the analysis output before deciding
 whether to retain and publish the companion results.
 
 ## Retraining production models
@@ -68,7 +71,7 @@ artifacts directly into the package's model directories:
 | XGBoost | `src/mobgap/weartime/xgboost/_models/` |
 | CNN and CNN-LSTM | `src/mobgap/weartime/cnn/_models/` |
 
-Existing files with matching names are overwritten. Back up any production
+The script overwrites existing files with matching names. Back up any production
 artifacts you need to retain before retraining. Keep the exported files and
 filenames together; the packaged model loaders expect them. Retraining does not
-produce revalidation results. Run revalidation separately when results are needed.
+produce revalidation results. Run revalidation separately when you need updated metrics.

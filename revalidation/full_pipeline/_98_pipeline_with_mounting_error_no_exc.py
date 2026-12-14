@@ -1,11 +1,13 @@
 """
 .. _pipeline_val_mounting_error_gen:
 
-Full-pipeline validation under simulated mounting errors
-========================================================
+Full-pipeline validation under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation)
+=================================================================================================
 
 .. note::
-    This is the code to create the results.
+    This is the code to create the results. To inspect the resulting plots and
+    tables, see
+    :ref:`Full-pipeline performance under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation) <pipeline_val_mounting_error_results>`.
 
 This script runs the Mobilise-D full pipeline on the free-living TVS dataset
 while simulating each supported rough lower-back sensor mounting orientation.
@@ -25,9 +27,9 @@ The comparison contains two variants:
   sub-pipeline.
 
 The regular-walking default :class:`~mobgap.gait_sequences.GsdIluz` is not
-orientation-independent. Because per-GS reorientation now runs after gait
-sequence detection, the plain default regular-walking pipeline cannot be
-combined with reorientation correction for this evaluation.
+orientation-independent. Because per-GS reorientation runs after gait sequence
+detection, the default regular-walking pipeline cannot be combined with
+reorientation correction for this evaluation.
 
 Only the free-living condition is evaluated because this is the intended use
 case for unknown mounting orientations.
@@ -41,7 +43,7 @@ case for unknown mounting orientations.
 """
 
 # %%
-# Setting Up The Pipelines
+# Setting up the pipelines
 # ------------------------
 # We compare the current default full pipeline against a variant that enables
 # per-gait-sequence reorientation correction. This requires an
@@ -101,7 +103,7 @@ pipelines = {
 }
 
 # %%
-# Setting Up The Dataset
+# Setting up the dataset
 # ----------------------
 # We only evaluate the free-living TVS recordings. ``MisorientedDataset``
 # expands each recording by an additional ``orientation`` index column and
@@ -119,11 +121,11 @@ datasets_free_living = MisorientedDataset(
 )
 
 # %%
-# Running The Evaluation
+# Running the evaluation
 # ----------------------
 # We run the pipeline variants one after another and use multiprocessing within
-# each evaluation. This parallelizes over datapoints, which gives better CPU
-# utilization than splitting only across the three pipeline variants.
+# each evaluation. This parallelizes over datapoints, which uses available CPUs
+# better than splitting only across the two pipeline variants.
 
 n_jobs = int(get_env_var("MOBGAP_N_JOBS", 3))
 results_base_path = (

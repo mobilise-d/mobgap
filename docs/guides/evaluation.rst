@@ -94,21 +94,19 @@ The magic is, that if you design your evaluation process around the ``Evaluation
 Performance and Runtime Safety Checks
 -------------------------------------
 
-MobGap algorithms and pipelines are built on ``tpcp``, which enables runtime safety checks by default
-(``runtime_safety_checks=True``).
-With safety checks enabled, ``@make_action_safe`` and :meth:`~tpcp.Pipeline.safe_run` hash parameters before and after
-each action call to ensure no parameters were mutated, and :meth:`~tpcp.BaseTpcpObject.reset` performs a full deep
-``clone()`` on every datapoint.
+By default, ``tpcp`` runs with ``runtime_safety_checks=True``.
+On every call to ``@make_action_safe`` or :meth:`~tpcp.Pipeline.safe_run`, ``tpcp`` hashes all parameters before and
+after execution to catch accidental mutations, and :meth:`~tpcp.BaseTpcpObject.reset` deep-copies every parameter on each
+datapoint.
+That safety net catches bugs early during development, but adds heavy overhead on full datasets.
 
 .. important::
-    **Recommended workflow:**
+    **When to keep vs. disable checks:**
 
-    1. **Keep safety checks enabled during development, unit tests, and initial smoke tests** (for example, when running
-       a pipeline or custom algorithm on a few recordings). This catches accidental parameter mutations or state leakage
-       between datapoints early.
-    2. **Disable safety checks for the entire script when running real evaluations or processing full datasets.**
-       Once you have verified that your code and custom components pass a smoke test, add the following near the top of
-       your evaluation or processing script:
+    1. **Keep checks enabled during development, unit tests, and small smoke tests.** Running on a few recordings with
+       default checks catches accidental parameter mutations and state leakage between datapoints.
+    2. **Disable checks for full evaluations and production dataset runs.** Once your pipeline and custom components
+       pass a smoke test, disable checks near the top of your script:
 
        .. code-block:: python
 
@@ -116,15 +114,14 @@ each action call to ensure no parameters were mutated, and :meth:`~tpcp.BaseTpcp
 
            tpcp.set_config(runtime_safety_checks=False)
 
-Disabling ``runtime_safety_checks`` skips per-action parameter hashing/checks and switches
-:meth:`~tpcp.BaseTpcpObject.reset` (used throughout MobGap pipelines, algorithms, and ``tpcp`` scoring helpers) to a
-fast shallow copy that recreates nested ``tpcp`` objects without deep-copying non-``tpcp`` leaf parameters such as
-trained ML/deep-learning models, NumPy arrays, or DataFrames.
-This is especially impactful for ML-based detectors (such as :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` and
-:class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost`), where avoiding repeated deep-copies and weight hashing across
-many recordings can yield up to an order-of-magnitude speedup.
+Disabling ``runtime_safety_checks`` skips per-action parameter hashing and switches :meth:`~tpcp.BaseTpcpObject.reset`
+to a shallow copy that recreates nested ``tpcp`` objects without deep-copying non-``tpcp`` leaf parameters such as
+trained models, NumPy arrays, or DataFrames.
+This matters most for ML wear-time detectors such as :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` and
+:class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost`, where avoiding repeated model deep-copies and weight hashing
+across many recordings can cut runtime by up to an order of magnitude.
 
-If you only want to disable checks for a specific block of code, use :func:`~tpcp.config_context`:
+To disable checks only around one evaluation call, use :func:`~tpcp.config_context`:
 
 .. code-block:: python
 
@@ -133,13 +130,13 @@ If you only want to disable checks for a specific block of code, use :func:`~tpc
     with tpcp.config_context(runtime_safety_checks=False):
         eval_results = eval_challenge.run(pipeline)
 
-Note that:
+Two guarantees still hold with ``runtime_safety_checks=False``:
 
 - Explicit :meth:`~tpcp.BaseTpcpObject.clone` calls (used before ``set_params`` or ``self_optimize``) and optimization
-  safety checks remain active even when ``runtime_safety_checks=False``.
-- When using :class:`tpcp.parallel.Parallel` with :func:`tpcp.parallel.delayed` (including inside ``tpcp.validate`` and
-  MobGap's :class:`~mobgap.utils.evaluation.Evaluation` / :class:`~mobgap.utils.evaluation.EvaluationCV`), the active
-  ``runtime_safety_checks`` setting is propagated automatically to worker processes.
+  safety checks stay active.
+- :class:`tpcp.parallel.Parallel` with :func:`tpcp.parallel.delayed` (including ``tpcp.validate``,
+  :class:`~mobgap.utils.evaluation.Evaluation`, and :class:`~mobgap.utils.evaluation.EvaluationCV`) propagates the
+  active ``runtime_safety_checks`` setting to worker processes automatically.
 
 
 Low level Tooling

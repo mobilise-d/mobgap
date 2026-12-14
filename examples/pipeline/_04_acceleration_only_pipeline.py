@@ -7,13 +7,15 @@ Experimental acceleration-only pipeline
 
 .. warning:: This is not the approved Mobilise-D pipeline. The approved pipeline always requires gyroscope data.
 
-This example runs a custom pipeline on lower-back acceleration data using LrcBenMansour instead of the default
-left/right detector. It also disables turn detection.
+Can the Mobilise-D gait pipeline estimate walking speed, cadence, and stride
+length from accelerometer channels alone? Below, we strip the gyroscope columns
+from a lab recording, swap the gyroscope-based left/right detector for
+:class:`~mobgap.laterality.LrcBenMansour`, and disable turn detection to check
+which walking-bout outcomes remain available.
 
-In this configuration, the pipeline uses only acceleration data and could run with a sensor that has no gyroscope,
-potentially reducing cost and battery use. Without turn detection and gyroscope data, the pipeline can calculate the main
-outcome metrics, but most secondary outcomes are unavailable. It therefore cannot produce the full set of Mobilise-D
-outputs.
+Running without a gyroscope can reduce sensor cost and battery use, but without
+turn detection and angular velocity, most secondary outcomes are unavailable and
+the pipeline cannot produce the full Mobilise-D output set.
 """
 
 # %%
@@ -49,7 +51,9 @@ acc_only_pipeline = GenericMobilisedPipeline(
 acc_only_pipeline.run(acc_only_recording)
 
 # %%
-# One row per detected walking bout. The four columns below are the main walking-bout outcomes.
+# One row per detected walking bout. These four columns give the primary
+# walking-bout outcomes that can still be computed without gyroscope data;
+# turning metrics are omitted because ``turn_detection=None``.
 acc_only_pipeline.per_wb_parameters_[
     ["duration_s", "cadence_spm", "stride_length_m", "walking_speed_mps"]
 ]

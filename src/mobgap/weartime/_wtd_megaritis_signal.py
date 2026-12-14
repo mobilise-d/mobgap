@@ -128,38 +128,43 @@ def _cached_micro_window_features(
 
 @base_weartime_docfiller
 class WtdMegaritisSignal(BaseWeartimeDetector):
-    """
-    Novel signal processing wear-time detection algorithm.
+    """Detect wear-time intervals from lower-back acceleration variability and gyroscope spectral centroids.
 
     The algorithm uses gyroscopes to detect angular (rotational) movement during true wear-time.
     Natural body movements show characteristic low-frequency rotational patterns (<15-17 Hz).
     Movement variability is intended to capture micro-movements during wear, including low-intensity activity.
     Performance has not been evaluated separately across activity intensities.
-    Input data must contain the body-frame channels ``acc_pa``, ``gyr_ml`` and ``gyr_is``.
-    The sampling rate must be at least 50 Hz.
+
+    **Data Requirements:** Requires body-frame ``acc_pa``, ``gyr_ml``, and ``gyr_is`` at a sampling rate of at least
+    50 Hz.
 
     Parameters
     ----------
     macro_win_size_min : int
-        Macro window size in minutes (default: 60)
+        Macro window size in minutes (default: 60).
     macro_win_step_min : float
-        Macro window step in minutes; fractional minutes are supported (default: 15)
+        Macro window step in minutes; fractional minutes are supported (default: 15).
     micro_win_size_s : float
-        Micro window size in seconds; fractional seconds are supported and converted to sample counts (default: 5)
+        Micro window size in seconds; fractional seconds are supported and converted to sample counts (default: 5).
     micro_win_overlap : float
-        Fraction of each micro window that overlaps the next, from 0.0 up to but excluding 1.0 (default: 0.5)
+        Fraction of each micro window that overlaps the next, in ``[0.0, 1.0)`` (default: 0.5).
     macro_nonwear_thresh : float
-        Minimum fraction of non-wear micro windows for a macro window to count as non-wear (default: 0.4)
+        Minimum fraction of non-wear micro windows for a macro window to count as non-wear (default: 0.4).
     gyr_ml_centroid_thresh_hz : float
-        Threshold for ML gyroscope spectral centroid in Hz (default: 16.0)
+        Upper threshold in Hz for the ML gyroscope spectral centroid; micro windows strictly below this value pass
+        the ML criterion (default: 16.0).
     gyr_is_centroid_thresh_hz : float
-        Threshold for IS gyroscope spectral centroid in Hz (default: 18.0)
+        Upper threshold in Hz for the IS gyroscope spectral centroid; micro windows strictly below this value pass
+        the IS criterion (default: 18.0).
     acc_pa_std_thresh_ms2 : float
-        Threshold for PA acceleration sample standard deviation in m/s² (default: 0.17)
+        Lower threshold in m/s² for PA acceleration sample standard deviation; micro windows strictly above this
+        value pass the PA criterion (default: 0.17).
     voting_mode : bool
-        If True, use voting system (default: True)
+        When ``True`` (default), a micro window counts as wear if at least ``min_features_required`` of the three
+        feature criteria pass. When ``False``, all three criteria must pass and ``min_features_required`` is ignored.
     min_features_required : int
-        Minimum features meeting wear criteria (default: 2)
+        Minimum number of the three feature criteria (1 to 3) required to classify a micro window as wear when
+        ``voting_mode=True`` (default: 2).
     waking_hours : tuple[datetime.time, datetime.time]
         Local waking-hours window used for ``total_weartime_during_waking_min_`` as ``(start, end)``.
     feature_batch_size : int
@@ -167,8 +172,8 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         ``micro_win_size_s`` (five seconds by default). Larger batches reduce overhead; smaller batches reduce peak
         memory use.
     store_sample_votes : bool
-        Store per-sample vote counts in ``diagnostics_["sample_votes"]``. Disabled by default. Enable only when the
-        individual votes are needed, as the DataFrame uses substantial memory for full-day recordings.
+        Store per-sample vote counts in ``diagnostics_["sample_votes"]``. Disabled by default. Enable only when
+        individual votes are needed, because the DataFrame uses large amounts of memory on full-day recordings.
     memory : joblib.Memory, optional
         Optional joblib cache for the extracted micro-window features (acceleration standard deviation and gyroscope
         spectral centroids). Useful when testing multiple threshold settings on the same recordings. Defaults to

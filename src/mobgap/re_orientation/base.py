@@ -25,8 +25,7 @@ Detect sensor orientation and apply correction to the body frame
 """,
         "detect_correct_para": """
 data
-    The raw IMU data in the sensor frame.
-    Expected columns: acc_x, acc_y, acc_z, gyr_x, gyr_y, gyr_z.
+    The raw IMU data in the sensor frame (``acc_x``, ``acc_y``, ``acc_z``, ``gyr_x``, ``gyr_y``, ``gyr_z``).
 sampling_rate_hz
     The sampling rate of the raw IMU data in Hz.
 """,
@@ -66,19 +65,18 @@ class BaseReorientationCorrector(Algorithm):
 
     Notes
     -----
-    Reorientation is performed after gait sequence detection rather than on the full recording.
-    This design choice is optimal because:
+    Reorientation runs per gait sequence rather than on the full recording because:
 
-    1. Mobilise-D DMOs are calculated within walking bouts, making correction outside them
-       unnecessary
-    2. The reorientation method requires a known reference posture - upright walking during
-       detected gait sequences provides this reference when device mounting orientation is unknown
+    1. Mobilise-D DMOs are calculated within walking bouts, so reorienting non-walking segments is unnecessary.
+    2. Reorientation needs an upright walking posture as a physical reference when mounting orientation is unknown.
 
-    GsdIonescu is orientation-independent and reliably detects gait sequences regardless of sensor
-    orientation. However, GsdIluz is orientation-dependent and may fail to detect gait sequences in
-    non-standard orientations, which is a known limitation of combining these algorithms.
+    :class:`~mobgap.gait_sequences.GsdIonescu` is orientation-independent, and
+    :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical axis on sensor-frame input when the
+    PA axis is known. Standard :class:`~mobgap.gait_sequences.GsdIluz` requires already aligned body-frame input and
+    cannot run before per-gait-sequence reorientation.
 
-    You can use the :func:`~base_reorientation_docfiller` decorator...
+    Use the :func:`~mobgap.re_orientation.base.base_reorientation_docfiller` decorator to populate shared parameter
+    and attribute sections on subclasses.
     """
 
     _action_methods = ("detect_correct",)

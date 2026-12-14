@@ -2,26 +2,30 @@
 BenMansour L/R Classifier
 =========================
 
-The BenMansour L/R classifier is a simple algorithm to detect the laterality of initial contacts based on the sign
-of the derivative of the mediolateral acceleration signal.
+Can we tell left from right foot contacts using only the mediolateral
+acceleration axis? :class:`~mobgap.laterality.LrcBenMansour` classifies each
+initial contact from the sign of the derivative of ``acc_ml`` without requiring
+gyroscope data.
 
-This example shows how to use the algorithm and compares the output to the reference labels on some example data.
+Below, we run ``LrcBenMansour`` on a simulated daily-living trial from an MS
+participant using reference initial contacts, then compare every predicted
+``lr_label`` against the INDIP reference side by side.
 """
 
 from mobgap.data import LabExampleDataset
 
 # %%
-# Loading some example data
-# -------------------------
-# .. note :: More infos about data loading can be found in the :ref:`data loading example <data_loading_example>`.
+# Loading example data
+# --------------------
+# .. note ::
+#    If you want to see how lab datasets and reference parameters are structured,
+#    see :ref:`Loading example data <data_loading_example>`.
 #
-# We load example data from the lab dataset together with the INDIP reference system.
-# We will use the INDIP "InitialContact_Event" output as ground truth.
-#
-# We only use the data from the "simulated daily living" activity test from a single participant.
-#
-# Like most algorithms, the algorithm requires the data to be in body frame coordinates.
-# As we know the sensor was well aligned, we can just use ``to_body_frame`` to transform the data.
+# We load one simulated daily-living trial (``Test11``, ``Trial1``) from an MS
+# participant together with its INDIP reference walking bouts and initial
+# contacts. Because we know this sensor was aligned with the sensor-frame
+# convention, we convert it to body-frame axes with
+# :func:`~mobgap.utils.conversions.to_body_frame`.
 from mobgap.utils.conversions import to_body_frame
 
 example_data = LabExampleDataset(
@@ -42,14 +46,15 @@ reference_wbs
 # %%
 # Applying the algorithm using reference ICs
 # ------------------------------------------
-# We use the BenMansour algorithm to detect the laterality of the initial contacts.
-# For this we need the IMU data and the indices of the initial contacts per GS.
-# To focus this example on the L/R detection, we use the reference ICs from the INDIP system as input.
-# In a real application, we would use the output of the IC-detectors as input.
+# To isolate left/right classification from initial-contact detection errors, we
+# pass the reference initial contacts from the INDIP system (with their
+# ``lr_label`` column dropped) into ``LrcBenMansour``. In a real workflow, pass
+# the output of an initial-contact detector instead.
 #
-# We will use the `GsIterator` to iterate over the gait sequences and apply the algorithm to each wb.
-# Note, that we use the ``ic_list`` result key, as the output of all L/R detectors is identical to the output of the
-# IC-detectors, but with an additional ``lr_label`` column.
+# We iterate over the reference walking bouts with
+# :class:`~mobgap.pipeline.GsIterator` and write each bout's predictions to the
+# ``ic_list`` result slot, which holds the initial-contact table with the added
+# ``lr_label`` column.
 from mobgap.laterality import LrcBenMansour
 from mobgap.pipeline import GsIterator
 
@@ -67,6 +72,7 @@ detected_ics = iterator.results_.ic_list
 detected_ics.assign(ref_lr_label=ref_ics.lr_label)
 
 # %%
-# We can see that for most ICs we correctly identify the laterality.
-# If you want to learn more about evaluating the algorithm output, you can check the
-# :ref:`evaluation example <lrc_evaluation>`.
+# Compare ``lr_label`` with ``ref_lr_label`` in the table above to see where the
+# predicted foot matches the INDIP reference and where individual steps flip.
+# To score laterality predictions across multiple recordings with accuracy and
+# confusion matrices, see :ref:`LRC Evaluation <lrc_evaluation>`.

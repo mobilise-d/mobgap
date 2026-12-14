@@ -72,9 +72,9 @@ not account for repeated days within a participant. Day counts and medians
 remain point estimates.
 
 .. note::
-    See :ref:`wtd_val_gen_no_exc` for how these results are generated. Only
-    current result files containing both human and simulated non-wear
-    populations are supported.
+    See :ref:`Revalidation of the wear-time detection algorithms <wtd_val_gen_no_exc>`
+    for how these results are generated. Only current result files containing
+    both human and simulated non-wear populations are supported.
 
 """
 
@@ -303,17 +303,22 @@ human_movement_summary_overall
 
 # %%
 # Participant summaries with confidence intervals
-# ------------------------------------------------
+# -----------------------------------------------
 human_movement_summary_by_participant
 
 # %%
 # Human movement: per fold
-# -------------------------
+# ------------------------
 human_movement_summary_by_fold
 
 # %%
 # Human movement plots
 # --------------------
+# Compare the daily error and F1 distributions across detectors below. Closer
+# clustering near 0 minutes in the top two panels and near 1.0 in the F1 panel
+# indicates tighter wear-time tracking; in the bottom-right scatter plot, points
+# along the dashed identity line (``y = x``) match the reference daily wear
+# duration closely.
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import seaborn as sns
@@ -536,6 +541,9 @@ simulated_non_wear_recording_results
 # %%
 # Simulated non-wear plots
 # ------------------------
+# For simulated non-wear recordings, ideal detectors sit near ``1.0``
+# specificity on the left and near ``0 min/day`` false wear on the right,
+# ignoring motion artifacts while the sensor is not worn.
 sim_plot_df = simulated_non_wear_recording_results.reset_index().assign(
     algo_with_version=lambda df: df["algo"] + " (" + df["version"] + ")"
 )

@@ -124,7 +124,15 @@ def assert_is_sensor_data(
         Must be one of "sensor", "body", "global", or "global_body".
         Depending on the frame the dataframe must contain the corresponding columns.
     required_columns
-        Columns required for this operation. If omitted, all columns of the frame are required.
+        Explicit column names required in ``data``. If ``None``, all acceleration and gyroscope columns of ``frame``
+        are required.
+
+    Raises
+    ------
+    AssertionError
+        If ``data`` is not a DataFrame or is missing any required columns.
+    ValueError
+        If ``frame`` is not a recognized frame name.
 
     """
     if not isinstance(data, pd.DataFrame):
@@ -147,12 +155,12 @@ def get_frame_definition(
     *,
     required_columns: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> Literal["sensor", "body", "global", "global_body"]:
-    """Check if the passed dataframe contains sensor frame data of one of the potential frames definitions.
+    """Identify which coordinate frame matches the columns of ``data``.
 
-    Returns the first frame definition that matches the columns of the dataframe or raises an AssertionError
-    if none of the potential frames match. By default, a frame matches only if all its
-    acceleration and gyroscope columns are present. ``required_columns`` can specify
-    a smaller set for each potential frame.
+    Returns the first frame in ``potential_frames`` whose required columns are all present in ``data``, or raises
+    ``AssertionError`` if none match. By default, a frame matches only when all of its acceleration and gyroscope
+    columns are present. Pass ``required_columns`` as a mapping from each frame name in ``potential_frames`` to a
+    smaller sequence of required column names to accept partial IMU datasets.
     """
     for frame in potential_frames:
         try:

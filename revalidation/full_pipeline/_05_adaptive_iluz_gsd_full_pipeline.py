@@ -4,27 +4,25 @@
 Orientation-independent GSD options in the full pipeline
 ========================================================
 
-This analysis compares full-pipeline variants that use the same gait sequence detection algorithm for both the
-healthy/mildly impaired and impaired sub-pipelines:
+When sensor mounting is unknown, the healthy sub-pipeline needs a gait sequence
+detector that does not assume a fixed vertical axis. Below, we compare three
+full-pipeline variants that apply the same gait sequence detector across both
+the regular-walking and impaired sub-pipelines:
 
-* :class:`~mobgap.gait_sequences.GsdIluz`
-* :class:`~mobgap.gait_sequences.GsdIonescu`
-* :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity`
+* :class:`~mobgap.gait_sequences.GsdIluz` (default for regular-walking cohorts;
+  requires body-frame input with known vertical orientation)
+* :class:`~mobgap.gait_sequences.GsdIonescu` (default for impaired cohorts;
+  orientation-independent)
+* :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` (adapts ``GsdIluz`` to
+  estimate gravity from accelerometer and gyroscope data while keeping the PA
+  sensor axis fixed)
 
-``GsdIluz`` is currently the default algorithm for the regular-walking sub-pipeline, while ``GsdIonescu`` is the
-default for the more impaired sub-pipeline.
-While ``GsdIonescu`` is orientation-independent, ``GsdIluz`` is not, making it impossible to use the healthy
-sub-pipeline without known fixed sensor orientation.
-``GsdIluzAdaptiveGravity`` is a variant of ``GsdIluz`` that is specifically developed to be orientation-independent.
+The analysis starts with the regular-walking cohorts (HA, COPD, CHF), where
+replacing ``GsdIluz`` matters most, and then reports all cohorts for
+completeness.
 
-The goal of this analysis is to see, if it would be feasible to swap out ``GsdIluz`` for one of the
-orientation-independent options in the regular-walking sub-pipeline.
-
-The report starts with the regular-walking cohorts (HA, COPD, CHF), because these are the cohorts where replacing
-``GsdIluz`` is most relevant. Results across all cohorts are shown afterwards for completeness.
-
-.. note:: If you are interested in how these results are calculated, head over to the
-    :ref:`processing page <pipeline_val_gen>`.
+.. note:: To see how these results are generated, open
+    :ref:`Revalidation of the Full Pipeline <pipeline_val_gen>`.
 
 """
 
@@ -522,9 +520,11 @@ plot_abs_rel_errors_by_cohort(
 # %%
 # Regular-walking cohorts: direct walking-speed error comparison
 # --------------------------------------------------------------
-# These plots directly compare the combined walking-speed errors between ``GsdIluz`` and each orientation-independent
-# candidate. The error is the detected walking speed minus the INDIP reference walking speed. Each point is one
-# participant/recording, colored by cohort.
+# Each point below is one free-living recording, colored by cohort, plotting the
+# recording-level walking-speed error (detected minus INDIP reference) for each
+# candidate against ``GsdIluz``. Points near the diagonal mean the swap leaves
+# recording-level walking speed unchanged; ``r`` in each panel title summarizes
+# that agreement.
 
 plot_combined_walking_speed_error_correlation(combined_regular)
 

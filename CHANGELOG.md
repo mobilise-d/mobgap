@@ -37,10 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
   Keras; Python 3.11–3.12) extras.
   (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
-- Direct loading and splitting of raw AX6 files using our custom loader library (https://github.com/mobilise-d/cwa_reader_rs)
-  This allows loading AX6 files fully or in intervals/sections (e.g. per day, or test segments) without processing the full file.
-  This is multiple order of magnitude faster, then converting and resampling the files with the previous mobilise-d tools and
-  allows mobgap to be used "end-to-end" with no other installs required. (https://github.com/mobilise-d/mobgap/pull/253)
+- Direct loading and splitting of raw AX6 files using our custom loader library
+  (https://github.com/mobilise-d/cwa_reader_rs). Load AX6 files fully or by interval (for example, per day or test
+  segment) without processing the full file. This is orders of magnitude faster than converting and resampling files
+  with the previous Mobilise-D tools and runs directly inside mobgap without external conversion steps.
+  (https://github.com/mobilise-d/mobgap/pull/253)
 
 ### Changed
 
@@ -88,9 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** mobgap now requires pandas 3.0 or newer. Users with pandas 2.x pinned must upgrade pandas before
   installing this release.
 - Remove the `pingouin` and `statsmodels` runtime dependencies by replacing `mobgap.pipeline.evaluation.icc`,
-  `mobgap.utils.tables.pairwise_tests` (`StatsFunctions.pairwise_tests`), and Benjamini–Hochberg FDR correction in the
+  `mobgap.utils.tables.pairwise_tests` (`StatsFunctions.pairwise_tests`), and Benjamini-Hochberg FDR correction in the
   TVS comparison scripts with direct NumPy and SciPy implementations. Replacing the DataFrame-based ANOVA path in
-  `icc` with closed-form NumPy mean squares also substantially speeds up ICC calculation and revalidation runs.
+  `icc` with closed-form NumPy mean squares also speeds up ICC calculation and revalidation runs.
   (https://github.com/mobilise-d/mobgap/pull/288)
 - **Breaking:** `mobgap.pipeline.evaluation.icc` now uses McGraw & Wong ICC type labels directly (`ICC(1,1)`,
   `ICC(A,1)`, `ICC(C,1)`, `ICC(1,k)`, `ICC(A,k)`, and `ICC(C,k)` instead of `icc1`, `icc2`, `icc3`, `icc1k`, `icc2k`,
@@ -139,7 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Construct sliding-window views at their requested hop to avoid an oversized intermediate view on 32-bit NumPy,
   preserving values and read-only view behavior. (https://github.com/mobilise-d/mobgap/pull/268)
 - Release the previous AX6 in-memory cache entry before loading a replacement, reducing peak memory for sequential
-  day processing while retaining repeated-window and disk-cache reuse. This uses tpcp 3.2’s default early eviction;
+  day processing while retaining repeated-window and disk-cache reuse. This uses tpcp 3.2's default early eviction;
   no local cache workaround is needed. (https://github.com/mobilise-d/mobgap/pull/268)
 
 - Wear-time waking-hours totals now count only intervals within the configured window, including for short recordings

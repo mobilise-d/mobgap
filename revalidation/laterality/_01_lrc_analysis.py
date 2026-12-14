@@ -328,7 +328,7 @@ free_living_results.query("algo == 'Ullrich - MS-ALL'").pipe(
 # The non-ML algo (McCamly) performs surprisingly well, and much better than in the tests we did as part of Mobilise-D.
 # Overall, the performance is not as good as we would like it to be.
 # In particular for a couple of participants, where the performance is as low as 0.1.
-# The Manseur algorithm overall performs the best, even though it is the simplest algorithm in the group.
+# The BenMansour algorithm overall performs the best, even though it is the simplest algorithm in the group.
 # This is very surprising and should be further investigated.
 
 

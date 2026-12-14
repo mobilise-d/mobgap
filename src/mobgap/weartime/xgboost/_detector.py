@@ -134,26 +134,32 @@ def _recording_feature_batches(
 
 @base_weartime_docfiller
 class WtdMegaritisXGBoost(BaseWeartimeDetector):
-    """
-    XGBoost-based wear-time detection for lower-back worn IMU sensors.
+    """Detect wear-time intervals from windowed lower-back IMU features using XGBoost.
 
     The detector extracts time-domain and frequency-domain features from overlapping windows and classifies
     each window with a sklearn-compatible classifier. The full extractor computes 230 features; the lightweight
-    extractor uses 79 features selected from 90%% SHAP importance. Supply a trained classifier for detection.
+    extractor uses 79 features selected from 90%% SHAP importance. Supply a fitted classifier for detection.
     ``PredefinedParameters.sustain_weartime`` loads the packaged fitted classifier and its input configuration.
+
+    **Data Requirements:** Requires the body-frame channels listed in ``model_config.sensor_cols`` (by default all
+    six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
+    ``model_config.sampling_rate_hz``. Passing a different sampling rate raises ``ValueError`` (data is never
+    resampled implicitly).
 
     Parameters
     ----------
     clf
-        Sklearn-compatible classifier defining the model type and parameters. Supply it untrained to the Trainer;
-        detection requires fitted state and binary predict_proba with classes [0, 1].
+        Sklearn-compatible classifier defining the model type and parameters. Supply it untrained to
+        :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`; detection requires a fitted estimator with
+        binary ``predict_proba`` for classes ``[0, 1]``.
     model_config
         Window duration, channel order and feature order owned by this detector. An unknown sampling rate is filled
         when fitting; the completed configuration carries the native rate required for inference.
     overlap
-        Fractional overlap of inference windows. Training overlap is configured on the trainer.
+        Fractional overlap of inference windows in ``[0, 1)``. Training overlap is configured on the trainer.
     prediction_threshold
-        Wear probabilities greater than or equal to this value become wear predictions.
+        Probability threshold in ``[0, 1]``; wear probabilities greater than or equal to this value become wear
+        predictions.
     window_chunk_size
         Number of feature windows processed in one batch.
     n_jobs_features
