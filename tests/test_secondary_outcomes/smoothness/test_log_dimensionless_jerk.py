@@ -64,8 +64,11 @@ class TestLogDimensionlessJerk:
             result.signal_based_parameters_.jerk_acc_is
         )
 
+    def test_default_is_acceleration_preset(self):
+        assert LogDimensionlessJerk().get_params() == LogDimensionlessJerk.PredefinedParameters.acc
+
     def test_no_columns_returns_empty(self):
-        algo = LogDimensionlessJerk()
+        algo = LogDimensionlessJerk(acc_columns=None)
         data = pd.DataFrame(
             np.random.default_rng(3).standard_normal((300, 3)),
             columns=["acc_is", "acc_ml", "acc_pa"],

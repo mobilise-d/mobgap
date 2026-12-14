@@ -5,6 +5,7 @@ from types import MappingProxyType
 from typing import Any, Final, Optional, Self, Unpack
 
 import pandas as pd
+from tpcp.misc import set_defaults
 
 from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS
@@ -68,9 +69,11 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     Parameters
     ----------
     acc_columns
-        Columns for LDLJ-A. Use ``PredefinedParameters.acc`` for all three body-frame acceleration axes.
+        Columns for LDLJ-A. The default ``acc`` preset selects all three body-frame acceleration axes.
+        Set to None to skip acceleration.
     gyr_columns
-        Columns for LDLJ-V. Use ``PredefinedParameters.gyr`` for all three body-frame gyroscope axes.
+        Columns for LDLJ-V. By default no gyroscope columns are selected. Use ``PredefinedParameters.gyr``
+        for gyroscope data alone. Setting only ``gyr_columns`` adds those columns to the default acceleration axes.
 
     zero_mean_normalisation
         If True (default), subtract each column's mean before finding the peak. This applies to both
@@ -97,15 +100,20 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     class PredefinedParameters:
         """Body-frame axes and peak normalisation for LDLJ-A and LDLJ-V. Use one preset per instance."""
 
-        acc: Final = MappingProxyType({"acc_columns": tuple(BF_ACC_COLS), "zero_mean_normalisation": True})
-        gyr: Final = MappingProxyType({"gyr_columns": tuple(BF_GYR_COLS), "zero_mean_normalisation": False})
+        acc: Final = MappingProxyType(
+            {"acc_columns": tuple(BF_ACC_COLS), "gyr_columns": None, "zero_mean_normalisation": True}
+        )
+        gyr: Final = MappingProxyType(
+            {"acc_columns": None, "gyr_columns": tuple(BF_GYR_COLS), "zero_mean_normalisation": False}
+        )
 
+    @set_defaults(**PredefinedParameters.acc)
     def __init__(
         self,
-        acc_columns: Optional[Sequence[str]] = None,
-        gyr_columns: Optional[Sequence[str]] = None,
+        acc_columns: Optional[Sequence[str]],
+        gyr_columns: Optional[Sequence[str]],
         *,
-        zero_mean_normalisation: bool = True,
+        zero_mean_normalisation: bool,
     ) -> None:
         self.acc_columns = acc_columns
         self.gyr_columns = gyr_columns

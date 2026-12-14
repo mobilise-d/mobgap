@@ -234,14 +234,15 @@ harmonic_ratio_fourier.signal_based_parameters_
 # sampling rate. Even though we now know where the individual strides are,
 # we keep the whole bout intact, including turns and gaps between strides.
 #
-# Let's start with acceleration (LDLJ-A). The ``acc`` preset selects all three
+# By default we get acceleration LDLJ (LDLJ-A). This is equivalent to using
+# ``LogDimensionlessJerk.PredefinedParameters.acc``, which selects all three
 # body-frame acceleration axes and sets ``zero_mean_normalisation=True``.
 # Subtracting the mean before finding the peak removes the constant
 # contribution of gravity.
 from mobgap.secondary_outcomes import LogDimensionlessJerk
 
 wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
-ldlj_acc = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.acc)
+ldlj_acc = LogDimensionlessJerk()
 ldlj_acc.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
 wb_duration_s, ldlj_acc.signal_based_parameters_
 
