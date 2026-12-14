@@ -105,11 +105,11 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "v1.2.0"
+__RESULT_VERSION = "feat/gsd-max-gap"
 loader = ValidationResultLoader(
     "full_pipeline",
     result_path=local_data_path,
-    version="main",
+    version=__RESULT_VERSION,
 )
 
 # Loading free-living data
