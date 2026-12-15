@@ -6,7 +6,6 @@ from typing import Any, Optional, Self, Unpack
 import numpy as np
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_ACC_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
@@ -58,7 +57,6 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     See Also
     --------
@@ -75,7 +73,6 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
     def __init__(self, *, acc_columns: Optional[Sequence[str]] = tuple(BF_ACC_COLS)) -> None:
         self.acc_columns = acc_columns
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(
         self, data: pd.DataFrame, stride_list: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]

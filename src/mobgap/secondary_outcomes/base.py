@@ -6,7 +6,6 @@ import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
-from mobgap._utils_internal.misc import MeasureTimeResults, timer_doc_filler
 
 base_secondary_outcome_docfiller = make_filldoc(
     {
@@ -44,8 +43,7 @@ base_secondary_outcome_docfiller = make_filldoc(
     self
         The instance of the class with the ``signal_based_parameters_`` attribute set to the estimated parameters.
     """,
-    }
-    | timer_doc_filler._dict,
+    },
     doc_summary="Decorator to fill common parts of the docstring for subclasses of "
     ":class:`~mobgap.secondary_outcomes.base.BaseSecondaryOutcomeCalculator`.",
 )
@@ -101,8 +99,6 @@ class BaseSecondaryOutcomeCalculator(Algorithm):
 
     # results
     signal_based_parameters_: pd.Series
-
-    perf_: MeasureTimeResults
 
     @base_secondary_outcome_docfiller
     def calculate(

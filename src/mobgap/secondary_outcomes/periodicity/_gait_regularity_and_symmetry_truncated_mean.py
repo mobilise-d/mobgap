@@ -37,7 +37,6 @@ class GaitRegularityAndSymmetryTruncatedMean(GaitRegularityAndSymmetry):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     See Also
     --------

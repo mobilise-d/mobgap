@@ -7,7 +7,6 @@ from typing import Any, Optional, Self, Unpack
 import numpy as np
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
@@ -45,7 +44,6 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     """
 
@@ -57,7 +55,6 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
         self.acc_columns = acc_columns
         self.gyr_columns = gyr_columns
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.

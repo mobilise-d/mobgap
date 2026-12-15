@@ -6,7 +6,6 @@ import numpy as np
 import pandas as pd
 from scipy.signal import correlate, find_peaks
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -82,7 +81,6 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     See Also
     --------
@@ -100,7 +98,6 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
         asymmetry," Symmetry, vol. 13, no. 9, p. 1560, 2021.
     """
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.

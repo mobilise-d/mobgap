@@ -5,7 +5,6 @@ from typing import Any, Self, Unpack
 import numpy as np
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_GYR_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 from mobgap.secondary_outcomes.smoothness._utils import _log_dimensionless_jerk
@@ -45,13 +44,11 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
     """
 
     def __init__(self, *, zero_mean_normalisation: bool = True) -> None:
         self.zero_mean_normalisation = zero_mean_normalisation
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.

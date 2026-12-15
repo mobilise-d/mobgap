@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 from scipy.signal import find_peaks, welch
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_ACC_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
@@ -39,7 +38,6 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     Notes
     -----
@@ -86,7 +84,6 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
         self.freq_band_ml = freq_band_ml
         self.freq_band_pa = freq_band_pa
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.

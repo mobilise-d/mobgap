@@ -6,7 +6,6 @@ from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -49,7 +48,6 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     """
 
@@ -65,7 +63,6 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
     ) -> None:
         self.stride_list_columns = stride_list_columns
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, stride_list: pd.DataFrame, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.

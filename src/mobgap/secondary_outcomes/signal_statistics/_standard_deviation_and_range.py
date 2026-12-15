@@ -5,7 +5,6 @@ from typing import Any, Self, Unpack
 import numpy as np
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -23,11 +22,9 @@ class StandardDeviationAndRange(BaseSecondaryOutcomeCalculator):
     Attributes
     ----------
     %(signal_based_parameters_)s
-    %(perf_)s
 
     """
 
-    @timed_action_method
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, **_kwargs: Unpack[dict[str, Any]]) -> Self:
         """%(calculate_short)s.
