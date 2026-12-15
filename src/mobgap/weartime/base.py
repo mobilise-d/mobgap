@@ -8,7 +8,6 @@ import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
-from mobgap._utils_internal.misc import MeasureTimeResults, timer_doc_filler
 from mobgap.weartime.utils import clip_intervals_to_waking_hours
 
 TrainingRecording = tuple[pd.DataFrame, pd.DataFrame]
@@ -65,7 +64,6 @@ self
     ``total_weartime_min_``, and ``total_weartime_during_waking_min_`` properties available for the detected
     weartime periods and total weartime values.
 """,
-        **timer_doc_filler._dict,
     },
     doc_summary="Decorator to fill common parts of the docstring for subclasses of :class:`BaseWeartimeDetector`.",
 )
@@ -99,7 +97,6 @@ class BaseWeartimeDetector(Algorithm):
     %(total_weartime_samples_)s
     %(total_weartime_min_)s
     %(total_weartime_during_waking_min_)s
-    %(perf_)s
 
     Notes
     -----
@@ -135,8 +132,6 @@ class BaseWeartimeDetector(Algorithm):
     total_weartime_samples_: int
     total_weartime_min_: float
     total_weartime_during_waking_min_: float
-
-    perf_: MeasureTimeResults
 
     @property
     def total_weartime_samples_(self) -> int:

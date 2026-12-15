@@ -32,6 +32,8 @@ Mobilise-D gait pipeline and weekly aggregation, see
     and consider retraining (linked at the bottom of this example).
 """
 
+from time import perf_counter
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -126,18 +128,23 @@ detectors = {
 #     test to avoid deep-copying and hashing the pretrained models on every
 #     recording. See :ref:`Performance and Runtime Safety Checks <runtime_safety_checks>`
 #     for details.
+#
+# We time each pipeline run so the comparison includes data preparation.
+results = {}
+runtimes = {}
 with tpcp.config_context(runtime_safety_checks=False):
-    results = {
-        name: WtdEmulationPipeline(detector).run(recording)
-        for name, detector in detectors.items()
-    }
+    for name, detector in detectors.items():
+        pipe = WtdEmulationPipeline(detector)
+        start = perf_counter()
+        results[name] = pipe.run(recording)
+        runtimes[name] = perf_counter() - start
 
 summary = pd.DataFrame(
     {
         name: {
             "total_weartime_min": pipe.total_weartime_min_,
             "n_intervals": len(pipe.weartime_list_),
-            "runtime_s": pipe.algo_.perf_["runtime_s"],
+            "runtime_s": runtimes[name],
         }
         for name, pipe in results.items()
     }

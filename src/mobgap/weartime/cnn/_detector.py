@@ -24,7 +24,6 @@ import pandas as pd
 from tpcp import cf, clone, make_action_safe
 from tpcp.misc import classproperty, set_defaults
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
     BaseWeartimeDetector,
@@ -97,7 +96,6 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
     %(total_weartime_during_waking_min_)s
     model_
         The low-level Keras wear-time model instance after window-level prediction.
-    %(perf_)s
 
     Notes
     -----
@@ -159,7 +157,6 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         self.waking_hours = waking_hours
 
     @make_action_safe
-    @timed_action_method
     @base_weartime_docfiller
     def detect(
         self,
