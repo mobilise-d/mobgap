@@ -55,7 +55,7 @@ dataset.data
 # We can also access a ``data_mask`` that represents potential data quality issues in the data.
 # If the value is ``False`` the specific value of the DMO is outside expert defined thresholds.
 # Depending on the analysis, you might want to exclude these values from the analysis.
-# Further methods like the :class:`MobilisedAggregator` allow to pass this data mask to exclude these values correctly
+# Further methods like the :class:`DmoAggregator` allow to pass this data mask to exclude these values correctly
 # from further analysis.
 dataset.data_mask
 

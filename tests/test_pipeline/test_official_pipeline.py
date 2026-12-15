@@ -4,7 +4,6 @@ from enum import IntEnum
 from typing import Any, Self
 
 import numpy as np
-
 import pandas as pd
 import pytest
 from tpcp.testing import TestAlgorithmMixin
@@ -24,6 +23,7 @@ from mobgap.pipeline import (
 from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.re_orientation.base import BaseReorientationCorrector
 from mobgap.stride_length.base import BaseSlCalculator
+from mobgap.utils.df_operations import flatten_multiindex
 from mobgap.wba import StrideSelection, WbAssembly
 
 
@@ -198,7 +198,7 @@ class TestFullPipelineRegression:
         )
         snapshot.assert_match(result.per_stride_parameters_, name="per_stride_parameters")
         snapshot.assert_match(result.per_wb_parameters_.drop(columns="rule_obj"), name="per_wb_parameters")
-        snapshot.assert_match(result.aggregated_parameters_, name="aggregated_parameters")
+        snapshot.assert_match(flatten_multiindex(result.aggregated_parameters_), name="aggregated_parameters")
 
 
 class TestFullPipelineEdgeCases:
@@ -237,8 +237,8 @@ class TestFullPipelineEdgeCases:
         assert not result.raw_per_sec_parameters_.empty
         assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(result.per_wb_parameters_)
-        assert {"wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"}.isdisjoint(
-            result.aggregated_parameters_
+        assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(
+            result.aggregated_parameters_.columns.get_level_values("measure")
         )
 
     def test_no_gait_sequences_with_turn_detection(self):
@@ -248,9 +248,9 @@ class TestFullPipelineEdgeCases:
         assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
         assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert result.per_wb_parameters_[["n_turns", "n_overlapping_turns", "turning_percentage"]].empty
-        assert result.aggregated_parameters_[
-            ["wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"]
-        ].empty
+        row = result.aggregated_parameters_.loc["all_wbs"]
+        assert row["wb_all", "n_turns", "sum"] == row["wb_all", "n_overlapping_turns", "sum"] == 0
+        assert pd.isna(row["wb_all", "turning_percentage", "weighted_mean"])
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
         from mobgap.utils.conversions import to_body_frame
@@ -452,7 +452,7 @@ class TestFullPipelineEdgeCases:
         assert result.per_wb_parameters_.empty
         assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
         assert "n_turns" in result.per_wb_parameters_
-        assert result.aggregated_parameters_["wb_all__n_turns__sum"].empty
+        assert result.aggregated_parameters_["wb_all", "n_turns", "sum"].item() == 0
 
     def test_per_gs_reorientation_is_used_for_refined_gs_data(self) -> None:
         sensor_data = pd.DataFrame(

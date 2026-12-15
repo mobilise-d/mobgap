@@ -33,7 +33,7 @@ external wear-time reports and want the CVS aggregation script, see
 import pandas as pd
 import tpcp
 from mobgap.aggregation import (
-    MobilisedAggregator,
+    DmoAggregator,
     apply_thresholds,
     get_mobilised_dmo_thresholds,
 )
@@ -170,7 +170,7 @@ wb_dmos = pd.concat(
 # ---------------------------------------------
 # Apply Mobilise-D plausibility thresholds per participant (because thresholds
 # depend on cohort and height) and aggregate walking bouts to one row per day
-# with :class:`~mobgap.aggregation.MobilisedAggregator`. Passing
+# with :class:`~mobgap.aggregation.DmoAggregator`. Passing
 # ``expected_groups=processed_days`` keeps processed days with zero detected
 # walking bouts in the output, with ``0`` for counts and duration and ``NaN``
 # for gait-quality metrics.
@@ -193,12 +193,7 @@ processed_days = pd.MultiIndex.from_tuples(
     per_day_wb_results.keys(),
     names=["participant_id", "recording_day"],
 )
-aggregator = MobilisedAggregator(
-    **(
-        MobilisedAggregator.PredefinedParameters.cvs_dmo_data
-        | {"groupby": ["participant_id", "recording_day"]}
-    )
-)
+aggregator = DmoAggregator(groupby=["participant_id", "recording_day"])
 daily_dmos = aggregator.aggregate(
     wb_dmos,
     wb_dmos_mask=data_mask,
@@ -212,7 +207,11 @@ daily_dmos = aggregator.aggregate(
 # compliant days, and average across valid days per participant. Requiring at
 # least ``MIN_VALID_DAYS_PER_WEEK`` valid days follows the Mobilise-D weekly
 # reporting convention.
-daily_with_weartime = daily_dmos.join(daily_weartime, how="inner")
+from mobgap.utils.df_operations import flatten_multiindex
+
+daily_with_weartime = daily_dmos.pipe(flatten_multiindex).join(
+    daily_weartime, how="inner"
+)
 
 valid_daily_dmos = daily_with_weartime.loc[
     daily_with_weartime["total_worn_during_waking_h"] >= MIN_WAKING_WEAR_H

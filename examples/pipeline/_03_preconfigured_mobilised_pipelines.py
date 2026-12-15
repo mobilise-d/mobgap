@@ -121,12 +121,9 @@ MobilisedPipelineHealthy().recommended_cohorts
 MobilisedPipelineImpaired().recommended_cohorts
 
 # %%
-# So we can simply loop over all the data and run the meta-pipeline.
-# We add a little bit of logic to deal with trials that for which we might not detect a valid WB.
-# Then we aggregate the results.
-#
-# For the ``aggregated_parameters`` we modify the index, so that we have rows with NaNs for the trials that did not have
-# any valid WBs.
+# We collect one summary row for each trial, including trials without
+# valid walking bouts. Those rows have zero counts and totals and missing
+# gait-quality measures. Only trials with bouts contribute per-bout rows.
 #
 # .. tip::
 #     Once your pipeline passes an initial smoke test, disable ``tpcp`` runtime safety checks for full dataset runs via
@@ -144,15 +141,13 @@ with tpcp.config_context(runtime_safety_checks=False):
         pipe = meta_pipeline.reset().safe_run(trial)
         if not (per_wb := pipe.per_wb_parameters_).empty:
             per_wb_paras[trial.group_label] = per_wb
-        if not (agg := pipe.aggregated_parameters_).empty:
-            aggregated_paras[trial.group_label] = agg
+        aggregated_paras[trial.group_label] = pipe.aggregated_parameters_
 
 per_wb_paras = pd.concat(per_wb_paras)
 aggregated_paras = (
     pd.concat(aggregated_paras)
     .reset_index(-1, drop=True)
     .rename_axis(LabExampleDataset().index.columns)
-    .reindex(pd.MultiIndex.from_tuples(LabExampleDataset().group_labels))
 )
 
 # %%
@@ -166,7 +161,7 @@ per_wb_paras
 # And the aggregated parameters.
 # Note, that many values are NaN, because only a single WB was detected per trial.
 # So we can not calculate the standard deviation or other statistics.
-# To learn more about what the different aggregated values mean, check :class:`~mobgap.aggregation.MobilisedAggregator`.
+# To learn more about what the different aggregated values mean, check :class:`~mobgap.aggregation.DmoAggregator`.
 aggregated_paras
 
 

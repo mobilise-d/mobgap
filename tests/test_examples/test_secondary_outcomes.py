@@ -71,16 +71,16 @@ def test_secondary_outcomes_after_pipeline():
     assert_index_equal(per_wb_parameters.index, primary.index)
     assert_frame_equal(per_wb_parameters[primary.columns], primary)
     assert_frame_equal(per_wb_parameters[secondary.columns], secondary, check_names=False)
-    assert aggregated_sdmos.columns.nlevels == 1
+    assert aggregated_sdmos.columns.nlevels == 3
     for parameter in secondary.columns:
-        assert aggregated_sdmos.loc["all_wbs", f"all__{parameter}__median"] == pytest.approx(
+        assert aggregated_sdmos.loc["all_wbs", ("wb_all", parameter, "median")] == pytest.approx(
             secondary[parameter].median(), nan_ok=True
         )
-    assert "all__cadence_spm__median" not in aggregated_sdmos
+    assert ("wb_all", "cadence_spm", "median") not in aggregated_sdmos
     assert_frame_equal(custom_sdmos[aggregated_sdmos.columns], aggregated_sdmos)
     for parameter in secondary.columns:
-        assert custom_sdmos.loc["all_wbs", f"all__{parameter}__n_not_nan"] == secondary[parameter].count()
-    assert "wb_120__rms_acc_is__n_not_nan" in custom_sdmos
+        assert custom_sdmos.loc["all_wbs", ("wb_all", parameter, "count")] == secondary[parameter].count()
+    assert ("wb_120", "rms_acc_is", "max") in custom_sdmos
     assert_frame_equal(typed_wb_sdmos, per_wb_sdmos)
     assert turns_by_wb.index.names == ["wb_id", "gs_id", "turn_id"]
     for wb_id, wb in primary.iterrows():

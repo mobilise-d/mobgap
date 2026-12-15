@@ -301,6 +301,74 @@ class TestApplyTransformations:
         assert isinstance(res.columns, pd.MultiIndex)
 
 
+class TestGroupedAggregations:
+    def test_grouped_reductions_match_individual_groups(self):
+        df = pd.DataFrame(
+            {("speed", "detected"): [2, 4, 6, 8], ("speed", "error"): [4, 1, 2, 5]},
+            index=pd.MultiIndex.from_tuples([("b", 1), ("a", 1), ("b", 1), ("a", 1)], names=["id", "day"]),
+        )
+        aggs = [
+            (("speed", "detected"), ["mean", quantiles]),
+            (("speed", "error"), [loa, lambda s: s.max() - s.min()]),
+            CustomOperation("speed", lambda d: d["detected"].sum(), ("total", "speed", "detected")),
+        ]
+        result = apply_aggregations(df, aggs, groupby=["id", "day"])
+        assert result.index.names == ["id", "day"]
+        assert result.index.tolist() == [("a", 1), ("b", 1)]
+        for key, group in df.groupby(["id", "day"]):
+            assert_series_equal(result.loc[key], apply_aggregations(group, aggs), check_names=False)
+
+    def test_missing_group_key_is_not_a_row_label(self):
+        df = pd.DataFrame({"value": [1]})
+        with pytest.raises(KeyError, match="missing"):
+            apply_aggregations(df, [("value", "sum")], groupby=["missing"])
+
+    def test_group_by_column_with_custom_operations(self):
+        df = pd.DataFrame({"id": [2, 1, 2], "value": [10, 20, 40], "weight": [1, 2, 3]})
+        aggs = [
+            ("value", "mean"),
+            CustomOperation(
+                ["value", "weight"],
+                lambda d: np.average(d["value"], weights=d["weight"]),
+                ("weighted_mean", "value"),
+            ),
+            CustomOperation(None, lambda d: (len(d), d["id"].iloc[0]), [("count", "rows"), ("first", "id")]),
+        ]
+        result = apply_aggregations(df, aggs, groupby="id")
+        expected = pd.DataFrame(
+            {
+                ("mean", "value"): [20, 25.0],
+                ("weighted_mean", "value"): [20, 32.5],
+                ("count", "rows"): [1, 2],
+                ("first", "id"): [1, 2],
+            },
+            index=pd.Index([1, 2], name="id"),
+        )
+        pd.testing.assert_frame_equal(result, expected)
+
+    @pytest.mark.parametrize("with_standard", [True, False])
+    def test_empty_groups_preserve_columns(self, with_standard):
+        df = pd.DataFrame({"value": [1, 2]}, index=pd.Index([1, 2], name="group"))
+        aggs = [CustomOperation("value", lambda s: (s.iloc[0], s.iloc[-1]), [("first", "value"), ("last", "value")])]
+        if with_standard:
+            aggs.append(("value", "sum"))
+        result = apply_aggregations(df.iloc[:0], aggs, groupby=["group"])
+        pd.testing.assert_index_equal(result.columns, apply_aggregations(df, aggs).index)
+        pd.testing.assert_index_equal(result.index, df.index[:0])
+
+    @pytest.mark.parametrize("agg", [("missing", "sum"), CustomOperation("missing", len, "count")])
+    def test_missing_columns(self, agg):
+        df = pd.DataFrame({"id": [2, 1]})
+        with pytest.warns(UserWarning, match="missing") as caught:
+            result = apply_aggregations(df, [agg], groupby="id")
+        assert len(caught) == 1
+        assert result.shape == (2, 0)
+        assert result.index.tolist() == [1, 2]
+        with pytest.raises(MissingDataColumnsError):
+            apply_aggregations(df, [agg], groupby="id", missing_columns="raise")
+        pd.testing.assert_frame_equal(result, apply_aggregations(df, [agg], groupby="id", missing_columns="ignore"))
+
+
 class TestApplyAggregations:
     def test_apply_agg_with_unnamed_fct(self, combined_det_ref_dmo_df):
         from functools import partial

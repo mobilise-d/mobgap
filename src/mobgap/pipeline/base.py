@@ -142,8 +142,9 @@ mobilised_pipeline_docfiller = make_filldoc(
         It indicates for each WB which DMOs are valid.
         NaN indicates that the value has not been checked
     aggregated_parameters_
-        The final aggregated parameters.
-        :class:`~mobgap.aggregation.MobilisedAggregator` includes turn measures when available.
+        The default aggregator returns a single row with column levels ``duration_bin``, ``measure`` and
+        ``aggregation``. An empty recording has zero counts and totals and missing gait-quality summaries.
+        :class:`~mobgap.aggregation.DmoAggregator` includes turn measures when available.
         Aggregation uses the per WB parameters and the DMO mask.
         Invalid parameters are (depending on the implementation in the provided Aggregation algorithm) excluded.
         This output can either be a dataframe with a single row (all WBs were aggregated to a single value, default),
