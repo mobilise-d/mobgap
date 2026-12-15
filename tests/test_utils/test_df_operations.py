@@ -341,3 +341,18 @@ def test_missing_input_warns_once_for_all_groups():
     assert len(caught) == 1
     message = str(caught[0].message)
     assert "count" in message and "mean" in message and "day=" not in message
+
+
+def test_grouped_callable_preserves_pandas_scalar_and_nullable_integer_results():
+    from mobgap.utils.df_operations import apply_aggregations
+
+    data = pd.DataFrame({"day": [1, 1, 2], "x": [2, 2, 3], "y": pd.array([2**53 + 1, 2, None], dtype="Int64")})
+
+    def first_or_none(values):
+        return None if values.isna().all() else values.iloc[0]
+
+    result = apply_aggregations(data, [("x", pd.Series.mode), ("y", first_or_none)], groupby="day")
+    assert result["mode", "x"].tolist() == [2, 3]
+    assert result["first_or_none", "y"].dtype == pd.Int64Dtype()
+    assert int(result["first_or_none", "y"].iloc[0]) == 2**53 + 1
+    assert pd.isna(result["first_or_none", "y"].iloc[1])

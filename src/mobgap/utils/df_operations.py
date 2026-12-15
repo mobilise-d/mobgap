@@ -663,20 +663,22 @@ def _combine_custom_operations(
     return pd.concat([result, custom], axis=1)
 
 
+def _reduce_column(grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: Union[Callable, str]) -> pd.Series:
+    # pandas requires a list or dict selection for MultiIndex columns.
+    if isinstance(key, tuple):
+        return grouped.agg({key: [func]}).iloc[:, 0]
+    return grouped[key].agg(func)
+
+
 def _named_reduction(
     grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: str, observed: pd.Index
 ) -> pd.Series:
     # Keep pandas reductions vectorized. Only diagnose individual groups on failure.
-    def reduce_column() -> pd.Series:
-        if isinstance(key, tuple):
-            return grouped.agg({key: [func]}).iloc[:, 0]
-        return grouped[key].agg(func)
-
     if len(observed) == 1:
         with _group_context(observed.names, observed[0]):
-            return reduce_column()
+            return _reduce_column(grouped, key, func)
     try:
-        return reduce_column()
+        return _reduce_column(grouped, key, func)
     except (TypeError, ValueError, ArithmeticError) as error:
         for label, (_, group) in zip(observed, grouped, strict=True):
             with _group_context(observed.names, label):
@@ -719,16 +721,25 @@ def _grouped_reductions(
 def _callable_reduction(
     grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: Callable, observed: pd.Index, missing: pd.Index
 ) -> pd.Series:
-    # Use the group labels directly. Row indices may be duplicated across groups.
+    # SeriesGroupBy.agg calls a Python reducer once per observed group in result-index order.
+    # Series.name identifies the column and the row index can repeat across groups.
+    labels = iter(observed)
+
+    def reduce_group(values: pd.Series) -> Any:
+        with _group_context(observed.names, next(labels)):
+            return func(values)
+
+    # Let pandas extract scalar results and preserve nullable dtypes.
+    result = _reduce_column(grouped, key, reduce_group)
+    if not len(missing):
+        return result
+
     values = []
-    selected = grouped[[key]] if isinstance(key, tuple) else grouped[key]
-    for label, (_, group) in zip(observed, selected, strict=True):
-        with _group_context(observed.names, label):
-            values.append(func(group[key] if isinstance(group, pd.DataFrame) else group))
     for label in missing:
         with _group_context(observed.names, label):
             values.append(func(grouped.obj[key].iloc[:0]))
-    return pd.Series(values, index=observed.append(missing) if len(missing) else observed)
+    extra = pd.Series(values, index=missing)
+    return pd.concat([result, extra]) if len(result) else extra
 
 
 def _collect_manual_and_agg_aggregations(
