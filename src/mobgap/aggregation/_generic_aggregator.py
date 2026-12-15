@@ -35,7 +35,8 @@ class GenericAggregator(BaseAggregator):
     and grouping columns. It computes the median, standard deviation, and 10th and 90th percentiles for each default
     duration group: all WBs, WBs greater than 10, 30, or 60 seconds, and the bounded 10-30 and 30-60 second groups.
 
-    Each contributing WB has equal weight in each metric; NaNs are omitted per metric. SD is sample SD (ddof=1).
+    Each contributing WB has equal weight. The default statistics omit NaN and infinite values per measure.
+    Custom metrics receive NaN in place of either infinity. SD is sample SD (ddof=1).
     These are distributions of bout summaries, not pooled signal estimates. Duration filters use an exclusive lower
     and inclusive upper bound. Run this aggregator explicitly after calculating secondary outcomes; primary-DMO
     validity masks are not applied automatically. Supply only non-turn WB outcomes. Keep raw turn metadata and
@@ -192,7 +193,9 @@ class GenericAggregator(BaseAggregator):
                     "column combination."
                 )
 
-            self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, index_cols)
+            self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, index_cols).replace(
+                [np.inf, -np.inf], np.nan
+            )
 
         if not value_cols:
             warnings.warn(

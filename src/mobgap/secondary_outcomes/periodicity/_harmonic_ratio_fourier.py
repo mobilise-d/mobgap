@@ -36,10 +36,11 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
     no additional filtering, tapering, zero padding or resampling is applied. This follows the harmonic definition,
     without claiming to reproduce all preprocessing or recording protocols of the reference.
 
-    All 20 harmonics must lie strictly below Nyquist, requiring more than 40 samples per stride. Short, constant
-    or nonfinite stride-axis signals give undefined ratios and are omitted from that axis's mean. If no stride
-    contributes, its result is NaN. An exact zero denominator with a positive numerator gives infinity, which is
-    retained in the mean; small denominators, including numerical residuals, can give very large finite values.
+    All 20 harmonics must lie strictly below Nyquist, requiring more than 40 samples per stride. Short or constant
+    strides are omitted from the affected axis's mean. A nonfinite sample in a supplied stride makes the
+    entire ratio for that axis NaN. If no stride contributes, its result is NaN.
+    An exact zero denominator with a positive numerator gives infinity, which is retained in the mean.
+    Small denominators, including numerical residuals, can give very large finite values.
     No clipping or numerical/clinical QC threshold is applied. Missing or unconfigured axes are omitted. Empty
     stride lists return an empty Series. Accurate stride boundaries and adequate signal bandwidth remain important.
 
@@ -101,11 +102,14 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
         for column in self.acc_columns:
             if column not in data.columns:
                 continue
-            signal = data[column].to_numpy(dtype=float)
+            signal = data[column].to_numpy(dtype=float, na_value=np.nan)
             ratios = []
             for start, end in stride_list[["start", "end"]].itertuples(index=False, name=None):
                 segment = signal[start:end]
-                if len(segment) <= 40 or not np.isfinite(segment).all() or segment.min() == segment.max():
+                if not np.isfinite(segment).all():
+                    ratios = []
+                    break
+                if len(segment) <= 40 or segment.min() == segment.max():
                     continue
                 amplitudes = np.abs(np.fft.rfft(segment - segment.mean()))[1:21]
                 odd, even = amplitudes[::2].sum(), amplitudes[1::2].sum()

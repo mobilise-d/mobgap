@@ -133,12 +133,14 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
 
     def _process_single_accelerometer(self, data: pd.Series, stride_pairs: list, sampling_rate_hz: float) -> float:
         """Process a single accelerometer axis and return the Harmonic Ratio."""
-        acc = data.to_numpy(dtype=float)
+        acc = data.to_numpy(dtype=float, na_value=np.nan)
         stride_harmonics = np.full((len(stride_pairs), 20), np.nan)
         is_ml = data.name == "acc_ml"
         gait_band = (0.25, 1.5) if is_ml else (0.5, 3.0)
 
         for stride_idx, (start, end) in enumerate(stride_pairs):
+            if not np.isfinite(acc[start:end]).all():
+                return np.nan
             # Remove the offset first so rounding in the mean cannot create spurious peaks in the padded FFT.
             stride_data = acc[start:end] - acc[start]
             stride_data -= stride_data.mean()

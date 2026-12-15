@@ -115,7 +115,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
             )
             return self
 
-        accs = data[acc_columns].astype(float)
+        accs = data[acc_columns].astype(float).replace([np.inf, -np.inf], np.nan)
         if sampling_rate_hz != self.internal_sampling_rate_hz:
             # Entropy is invariant to offsets. Removing them first prevents FFT roundoff from creating
             # artificial variation in flat signals.

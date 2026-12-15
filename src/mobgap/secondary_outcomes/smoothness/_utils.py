@@ -27,7 +27,8 @@ def _log_dimensionless_jerk(
     if len(data) < 3:
         return dict.fromkeys(names, np.nan), np.nan
 
-    signal = data.to_numpy(dtype=float)
+    signal = data.to_numpy(dtype=float, na_value=np.nan)
+    signal = np.where(np.isfinite(signal), signal, np.nan)
     duration = (len(signal) - 1) / sampling_rate_hz
     peak_signal = signal - signal.mean(axis=0) if zero_mean_normalisation else signal
     peak = np.max(np.abs(peak_signal), axis=0)

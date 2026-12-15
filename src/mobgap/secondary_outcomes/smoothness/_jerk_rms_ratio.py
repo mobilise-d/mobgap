@@ -74,7 +74,8 @@ class JerkRMSRatio(BaseSecondaryOutcomeCalculator):
         if "acc_is" not in columns or len(columns) < 2:
             return self
 
-        acc = data[columns].to_numpy(dtype=float)
+        acc = data[columns].to_numpy(dtype=float, na_value=np.nan)
+        acc = np.where(np.isfinite(acc), acc, np.nan)
         if len(acc) < 3:
             return self
         duration = (len(acc) - 1) / sampling_rate_hz

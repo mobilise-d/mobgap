@@ -125,7 +125,7 @@ class GaitRegularityAndSymmetry(BaseSecondaryOutcomeCalculator):
 
         for axis in required_acc_columns:
             axis_results, step_reg_is_loc = self._compute_axis_metrics(
-                data[axis].to_numpy(),
+                data[axis].to_numpy(dtype=float, na_value=np.nan),
                 axis=axis,
                 sampling_rate_hz=sampling_rate_hz,
                 step_reg_is_loc=step_reg_is_loc,

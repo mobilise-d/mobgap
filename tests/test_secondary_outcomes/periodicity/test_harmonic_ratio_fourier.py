@@ -46,7 +46,6 @@ def test_fourier_bins_follow_each_stride_period(length, sampling_rate_hz):
     "invalid",
     [
         np.full(100, 0.1),
-        np.full(100, np.nan),
         np.sin(4 * np.pi * np.arange(40) / 40) + 0.2 * np.sin(6 * np.pi * np.arange(40) / 40),
     ],
 )

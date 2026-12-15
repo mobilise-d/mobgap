@@ -211,3 +211,24 @@ class TestGenericAggregator:
         ).aggregate(data, expected_groups=expected_groups, wb_dmos_mask=dummy_dmo_data_mask)
 
         assert_frame_equal(agg_with_nan.aggregated_data_, agg_without_nan.aggregated_data_)
+
+
+def test_infinities_are_missing_per_measure_without_changing_original_bouts():
+    data = pd.DataFrame(
+        {
+            "wb_id": [1, 2, 3, 4, 5],
+            "duration_s": [15.0] * 5,
+            "x": [1.0, np.inf, -np.inf, np.nan, 3.0],
+            "y": [2.0, 4.0, 6.0, 8.0, 10.0],
+            "z": [np.inf] * 5,
+        }
+    )
+    original = data.copy()
+    agg = GenericAggregator().aggregate(data)
+    assert_frame_equal(data, original)
+    assert_frame_equal(agg.filtered_wb_dmos_, original.set_index("wb_id").replace([np.inf, -np.inf], np.nan))
+    row = agg.aggregated_data_.loc["all_wbs"]
+    assert row["all__x__median"] == 2
+    assert row["all__x__p90"] == pytest.approx(2.8)
+    assert row["all__y__median"] == 6
+    assert np.isnan(row["all__z__median"])

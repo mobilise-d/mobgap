@@ -111,7 +111,7 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
             column = f"acc_{axis}"
             if column not in self.acc_columns or column not in data.columns:
                 continue
-            values = data[column]
+            values = data[column].astype(float)
             amplitude, frequency, width = np.nan, np.nan, np.nan
             if len(values) >= 2 and np.isfinite(values).all() and values.min() != values.max() and values.std() > 0:
                 values = (values - values.mean()) / values.std()

@@ -19,6 +19,8 @@ base_secondary_outcome_docfiller = make_filldoc(
         "data_param": """
     data
         The prepared IMU signal window passed to ``calculate``, with correctly oriented body-frame axes.
+        A NaN or infinite sample on a signal axis makes outcomes that depend on that axis NaN.
+        For harmonic ratios, only samples within the supplied strides count.
     """,
         "sampling_rate_param": """
     sampling_rate_hz

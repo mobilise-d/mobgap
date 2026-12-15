@@ -2,6 +2,7 @@
 
 from typing import Any, Self, Unpack
 
+import numpy as np
 import pandas as pd
 
 from mobgap._utils_internal.misc import timed_action_method
@@ -42,8 +43,10 @@ class StandardDeviationAndRange(BaseSecondaryOutcomeCalculator):
         self.signal_based_parameters_ = pd.Series(dtype=float)
         out = {}
         for c in data.columns:
-            out[f"sd_{c}"] = data[c].std()
-            if "acc" in c:  # range only for the acc columns
-                out[f"range_{c}"] = data[c].max() - data[c].min()
+            values = data[c]
+            valid = np.isfinite(values.to_numpy(dtype=float, na_value=np.nan)).all()
+            out[f"sd_{c}"] = values.std() if valid else np.nan
+            if "acc" in c:
+                out[f"range_{c}"] = values.max() - values.min() if valid else np.nan
         self.signal_based_parameters_ = pd.Series(out, dtype=float)
         return self

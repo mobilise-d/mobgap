@@ -81,7 +81,7 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
             )
             return self
 
-        signals = data[[*acc_columns, *gyr_columns]].astype(float)
+        signals = data[[*acc_columns, *gyr_columns]].astype(float).replace([np.inf, -np.inf], np.nan)
         # Remove the DC component of the acceleration signals.
         if acc_columns:
             # A preliminary constant shift makes constant floating-point axes exactly zero. This is still
@@ -89,7 +89,7 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
             signals[acc_columns] = signals[acc_columns].subtract(signals[acc_columns].min(), axis=1)
             signals[acc_columns] = signals[acc_columns].subtract(signals[acc_columns].mean(), axis=1)
 
-        rms = np.sqrt(signals.pow(2).mean()).add_prefix("rms_")
+        rms = np.sqrt(signals.pow(2).mean(skipna=False)).add_prefix("rms_")
         if acc_columns:
             acc_rms_columns = [f"rms_{column}" for column in acc_columns]
             rms_total_acc = (

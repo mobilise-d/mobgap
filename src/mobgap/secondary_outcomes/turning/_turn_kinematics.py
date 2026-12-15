@@ -77,7 +77,8 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
             raise ValueError(
                 "TurnKinematics requires the vertical angular velocity column 'gyr_is' in body-frame data."
             )
-        yaw = data["gyr_is"].to_numpy()
+        yaw = data["gyr_is"].to_numpy(dtype=float, na_value=np.nan)
+        valid_yaw = np.isfinite(yaw).all()
         columns = [col for col in BF_GYR_COLS if col in data]
         scores, norm = _log_dimensionless_jerk(
             data[columns],
@@ -86,8 +87,8 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
             zero_mean_normalisation=self.zero_mean_normalisation,
         )
         out = {
-            "turn_mean_ang_vel": np.abs(yaw.mean()),
-            "turn_peak_ang_vel": np.max(np.abs(yaw)),
+            "turn_mean_ang_vel": np.abs(yaw.mean()) if valid_yaw else np.nan,
+            "turn_peak_ang_vel": np.max(np.abs(yaw)) if valid_yaw else np.nan,
             "turn_smoothness": scores["gyr_is"],
             "turn_smoothness_norm": norm,
         }
