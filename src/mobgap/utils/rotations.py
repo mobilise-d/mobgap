@@ -31,6 +31,13 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
         A copy with the rotation applied to acceleration and gyroscope data.
         The index, column order, and any other columns are preserved.
 
+    Raises
+    ------
+    ValueError
+        If ``rotation`` contains multiple rotations or is not a 90-degree-step rotation.
+    AssertionError
+        If ``dataset`` does not contain all six acceleration and gyroscope columns of either the sensor or body frame.
+
     """
     result = dataset.copy()
     if rotation is None:

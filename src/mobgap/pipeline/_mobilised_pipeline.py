@@ -493,9 +493,9 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
     Performance metrics for the original implementation of this pipeline can be found in [2]_.
     This pipeline is referred to as the "P1" pipeline in the context of this and other publications.
 
-    The default Iluz detector now bridges gaps up to 3.5 seconds. The performance metrics for the original
-    implementation do not validate this change. Pass ``gait_sequence_detection=GsdIluz(max_gap_s=0)`` to
-    restore the previous gap handling.
+    The default :class:`~mobgap.gait_sequences.GsdIluz` detector bridges gaps up to 3.5 seconds. The published
+    performance metrics for the original Mobilise-D implementation do not cover this change; pass
+    ``gait_sequence_detection=GsdIluz(max_gap_s=0)`` to disable gap bridging.
 
     For detailed steps on how this pipeline works, check the Notes section and the dedicated examples.
 
@@ -523,13 +523,13 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
     -----
     %(step_by_step)s
 
-    When sensor mounting may be misoriented and `per_gs_reorientation` is enabled, replace the default
+    When sensor mounting may be misoriented and ``per_gs_reorientation`` is enabled, replace the default
     :class:`~mobgap.gait_sequences.GsdIluz` with :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` for gait
-    sequence detection. The default detector requires aligned body-frame data, while the adaptive detector can run on
-    sensor-frame data before gait-sequence reorientation. Set its `expected_pa_axis` to the sensor axis aligned with the
-    anatomical PA direction (typically `"z"` for the Mobilise-D lower-back sensor). Use
-    `pa_peak_aggregation="max"` to handle a reversed PA direction and
-    `ReorientationMethodDM(correction_mode="full")` to correct it after gait sequence detection.
+    sequence detection. The default detector requires aligned body-frame data, while the adaptive detector runs on
+    sensor-frame data before gait-sequence reorientation. Set ``expected_pa_axis`` to the sensor axis aligned with the
+    anatomical PA direction (typically ``"z"`` for the Mobilise-D lower-back sensor). Use
+    ``pa_peak_aggregation="max"`` to handle a reversed PA direction and
+    ``ReorientationMethodDM(correction_mode="full")`` to correct it after gait sequence detection.
 
     .. [1] Micó-Amigo, M., Bonci, T., Paraschiv-Ionescu, A. et al. Assessing real-world gait with digital technology?
            Validation, insights and recommendations from the Mobilise-D consortium. J NeuroEngineering Rehabil 20, 78

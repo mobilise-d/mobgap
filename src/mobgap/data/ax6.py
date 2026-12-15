@@ -56,9 +56,10 @@ def split_at_frequency(
     """Split a CWA recording at UTC boundaries of a fixed pandas frequency.
 
     Use ``functools.partial(split_at_frequency, frequency="30min")`` as a
-    dataset splitter. Rows use half-open time windows and names such as
-    ``window_1``. The optional ``label`` changes that prefix. Set
-    ``min_duration`` to omit windows with less recorded time than the threshold.
+    dataset splitter. Returns a DataFrame with columns ``recording``, ``start_time``,
+    and ``end_time`` defining half-open ``[start_time, end_time)`` windows named
+    ``{label}_1``, ``{label}_2``, and so on. Set ``min_duration`` to drop windows
+    shorter than that duration (windows equal to ``min_duration`` are kept).
     """
     start_utc = info.start_time.tz_convert("UTC")
     last_utc = info.last_sample_time.tz_convert("UTC")
@@ -88,7 +89,10 @@ def split_by_utc_hour(info: CwaRecordingInfo, *, min_duration: pd.Timedelta | No
 def split_by_local_days(info: CwaRecordingInfo, *, min_duration: pd.Timedelta | None = None) -> pd.DataFrame:
     """Split at calendar midnights in ``info.tz``, including daylight-saving transitions.
 
-    Set ``min_duration`` to omit days with less recorded time than the threshold.
+    Returns a DataFrame with columns ``recording`` (``day_1``, ``day_2``, ...),
+    ``start_time``, and ``end_time`` as half-open ``[start_time, end_time)``
+    windows. Set ``min_duration`` to drop days shorter than that duration
+    (days equal to ``min_duration`` are kept).
     """
     start_local = info.start_time.tz_convert(info.tz)
     last_local = info.last_sample_time.tz_convert(info.tz)
@@ -371,6 +375,8 @@ class AX6Dataset(BaseAX6Dataset):
         callables at module level so joblib and process workers can serialize them.
     additional_sensors_enabled
         Extra CWA channels to return alongside acceleration and gyroscope data.
+        Allowed values are ``"battery"``, ``"light"``, ``"magnetometer"``, and
+        ``"temperature"``. Unknown channel names raise ``ValueError`` on data access.
     sensor_name
         Key used by ``data`` for this recording.
     memory

@@ -129,9 +129,9 @@ MobilisedPipelineImpaired().recommended_cohorts
 # any valid WBs.
 #
 # .. tip::
-#     Once your pipeline passes an initial smoke test, it is highly recommended to disable ``tpcp`` runtime safety
-#     checks for full dataset runs via ``tpcp.set_config(runtime_safety_checks=False)`` (or
-#     :func:`~tpcp.config_context` for a scoped block). See :ref:`runtime_safety_checks` for details.
+#     Once your pipeline passes an initial smoke test, disable ``tpcp`` runtime safety checks for full dataset runs via
+#     ``tpcp.set_config(runtime_safety_checks=False)`` (or :func:`~tpcp.config_context` for a scoped block). See
+#     :ref:`Performance and Runtime Safety Checks <runtime_safety_checks>` for details.
 import pandas as pd
 import tpcp
 from tqdm.auto import tqdm

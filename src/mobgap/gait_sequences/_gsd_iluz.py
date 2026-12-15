@@ -99,8 +99,8 @@ class GsdIluz(BaseGsDetector):
     However, this implementation deviates from the original implementation in some places.
     For details, see the notes section and the examples.
 
-    **Data Requirements:** Uses accelerometer data only. Requires body-frame acceleration channels `acc_is` and
-    `acc_pa`. Gyroscope data is not used.
+    **Data Requirements:** Uses accelerometer data only. Requires body-frame acceleration channels ``acc_is`` and
+    ``acc_pa``. Gyroscope data is not used.
 
     Parameters
     ----------
@@ -151,8 +151,7 @@ class GsdIluz(BaseGsDetector):
       We assume that this is an error and use the max of the signal instead.
     - The filter order of the pre-filter is reduced to 100 from 200, as we use a filtfilt implementation, instead of
       just forward filtering.
-      We do this, as only filtering one direction would result in a phaseshift delaying the start of the detection
-      window
+      Forward-only filtering would introduce a phase shift that delays the start of the detection window.
     - We normalize the convolution by the sampling rate.
       Otherwise, the amplitude of the convolution would scale with the sampling rate and the thresholds would need to be
       adjusted accordingly.

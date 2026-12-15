@@ -87,34 +87,42 @@ class ReorientationResult:
 
 @base_reorientation_docfiller
 class ReorientationMethodDM(BaseReorientationCorrector):
-    """
-    Detects and corrects IMU sensor orientation for lower-back-worn devices.
+    """Detect and reverse 90-degree and 180-degree mounting rotations on lower-back IMU data.
 
-    .. warning:: This method cannot correct arbitrary misalignments. It makes concrete assumptions about the possible
-        orientation errors. See Notes for details.
+    .. warning:: This method cannot correct arbitrary small tilt misalignments. It handles only the eight discrete
+        90-degree and 180-degree mounting orientations described in Notes.
+
+    **Data Requirements:** Uses sensor-frame accelerometer channels ``acc_x``, ``acc_y``, and ``acc_z`` to detect the
+    orientation, and rotates all six sensor-frame IMU columns (``acc_x``, ``acc_y``, ``acc_z``, ``gyr_x``, ``gyr_y``,
+    ``gyr_z``) via :func:`~mobgap.utils.rotations.flip_dataset` before converting to body-frame names.
 
     Parameters
     ----------
     correction_mode : {'full', 'trust_gravity'}
         Default: ``"trust_gravity"``.
-        full - applies PA direction correction to every walking bout.
-        trust_gravity - assumes mounting orientation is correct if gravity
-        already points up along sensor x (``is_up``) and skips PA direction correction. This
-        intentionally ignores possible 180 deg front/back flips in this case.
-        Before choosing this parameter for a pipeline, read the primary example
-        :ref:`reorientation_method_dm`, which contains the mode-selection decision tree.
+
+        - ``"full"``: runs PA-direction phase correction on every walking bout.
+        - ``"trust_gravity"``: skips PA-direction correction when gravity already points up along sensor ``x``
+          (``is_up``). This intentionally ignores possible 180-degree front/back flips in ``is_up`` to reduce false
+          corrections when most recordings are mounted correctly.
+
+        Read :ref:`Reorientation Method DM <reorientation_method_dm>` for the mode-selection decision tree before
+        choosing a mode for a pipeline.
     grav_threshold_ms2
-        Minimum absolute mean acceleration in m/s² for an axis to be treated as
-        capturing gravity.
+        Minimum absolute mean acceleration in m/s² for sensor ``x`` or ``y`` to be treated as capturing gravity.
     gait_frequency_band_filter
-        The filter applied to ``acc_x`` (IS) and ``acc_z`` (positive or negative PA), after the initial gravity
-        alignment and before calculating the cross-spectral phase.
+        Bandpass filter applied to ``acc_x`` (IS) and ``acc_z`` (positive or negative PA) after gravity alignment and
+        before computing the cross-spectral phase.
     gravity_detection_error_type : {'raise', 'warn', 'ignore'}
-        How to handle gait sequences where gravity can not be detected.
-        Note that errors in gravity detection will always skip the PA direction correction, even when not raising an
-        error.
+        How to handle gait sequences where neither ``acc_x`` nor ``acc_y`` exceeds ``grav_threshold_ms2``.
+        When not raising, PA-direction correction is skipped, ``result_.orientation_resolved`` is ``False``,
+        ``result_.unresolved_reason`` is ``"gravity"``, and ``corrected_data_`` contains the input renamed to body
+        frame without rotation.
     pa_direction_detection_error_type : {'raise', 'warn', 'ignore'}
-        How to handle gait sequences where the PA direction can not be detected.
+        How to handle gait sequences where the cross-spectral phase cannot resolve the PA direction (for example,
+        bouts too short for filtering or with zero/near-zero phase). When not raising, gravity correction is kept,
+        ``result_.orientation_resolved`` is ``False``, ``result_.unresolved_reason`` is ``"pa_direction"``, and no
+        front-back flip is applied.
 
     Other Parameters
     ----------------
@@ -131,7 +139,7 @@ class ReorientationMethodDM(BaseReorientationCorrector):
     --------
     >>> algo = ReorientationMethodDM(correction_mode="trust_gravity")
     >>> algo = algo.detect_correct(wb_data, sampling_rate_hz=100.0)
-    >>> corrected = algo.result_.data_corrected
+    >>> corrected = algo.corrected_data_
 
 
     Notes
@@ -178,10 +186,11 @@ class ReorientationMethodDM(BaseReorientationCorrector):
     - The sensor axes of your data follow the expected directions under correct mounting (x: IS, y: ML, z: PA).
     - The sensor is mounted with one of its large flat surfaces against the body, not edge-on.
     - For the data segments where the algorithm is applied, the participant is in an upright posture and is walking
-      the majority of the time.
+      forward the majority of the time (forward walking is needed to resolve the PA direction and detect front-back
+      flips).
       Extremely hunched postures, non-walking activities, or extremely pathological gait patterns might cause the
       algorithm to fail.
-      However, most other steps of the MOBGAP pipeline are also likely to fail on such data.
+      However, most other steps of the mobgap pipeline are also likely to fail on such data.
 
     """
 

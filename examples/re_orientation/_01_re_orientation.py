@@ -4,16 +4,19 @@ r"""
 Reorientation Method DM
 =======================
 
-This example shows how to use the ReorientationMethodDM algorithm to detect
-and correct persistent IMU misorientation in lower-back-worn devices.
+If a lower-back sensor is mounted upside down or rotated sideways during a
+free-living recording, gait algorithms read the wrong anatomical axes.
+:class:`~mobgap.re_orientation.ReorientationMethodDM` detects and reverses
+90-degree and 180-degree mounting rotations from walking acceleration alone.
 
-``ReorientationMethodDM`` corrects the most common mounting errors for
-lower-back-worn, flat rectangular sensors. It assumes that one of the large
-flat sensor surfaces is mounted against the body and that, under correct
-mounting, sensor x points along IS, sensor y points along ML, and sensor z
-points along PA. The method corrects 90 deg and 180 deg mounting rotations,
-not arbitrary small misalignments.
+It assumes a flat rectangular sensor rests against the lower back and that, when
+mounted correctly, sensor ``x`` points along IS, ``y`` along ML, and ``z`` along
+PA. It does not correct arbitrary small tilt errors.
 
+Below, we first walk through when automatic reorientation helps and when it can
+hurt. Then we flip a correctly mounted lab walking bout upside down by 180
+degrees around ``z`` and check whether ``ReorientationMethodDM`` recovers the
+original upright body-frame signal.
 """
 
 from __future__ import annotations
@@ -33,14 +36,14 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
 # %%
-# Loading some example data
-# -------------------------
+# Loading example data
+# --------------------
 # .. note ::
-#    More information about data loading can be found in the
-#    :ref:`data loading example <data_loading_example>`.
+#    If you want to see how lab datasets and reference parameters are structured,
+#    see :ref:`Loading example data <data_loading_example>`.
 #
-# We load example data from the lab dataset together with the INDIP reference
-# system.
+# We load the lab dataset with INDIP reference walking bouts so we can extract
+# one known-good walking bout later in the example.
 
 example_data = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"
@@ -110,14 +113,16 @@ example_data = LabExampleDataset(
 # supported orientations with equal prevalence, ``full`` can look better because
 # every error class is equally likely. In realistic free-living use, however,
 # the identity orientation is often much more common than any single mounting
-# error. By intentionally ignoring one potential error case, we can
-# significantly reduce the likelihood that a correctly oriented sensor is
-# falsely corrected.
+# error. Ignoring the ``is_up`` front-back flip reduces the risk of falsely
+# rotating a correctly mounted sensor.
 # In the current TVS-based analysis, the rough break-even point between
 # ``full`` and ``trust_gravity`` is around 33% total misorientation prevalence,
 # or around 7.5% prevalence for the specific ``is_up`` front-back flip that
 # ``trust_gravity`` intentionally ignores. Treat these values as prevalence
 # guidance, not universal constants.
+#
+# The decision tree below summarizes those three choices: known mounting,
+# recording-level errors, and mid-recording orientation changes.
 
 
 def _add_decision_box(
@@ -338,7 +343,9 @@ print(first_wb)
 # %%
 # Visualising the misoriented walking bout
 # ----------------------------------------
-# We can visualise the walking bout before correction.
+# Plot the rotated bout before correction. Look at ``acc_x``: because the sensor
+# is now upside down, gravity pulls ``acc_x`` near ``-9.81 m/s²`` instead of
+# ``+9.81 m/s²``.
 
 fig, ax = plt.subplots()
 
@@ -352,10 +359,11 @@ fig.show()
 # %%
 # Applying the reorientation algorithm
 # ------------------------------------
-# Below we apply the ReorientationMethodDM algorithm to the misoriented walking
-# bout.
-# We use ``trust_gravity`` here to demonstrate the low-prevalence mode. For real
-# data, choose the mode based on the decision tree above.
+# Now run ``ReorientationMethodDM`` in ``trust_gravity`` mode on the upside-down
+# bout. Watch the printed result fields: we expect ``family="is_down"``,
+# ``correction_applied=True``, and a 180-degree rotation restoring the upright
+# axes. For real recordings, pick ``trust_gravity`` or ``full`` using the
+# decision tree above.
 
 reoriented = ReorientationMethodDM(
     correction_mode="trust_gravity"
@@ -370,8 +378,10 @@ corrected = reoriented.corrected_data_
 # %%
 # Visualising the corrected walking bout
 # --------------------------------------
-# After correction, we can access the corrected data via the ``corrected_data_``
-# attribute.
+# Read the corrected signal from ``corrected_data_``. Notice two changes in the
+# plot below: ``acc_is`` is back near ``+9.81 m/s²``, and the columns have been
+# renamed from sensor-frame axes (``acc_x``/``y``/``z``) to body-frame axes
+# (``acc_is``/``ml``/``pa``).
 
 fig, ax = plt.subplots()
 

@@ -1,11 +1,13 @@
 """
 .. _pipeline_val_misorientation_gen:
 
-Full-pipeline validation under simulated mounting errors
-========================================================
+Full-pipeline validation under simulated mounting errors (GsdIonescu + reorientation)
+=====================================================================================
 
 .. note::
-    This is the code to create the results.
+    This is the code to create the results. To inspect the resulting plots and
+    tables, see
+    :ref:`Full-pipeline performance under simulated mounting errors (GsdIonescu + reorientation) <pipeline_val_misorientation_results>`.
 
 This script runs the Mobilise-D full pipeline on the free-living TVS dataset
 while simulating each supported rough lower-back sensor mounting orientation.
@@ -39,7 +41,7 @@ case for unknown mounting orientations.
 """
 
 # %%
-# Setting Up The Pipelines
+# Setting up the pipelines
 # ------------------------
 # The default pipeline keeps the usual cohort-specific GSDs. The full-mode
 # reorientation variant explicitly uses ``GsdIonescu`` in both sub-pipelines
@@ -49,12 +51,11 @@ case for unknown mounting orientations.
 # We intentionally use ``correction_mode="full"`` here, even though
 # ``trust_gravity`` is the default mode of ``ReorientationMethodDM``. This
 # validation creates one result for every simulated orientation class per
-# recording. This corresponds to an equal-prevalence stress test, where the
-# specific front-back flip class that ``trust_gravity`` intentionally does not
-# correct is much more common than expected in a realistic low-error setting.
-# Under this validation setup, ``full`` is the appropriate correction mode. For
-# realistic expected error prevalence, where ``trust_gravity`` can outperform
-# ``full``, see the dedicated reorientation validation analysis.
+# recording. That equal-prevalence stress test makes the front-back flip class
+# that ``trust_gravity`` intentionally ignores much more common than in a
+# low-error study. For the prevalence trade-off where ``trust_gravity`` can
+# outperform ``full``, see
+# :ref:`Performance of the reorientation algorithm on simulated TVS misorientations <reorientation_val_results>`.
 from pathlib import Path
 
 import tpcp
@@ -106,7 +107,7 @@ pipelines = {
 }
 
 # %%
-# Setting Up The Dataset
+# Setting up the dataset
 # ----------------------
 # ``MisorientedDataset`` expands each TVS datapoint by an additional
 # ``orientation`` index column. It returns sensor-frame TVS data with the
@@ -124,7 +125,7 @@ datasets_free_living = MisorientedDataset(
 )
 
 # %%
-# Running The Evaluation
+# Running the evaluation
 # ----------------------
 # We run the pipeline variants one after another and use datapoint-level
 # multiprocessing through ``tpcp.validate``. Results are written after each

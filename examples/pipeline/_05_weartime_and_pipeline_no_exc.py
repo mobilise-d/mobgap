@@ -12,22 +12,22 @@ Combining wear-time detection with the full Mobilise-D pipeline
 Wear-time detection (:mod:`mobgap.weartime`) is intentionally decoupled from the
 main gait pipelines (:class:`~mobgap.pipeline.MobilisedPipelineHealthy` and
 :class:`~mobgap.pipeline.MobilisedPipelineImpaired`). In a multi-day analysis,
-you can run wear-time detection either:
+you can combine them in two ways:
 
-1. **Before the gait pipeline** — compute daily waking wear time first and skip
+1. **Before the gait pipeline.** Compute daily waking wear time first and skip
    the more expensive gait pipeline on days that do not meet your minimum wear
-   threshold (e.g. ``< 12 h`` during waking hours).
-2. **After (or independently of) the gait pipeline** — run both pipelines on
+   threshold (for example, ``< 12 h`` during waking hours).
+2. **After (or independently of) the gait pipeline.** Run both pipelines on
    every day, then join daily wear-time totals onto the daily aggregated DMOs
    before filtering valid days and computing weekly outcomes. This keeps raw
    per-day gait results for all days so you can adjust compliance thresholds
    later without rerunning gait extraction.
 
 Both workflows converge at the same daily-to-weekly aggregation step shown
-below. For a standalone comparison of all wear-time detectors, see
-:ref:`example_weartime_detection`; for the full CVS aggregation script using
-external wear-time reports, see
-:ref:`examples-aggregation`.
+below. For a standalone comparison of all four packaged wear-time detectors, see
+:ref:`Wear-Time Detection <example_weartime_detection>`. If you already have
+external wear-time reports and want the CVS aggregation script, see
+:ref:`Aggregation <examples-aggregation>`.
 """
 
 from datetime import time
@@ -58,7 +58,7 @@ tpcp.set_config(runtime_safety_checks=False)
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 
-# Choose any wear-time detector — all share the same interface:
+# Choose any wear-time detector; all share the same interface:
 # - WtdMegaritisSignal()
 # - WtdMegaritisXGBoost(
 #       **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
@@ -89,10 +89,10 @@ MIN_VALID_DAYS_PER_WEEK = 3
 # totals to hours to match Mobilise-D's aggregation convention
 # (``total_worn_h`` and ``total_worn_during_waking_h``).
 #
-# - **Option A (skip invalid days early):** keep the ``if waking_worn_h < ...``
+# - **Option A (skip invalid days early).** Keep the ``if waking_worn_h < ...``
 #   check below so days with insufficient waking wear time skip the more
 #   expensive gait pipeline.
-# - **Option B (run on all days and filter later):** remove those two lines.
+# - **Option B (run on all days and filter later).** Remove those two lines.
 #   Because Step 3 still joins and filters on ``daily_weartime``, both options
 #   produce the exact same valid-day and weekly outcomes.
 weartime_rows = []
@@ -144,12 +144,12 @@ wb_dmos = pd.concat(
 # %%
 # Step 2: Threshold check and daily aggregation
 # ---------------------------------------------
-# Apply Mobilise-D plausibility thresholds per participant (since thresholds
+# Apply Mobilise-D plausibility thresholds per participant (because thresholds
 # depend on cohort and height) and aggregate walking bouts to one row per day
 # with :class:`~mobgap.aggregation.MobilisedAggregator`. Passing
-# ``expected_groups=processed_days`` ensures processed days with zero detected
-# walking bouts are retained with ``0`` counts/duration and ``NaN`` gait-quality
-# metrics.
+# ``expected_groups=processed_days`` keeps processed days with zero detected
+# walking bouts in the output, with ``0`` for counts and duration and ``NaN``
+# for gait-quality metrics.
 thresholds = get_mobilised_dmo_thresholds()
 data_mask = pd.concat(
     {

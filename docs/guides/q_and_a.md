@@ -3,14 +3,13 @@
 (q&a__runtime_safety_checks)=
 ## How can I speed up running pipelines and evaluations? (TPCP runtime safety checks)
 
-By default, `tpcp` enables `runtime_safety_checks=True`.
-On every algorithm/pipeline call, this checks that action methods do not modify parameters and makes
-`BaseTpcpObject.reset()` perform a full deep copy of all parameters.
+If a pipeline or evaluation runs slower than expected across many recordings, check `tpcp`'s default safety checks.
+With `runtime_safety_checks=True` (the default), every action call hashes parameters to verify that nothing mutated
+them, and `BaseTpcpObject.reset()` deep-copies all parameters on each datapoint. That catches state bugs while you
+develop, but becomes expensive when algorithms hold large objects such as pretrained XGBoost or Keras CNN models.
 
-- **Keep safety checks enabled during development, unit tests, and initial smoke tests** (e.g. when running your
-  pipeline or custom algorithms on a handful of recordings) to catch accidental parameter mutations or state leakage.
-- **It is highly recommended to disable safety checks for the entire script when running real evaluations or processing
-  full datasets:**
+Keep checks enabled during development, unit tests, and short smoke tests. Once your code passes a smoke test, disable
+them near the top of full evaluation or dataset processing scripts:
 
 ```python
 import tpcp
@@ -18,11 +17,10 @@ import tpcp
 tpcp.set_config(runtime_safety_checks=False)
 ```
 
-With `runtime_safety_checks=False`, action safety checks are skipped and `.reset()` switches to fast shallow copying
-(avoiding deep-copying large non-`tpcp` parameters such as pretrained XGBoost or Keras CNN models on every recording),
-while explicit `.clone()` calls and optimization checks stay active.
-See the {ref}`Performance and Runtime Safety Checks <runtime_safety_checks>` section in the Evaluation Guide for full
-details (including `tpcp.config_context` and parallel execution).
+With checks disabled, action hashing is skipped and `.reset()` performs a shallow copy of non-`tpcp` leaf parameters.
+Explicit `.clone()` calls and optimization safety checks still run. See
+{ref}`Performance and Runtime Safety Checks <runtime_safety_checks>` in the Evaluation Guide for `tpcp.config_context`
+and parallel-execution behavior.
 
 (q&a__wb_vs_gs)=
 ## Walking Bouts vs Gait Sequences

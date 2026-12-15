@@ -12,32 +12,28 @@ from mobgap.utils.dtypes import assert_is_sensor_data
 
 @base_lrc_docfiller
 class LrcBenMansour(BaseLRClassifier):
-    """LrcBenMansour algorithm for laterality detection of initial contacts.
+    """Classify left and right initial contacts from mediolateral acceleration.
 
-    The BenMansour algorithm [1]_ uses the derivative of the mediolateral acceleration in order to classify left/right
+    The BenMansour algorithm [1]_ uses the derivative of the mediolateral acceleration to classify left and right
     initial contacts.
 
-    The first step is to filter the signal using a low-pass fourth-order zero-lag Butterworth filter at 1 Hz.
+    The signal is first smoothed with a fourth-order zero-lag low-pass Butterworth filter at 1 Hz.
+    The derivative of that filtered signal is approximately sinusoidal: positive values at an initial contact
+    predict ``"left"``, and zero or negative values predict ``"right"``.
 
-    Second, the derivative of the filtered signal is obtained. This should be approximately sinusoidal.
-    An initial contact during a positive derivative is taken as a left initial contact, a negative
-    derivative as a right initial contact.
-
-    **Data Requirements:** Uses accelerometer data only. Requires body-frame mediolateral acceleration `acc_ml`.
+    **Data Requirements:** Uses accelerometer data only. Requires body-frame mediolateral acceleration ``acc_ml``.
     Gyroscope data is not used.
 
     Parameters
     ----------
     smoothing_filter
-        The filter to use for smoothing the signal. The filter should be a low-pass filter to obtain a
-        low frequency sinusoidal signal from the mediolateral acceleration.
+        Low-pass filter applied to ``acc_ml`` before differentiating to obtain a smooth sinusoidal signal.
 
     Attributes
     ----------
     %(ic_lr_list_)s
     smoothed_data_
-        The smoothed mediolateral acceleration used for the laterality detection.
-        This might be helpful for debugging or further analysis.
+        The smoothed mediolateral acceleration used for laterality detection.
 
     Other Parameters
     ----------------
@@ -45,7 +41,8 @@ class LrcBenMansour(BaseLRClassifier):
 
     Notes
     -----
-    In the edge case of data == 0, the right side is assumed.
+    When the derivative at an initial contact is exactly ``0``, the contact is labeled ``"right"``.
+    Empty ``data`` or ``ic_list`` inputs return an empty ``ic_lr_list_`` with columns ``ic`` and ``lr_label``.
 
 
     .. [1] Ben Mansour, K., Rezzoug, N., & Gorce, P. (2015). Foot side detection from lower lumbar spine acceleration.

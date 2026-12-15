@@ -28,11 +28,11 @@ algorithms = {
 }
 
 # %%
-# Loading Results
+# Loading results
 # ---------------
-# By default, the data will be downloaded from the validation result repository.
-# During development, set `MOBGAP_VALIDATION_USE_LOCAL_DATA=1` and point
-# `MOBGAP_VALIDATION_DATA_PATH` to the local validation-data folder.
+# By default, the data is downloaded from the validation result repository.
+# During development, set ``MOBGAP_VALIDATION_USE_LOCAL_DATA=1`` and point
+# ``MOBGAP_VALIDATION_DATA_PATH`` to your local validation-data folder.
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -651,8 +651,11 @@ break_even_points = break_even_points.rename(
 break_even_points.style.format("{:.1%}", na_rep="outside [0, 100%]")
 
 # %%
-# The free-living curve shows why the preferred mode depends on the expected
-# prevalence of orientation errors.
+# Compare the two curves across the dashed vertical break-even line below. To
+# the left of the break-even prevalence, ``trust_gravity`` achieves higher
+# weighted accuracy because avoiding false front-back flips on correctly mounted
+# bouts outweighs missing the one uncorrectable flip. To the right, ``full``
+# pulls ahead.
 prevalence_grid = np.linspace(0, 1, 101)
 free_living_weighted_accuracy_curve = calculate_weighted_accuracy_curve(
     free_living_predictions,

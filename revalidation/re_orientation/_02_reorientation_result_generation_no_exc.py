@@ -4,15 +4,16 @@
 Revalidation of the reorientation algorithm
 ===========================================
 
-.. note:: This is the code to create the results! If you are interested in viewing the
-    results, please check the results report.
+.. note:: This is the code to create the results. To view the results report,
+    see
+    :ref:`Performance of the reorientation algorithm on simulated TVS misorientations <reorientation_val_results>`.
 
 This script reproduces the validation results for the reorientation algorithm on the
 TVS dataset.
 
 The TVS dataset does not provide a reference for intentionally misoriented lower-back
 sensor recordings. We therefore use the reference walking bouts, simulate every
-supported rough mounting orientation with :func:`flip_dataset`, and evaluate the
+supported rough mounting orientation with :func:`~mobgap.utils.rotations.flip_dataset`, and evaluate the
 algorithm response as a multiclass classification task.
 
 Performance metrics are calculated on a per-trial/per-recording basis and aggregated
@@ -34,11 +35,10 @@ are saved to disk.
 # to run the algorithm on simulated misorientations.
 #
 # .. note:: Set up your environment variables to point to the correct paths.
-#    The easiest way to do this is to create a `.env` file in the root of the
-#    repository with the following content. You need the paths to the root folder of
-#    the TVS dataset `MOBGAP_TVS_DATASET_PATH` and the path where revalidation results
-#    should be stored `MOBGAP_VALIDATION_DATA_PATH`. The path to the cache directory
-#    `MOBGAP_CACHE_DIR_PATH` is optional.
+#    The easiest way is to create a ``.env`` file in the repository root with
+#    ``MOBGAP_TVS_DATASET_PATH`` (root folder of the TVS dataset) and
+#    ``MOBGAP_VALIDATION_DATA_PATH`` (destination for revalidation results).
+#    ``MOBGAP_CACHE_DIR_PATH`` is optional.
 import tpcp
 from mobgap.re_orientation import (
     ReorientationEmulationPipeline,

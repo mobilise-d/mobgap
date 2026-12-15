@@ -9,7 +9,7 @@ expectations.
 
 In general, we differentiate between 4 different coordinate systems:
 
-1. The IMU sensor frame, which represents the correctly aligned physical orientation where sensor axes (x, y, z) truly correspond to anatomical body directions.
+1. The IMU sensor frame, defined by the sensor axes (x, y, z) when the sensor is mounted in its expected physical orientation relative to the body.
 2. The body frame, defined by the axis IS (inferior-superior), ML (medial-lateral), PA (posterior-anterior) and moves
    with the body/sensor.
 3. The "normal" global frame, defined by the axis gx, gy, gz that is defined globally* and does not move with the sensor.
@@ -69,8 +69,8 @@ Algorithms that would work in both the sensor and body frame, will usually accep
 
 ## Sensor Frame
 
-The sensor frame represents the correctly aligned physical orientation where the sensor axes (x, y, z) truly correspond 
-to the anatomical body axes (IS, ML, PA).
+The sensor frame defines the expected physical orientation where the sensor axes (x, y, z) align with the anatomical
+body axes (IS, ML, PA).
 We expect these axis directions to follow the directions of the MM+ sensor of McRoberts (when worn correctly), which is 
 the primary sensor used in the mobilise-d project.
 In this correct orientation, the sensor (when attached correctly) has:
@@ -90,48 +90,41 @@ for more information on how to do this.
 
 ### When sensor mounting is unknown or may change during a recording
 
-If you don't have any information about the mounting orientation of your sensor (i.e., unsupervised free-living setting), 
-you can use the reorientation correction algorithm to detect and correct sensor orientation based on accelerometer 
-patterns during walking.
-The algorithm operates in three stages: (1) identifies which device axis captures gravity (vertical acceleration), 
-(2) determines the gravity direction (up/down) and rotates the sensor data so that gravity correctly aligns with the
-"assumed vertical", and (3) uses cross-spectral phase analysis between vertical (after step 2) and posterior-anterior 
-axes to determine correct mediolateral and posterior-anterior orientations.
+Knowing your sensor mounting orientation is always preferable because fixed rotations give predictable results.
+Enable automatic reorientation only when mounting is genuinely unknown or can change during unsupervised free-living
+recordings. Running reorientation on already aligned data can occasionally select the wrong orientation and degrade
+downstream gait outcomes.
 
-For more details see the documentation of the {py:class}`~mobgap.re_orientation.ReorientationMethodDM` class.
+When mounting is unknown, {py:class}`~mobgap.re_orientation.ReorientationMethodDM` detects and corrects 90-degree and
+180-degree mounting rotations during walking from accelerometer patterns in three stages:
+
+1. Identify which device axis captures gravity (vertical acceleration).
+2. Determine whether gravity points up or down and rotate the data so gravity aligns with the expected vertical axis.
+3. Use cross-spectral phase analysis between the vertical and posterior-anterior axes to resolve the mediolateral and
+   posterior-anterior directions.
+
+The algorithm handles the eight discrete orientations shown below. It assumes one flat surface of the lower-back sensor
+rests against the body and that the sensor axis aligned with PA is known (even if its sign is reversed). It does not
+correct arbitrary small tilt errors. For a worked walkthrough, see {ref}`Reorientation Method DM <reorientation_method_dm>`.
 
 <p align="center">
   <img src="../_static/images/orientation_families.svg" alt="Sensor orientation families" width="500" style="background-color: white; padding: 20px;">
 </p>
 
-**Figure.** All possible device orientation families for a lower-back-worn IMU (belt-worn (Families is_up, is_down) 
-and patch-attached (all Families)). Each panel shows a distinct orientation defined by which device axis captures gravity and its direction. 
-Family "is_up" A (top-left) represents the correct reference orientation (IS up, ML right, PA forward).
-Boxes adjacent to each orientation indicate the rotation(s) of that device orientation from the reference frame: 
-rot(x) = rotation around x/IS axis, rot(y) = rotation around y/ML axis, rot(z) = rotation around z/PA axis. 
-Composite rotations (e.g., "180° rot(x) + 90° rot(z)") indicate sequential transformations. 
-The algorithm detects these families and applies the inverse rotations to restore the reference frame alignment. 
-Within each family (i.e., "is_up", "is_down", "ml_up", "ml_down"), two orientations differ only in ML and PA axis directions, determined through cross-spectral phase analysis.
-The green circle indicates PA direction: dot (•) = backward, cross (×) = forward. IS = infero-superior, ML = mediolateral, PA = posterior-anterior.
+**Figure.** The eight device orientations handled for a lower-back IMU: belt-worn (`is_up`, `is_down`) and
+patch-attached (all four families). Family `is_up` A (top-left) is the reference orientation (IS up, ML right, PA
+forward). Labels beside each panel show the rotation from the reference frame: `rot(x)` rotates around x/IS, `rot(y)`
+around y/ML, and `rot(z)` around z/PA. Composite labels (such as `180° rot(x) + 90° rot(z)`) apply sequentially. Within
+each family (`is_up`, `is_down`, `ml_up`, `ml_down`), the two orientations differ only in ML and PA sign, which
+cross-spectral phase analysis separates. The green circle shows PA direction: dot (•) points backward, cross (×) points
+forward.
 
-You can use the automatic reorientation correction incorporated in the pipeline (needs to be enabled manually) to align 
-the sensor data to the body frame on a gait sequence level.
-For a lower-back sensor whose `z` axis points along the PA direction, we recommend
-{py:class}`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` instead of the standard
-{py:class}`~mobgap.gait_sequences.GsdIluz` when enabling per-gait-sequence automatic reorientation.
-The adaptive detector accepts sensor-frame data and estimates the vertical axis before reorientation runs.
-Configure it as `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")`
-alongside `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` in
-{py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`.
-The PA sensor axis must still be known; the mounting orientations handled by the reorientation algorithm preserve
-that axis, although its direction may be reversed.
-
-Note, that knowing the sensor mounting orientation is always preferable and provides more predictable results than
-attempting to correct for it after the fact.
-You should also only activate/use the reorientation correction if you really don't have any information about the sensor
-mounting orientation.
-Activating the reorientation correction when the sensor data is already in the correct orientation can in rare cases
-lead to worse results, as the algorithm might detect a wrong orientation and apply a wrong correction.
+Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default and runs per
+gait sequence when enabled. For a lower-back sensor whose `z` axis lies along PA, pair
+`per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
+`gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the
+standard {py:class}`~mobgap.gait_sequences.GsdIluz`. {py:class}`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` accepts
+sensor-frame input and estimates the vertical axis before per-gait-sequence reorientation runs.
 
 ## Global coordinate system
 

@@ -33,12 +33,10 @@ For more information about the individual steps, please refer to the respective 
 # pipeline. Only use per-gait-sequence reorientation when the orientation can change within a recording and when the
 # gait sequence detector can handle the uncorrected sensor-frame data.
 #
-# In the "real" pipeline, the conversion from sensor to body frame will either happen at the very start or will be
-# postponed until after the gait sequence detection, depending on whether an automatic reorientation algorithm is used
-# via `per_gs_reorientation` or not.
-# This changes the set of supported GSD algorithms, as some of them are orientation-dependent and some are not.
-# For this example, we will go through the steps as if we would not apply a reorientation algorithm, but briefly show
-# the reorientation interface in step 1.5.
+# In the "real" pipeline, the conversion from sensor to body frame either runs at the start or waits until after gait
+# sequence detection, depending on whether ``per_gs_reorientation`` is set.
+# This changes which GSD algorithms you can use, because some require body-frame input and others work on sensor-frame
+# data. Below we run without reorientation and show the reorientation interface briefly in Step 1.5.
 import pandas as pd
 from mobgap.data import LabExampleDataset
 from mobgap.utils.conversions import to_body_frame
@@ -74,22 +72,22 @@ first_gait_sequence_data = imu_data.iloc[
 # %%
 # Step 1.5: Reorientation Correction Interface (Optional)
 # -------------------------------------------------------
-# If a pipeline uses a suitable orientation-independent gait sequence detector on sensor-frame data, it can apply
-# per-gait-sequence reorientation to align the sensor axes to the anatomical frame before any gait parameter extraction.
+# When a pipeline uses a gait sequence detector that accepts sensor-frame data, it can run per-gait-sequence
+# reorientation before extracting gait parameters.
 #
-# We use the raw sensor-frame data here and let the reorientation algorithm convert it back to body-frame data.
-# In this example, this will not change the data, as the sensor is already well aligned with the sensor frame
-# conventions. The result is only shown to demonstrate the interface; the rest of this walkthrough continues with the
-# body-frame data detected by `GsdIluz`.
+# Here we pass raw sensor-frame data into :class:`~mobgap.re_orientation.ReorientationMethodDM` and inspect
+# ``corrected_data_``, which returns body-frame columns (``acc_is``, ``acc_ml``, ``acc_pa``). Because this lab sensor
+# is already aligned, the values stay unchanged; the rest of this walkthrough continues with the body-frame data
+# detected by ``GsdIluz``. For a full walkthrough of misorientation handling and mode choice, see
+# :ref:`Reorientation Method DM <reorientation_method_dm>`.
 #
 # .. note:: A reorientation algorithm takes sensor-frame gait-sequence data and returns body-frame data.
-#           Because it runs after gait sequence detection, only use it if you have no way to solve the
-#           orientation from prior mounting knowledge and if all algorithms before it are orientation-independent or
-#           explicitly support sensor-frame input.
-#           The standard `GsdIluz` requires aligned body-frame data. To enable per-GS reorientation in the healthy
-#           pipeline, use `GsdIluzAdaptiveGravity` as the gait sequence detector on sensor-frame data, with the known
-#           PA sensor axis supplied through `expected_pa_axis`. Use `pa_peak_aggregation="max"` and
-#           `ReorientationMethodDM(correction_mode="full")` when the PA direction may be reversed.
+#           Because it runs after gait sequence detection, enable it only when mounting orientation cannot be resolved
+#           from protocol records and every step before it supports sensor-frame input.
+#           The standard ``GsdIluz`` requires aligned body-frame data. To enable per-GS reorientation in the healthy
+#           pipeline, use :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with the known PA sensor axis passed via
+#           ``expected_pa_axis``. Pair ``pa_peak_aggregation="max"`` with
+#           ``ReorientationMethodDM(correction_mode="full")`` when the PA direction may be reversed.
 from mobgap.re_orientation import ReorientationMethodDM
 
 first_gait_sequence_sensor_data = long_trial.data_ss.iloc[

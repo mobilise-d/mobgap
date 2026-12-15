@@ -56,13 +56,16 @@ def _load_cnn_parameters(prefix: str, model_type: type[KerasWeartimeModel]) -> M
 
 @base_weartime_docfiller
 class WtdMegaritisCNN(BaseWeartimeDetector):
-    """
-    1D CNN-based wear-time detection for lower-back worn IMU sensors.
+    """Detect wear-time intervals from raw windowed lower-back IMU data using a 1D CNN or CNN-LSTM.
 
-    Uses a pre-trained 1D Convolutional Neural Network trained on raw windowed
-    IMU data (accelerometer and gyroscope). Processes overlapping windows at the configured
-    duration. Built-in CNN and CNN-LSTM graphs standardize each window internally; supplied
-    native graphs receive raw windows and must contain their required preprocessing.
+    Uses a fitted 1D Convolutional Neural Network (or CNN-LSTM) on overlapping raw IMU windows. Built-in CNN and
+    CNN-LSTM graphs standardize each window internally; supplied native graphs receive raw windows and must contain
+    their required preprocessing.
+
+    **Data Requirements:** Requires the body-frame channels listed in ``model.model_config.sensor_cols`` (by default
+    all six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
+    ``model.model_config.sampling_rate_hz``. Passing a different sampling rate raises ``ValueError`` (data is never
+    resampled implicitly).
 
     Post-processing steps:
 
@@ -78,7 +81,7 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
     ----------
     model : KerasWeartimeModel
         Fitted low-level window classifier carrying the native model input configuration.
-        Use WtdMegaritisCNNTrainer to create and fit a new network.
+        Use :class:`~mobgap.weartime.cnn.WtdMegaritisCNNTrainer` to create and fit a new network.
     waking_hours : tuple[datetime.time, datetime.time]
         Local waking-hours window used for ``total_weartime_during_waking_min_`` as ``(start, end)``.
 

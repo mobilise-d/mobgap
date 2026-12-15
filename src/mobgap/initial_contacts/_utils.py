@@ -107,15 +107,14 @@ def refine_gs(ic_list: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     Notes
     -----
-    We handle edegecase as follows:
+    Edge cases are handled as follows:
 
-    - A GS with just a single IC: In this case, we will have a GS with a single entry that starts at the first IC and
-      ends at the first IC + 1.
-    - A GS with no ICs: In this case, we will have a GS of length 0 with the start and the end both beeing the start of
-      the original GS.
+    - A GS with a single IC returns a refined GS starting at that IC and ending at ``IC + 1``.
+    - A GS with no ICs returns a zero-length refined GS whose ``start`` and ``end`` are both ``0`` (the start of the
+      original GS).
 
-    As both of these edegecases usually will not result in meaningful downstream analysis, we would recommend to check
-    for these cases and exclude them from the analysis, if they occur.
+    Because neither case yields meaningful stride-level parameters, filter out gait sequences with fewer than two ICs
+    before downstream processing.
     """
     ics = ic_list["ic"]
     is_empty = len(ics) == 0

@@ -17,8 +17,10 @@ validation repository on GitHub (v1.2.0).
 
 Usage
 -----
-    python tvs_full_pipeline_figures.py
-    python tvs_full_pipeline_figures.py --output-dir ./results
+    python scripts/plot_tvs_walking_speed_comparison.py
+    python scripts/plot_tvs_walking_speed_comparison.py --output-dir ./results
+
+Writes ``figure_walking_speed_vs_matlab.png`` to the chosen output directory.
 
 Requirements
 ------------

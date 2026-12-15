@@ -71,7 +71,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     algo
         Detector owning an untrained model blueprint. Its concrete model class determines the network type.
     training_overlap
-        Training window overlap, independent of inference overlap on algo.model.
+        Training window overlap in ``[0, 1)``, independent of inference overlap on ``algo.model``.
     learning_rate
         Adam learning rate.
     gradient_clipnorm

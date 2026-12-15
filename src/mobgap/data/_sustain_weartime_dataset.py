@@ -186,7 +186,8 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         Additional CWA channels to append to the core accelerometer and gyroscope data. Supports
         ``"temperature"``, ``"light"``, ``"battery"`` and ``"magnetometer"``.
     missing_reference_error_type
-        How to handle missing part A reference rows for a selected recording.
+        How to handle missing part A reference rows for a selected recording:
+        ``"raise"`` (default), ``"warn"``, or ``"ignore"``.
     sensor_name
         Sensor key used by ``data``. Defaults to ``"LowerBack"``.
     splitter

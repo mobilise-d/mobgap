@@ -19,8 +19,10 @@ validation repository on GitHub (v1.2.0).
 
 Usage
 -----
-    python tvs_block_comparison_figures.py
-    python tvs_block_comparison_figures.py --output-dir ./results
+    python scripts/plot_tvs_block_comparison.py
+    python scripts/plot_tvs_block_comparison.py --output-dir ./results
+
+Writes ``figure_block_vs_matlab.png`` to the chosen output directory.
 
 Requirements
 ------------

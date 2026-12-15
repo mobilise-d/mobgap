@@ -129,9 +129,11 @@ fig.show()
 # %%
 # Adaptive gravity estimation on sensor-frame data
 # ------------------------------------------------
-# ``GsdIluzAdaptiveGravity`` estimates the vertical axis from acceleration and
-# gyroscope data. The PA axis must still be known. For this lower-back sensor,
-# sensor ``z`` points along PA, so we can pass the raw sensor-frame recording.
+# :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical
+# axis from acceleration and gyroscope data without needing body-frame input
+# first. The PA axis must still be known. For this lower-back sensor, sensor
+# ``z`` points along PA, so we pass the raw sensor-frame recording and check
+# that it finds the same walking sequence as ``GsdIluz`` above.
 from mobgap.gait_sequences import GsdIluzAdaptiveGravity
 
 adaptive_output = GsdIluzAdaptiveGravity(expected_pa_axis="z").detect(

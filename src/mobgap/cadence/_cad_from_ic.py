@@ -243,7 +243,7 @@ class CadFromIcDetector(CadFromIc):
     per second from them.
 
     **Data Requirements:** This class has no fixed raw IMU requirements of its own. It inherits its accelerometer or
-    gyroscope dependency from the configured `ic_detector`.
+    gyroscope dependency from the configured ``ic_detector``.
 
     %(ic2cad_short)s
 
