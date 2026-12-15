@@ -2,20 +2,27 @@
 Calculating secondary outcomes after running a Mobilise-D pipeline
 ==================================================================
 
-Usually, you'll want to calculate secondary digital mobility outcomes (SDMOs) alongside
-the primary outcomes for each recording in your dataset. As support for SDMOs is still
-experimental, the Mobilise-D pipelines leave this step to you.
+Usually, you'll want to calculate secondary digital mobility outcomes (SDMOs)
+alongside the primary outcomes for each recording in your dataset. There is
+little consensus on which SDMOs to include in a mobility pipeline, which parts
+of the recording to use and how to summarize the results across a recording.
 
-In practice, you can add the calculations to the same script you use to generate your
-primary results. Immediately after ``safe_run``, loop over the final walking bouts (WBs)
-in ``pipeline.per_wb_parameters_`` and calculate the measures you're interested in.
-You can then save the results alongside the primary outcomes using the same WB IDs.
-If you're also interested in turns, use a separate loop over the detected turns.
+That's why we haven't settled on a high-level interface for this step.
+For now, we give you direct access to the individual calculators and the
+signals the pipeline used. This makes it easy to try different combinations,
+add your own calculations or change how you aggregate the results.
 
-We'll do this for one recording and follow the root mean square (RMS) of vertical
-acceleration from the first WB to the recording summary. The
-:ref:`previous example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`
-explains the inputs and results of the individual calculators.
+In this example, we'll put these pieces together for one recording. We'll
+calculate SDMOs for each final walking bout (WB), join them to the primary
+outcomes and summarize them across WBs. We'll handle individual turns
+separately.
+
+If you just want the default set of WB parameters, copy the code blocks from
+**Selecting the final walking bouts** through **Calculating outcomes for each
+walking bout** into your results generation script, right after
+``pipeline.safe_run(...)``. You can stop once you have ``per_wb_sdmos``.
+For details on individual measures, see the
+:ref:`previous example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.
 
 Running the primary pipeline
 ----------------------------

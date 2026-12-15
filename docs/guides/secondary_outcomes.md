@@ -5,13 +5,15 @@ cadence or stride length can miss. Two people can walk at the same speed yet dif
 steps repeat, how much their trunk moves from side to side, or how smoothly they turn.
 
 ```{warning}
-**Research preview.** Secondary outcomes generally have less validation evidence than primary mobility outcomes.
+Secondary outcomes generally have less validation evidence than primary mobility outcomes.
 Including a measure in mobgap does not establish that it has the same clinical validity as a primary outcome.
 Before using any secondary measure directly as a clinical outcome, validate that specific measure for the
 intended population, sensor placement, recording protocol and clinical use.
 ```
 
-If you have a recording and want to calculate these outcomes, start with
+There is no established set of secondary outcomes or single way to summarize them across a recording.
+The choice depends on your research question. To see how to combine individual calculators with the
+signals and results from a Mobilise-D pipeline, start with
 {ref}`the full pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
 If you already know the stride and turn boundaries, you can try
 {ref}`the individual calculators on one bout <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.

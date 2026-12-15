@@ -21,7 +21,7 @@ individual calculators. If you usually run a Mobilise-D pipeline and want to add
 SDMOs to your results, you can go straight to the
 :ref:`pipeline example <sphx_glr_auto_examples_secondary_outcomes__02_secondary_outcomes_after_pipeline.py>`.
 
-.. note:: Secondary outcomes are a research preview. See the
+.. note:: See the
           :doc:`secondary outcomes guide </guides/secondary_outcomes>` for the limitations
           of the individual measures and their use in clinical studies.
 

@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `mobgap.secondary_outcomes` as a research preview for calculating signal-based measures for individual
-  walking bouts and turns after a pipeline run. Use `GenericAggregator` to summarize walking-bout measures
+- Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
+  Combine the calculators with your own post-processing and use `GenericAggregator` to summarize bout measures
   by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
