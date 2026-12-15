@@ -78,17 +78,16 @@ list(wb_calculators)
 # Have a look at the sample positions for the first few strides.
 pipeline.per_stride_parameters_[["start", "end"]].head()
 
+
 # %%
 # The stride positions refer to the full recording. In the signal returned
 # by the iterator, position zero is the start of the WB. We therefore
 # subtract the WB start from both stride boundaries on a copy of the table.
 #
-# For each WB we combine the calculators' results into one Series and
-# append it to a list. We use ``reset()`` to start each bout with the same
-# calculator settings.
+# We'll use this calculation again later, so let's put it in a function.
+# We use ``reset()`` to start each bout with the same calculator settings.
 # Each calculator uses the inputs it needs and ignores the remaining arguments.
-wb_rows = []
-for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
+def calculate_wb_sdmos(wb, signal):
     strides = pipeline.per_stride_parameters_.loc[wb.id].copy()
     # Essential here. Stride positions must be relative to the WB, whereas
     # the pipeline reports them relative to the start of the recording.
@@ -100,7 +99,14 @@ for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
             signal, sampling_rate_hz=sampling_rate_hz, stride_list=strides
         )
         parameters[name] = calculated.signal_based_parameters_
-    wb_rows.append(pd.concat(parameters, names=["algorithm", "parameter"]))
+    return pd.concat(parameters, names=["algorithm", "parameter"])
+
+
+# %%
+# Now we can collect one Series per WB.
+wb_rows = []
+for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
+    wb_rows.append(calculate_wb_sdmos(wb, signal))
 
 # %%
 # The iterator yields one slice per WB in the order of the input table.
@@ -130,8 +136,12 @@ per_wb_parameters
 # Feel free to experiment with different summaries for your research question.
 #
 # As a starting point, we provide :class:`~mobgap.aggregation.GenericAggregator`.
-# It uses the same WB duration groups as the Mobilise-D aggregation of primary
-# outcomes and adds a group for WBs longer than 30 and up to 60 seconds.
+# We use the WB duration groups from the original Mobilise-D studies and
+# include two more groups to give you a fuller picture of how outcomes vary
+# with bout duration. The original studies did not use the groups up to
+# 10 seconds and over 30 and up to 60 seconds. These additional groups have
+# not been validated for deriving clinically relevant outcomes.
+#
 # For each group, it calculates the mean, median, standard deviation and the
 # 10th and 90th percentiles of each measure. Each WB contributes equally.
 #
@@ -173,9 +183,13 @@ custom_sdmos = custom_aggregator.aggregate(wb_sdmos).aggregated_data_
 custom_sdmos.filter(like="__rms_acc_is__n_not_nan").T
 
 # %%
-# If no WB falls into a duration group, even the count is missing. A count
-# of zero means that the group contains WBs, but none has a valid value
-# for this measure.
+# To count each WB once, use ``wb_0_10``, ``wb_10_30``, ``wb_30_60`` and
+# ``wb_60``. Their counts add up to the count for ``all``. A WB of exactly
+# 10, 30 or 60 seconds belongs to the shorter of the two neighboring groups.
+#
+# A count of zero means that no WB contributed a valid value. Either no WB
+# fell into this duration group or the measure was missing for every WB in
+# the group. In both cases the mean and the other default summaries are missing.
 
 # %%
 # Calculating outcomes for individual turns
@@ -213,11 +227,56 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 # and duration. Keep the duration alongside the smoothness score, as the
 # score depends on the length of the turn. See the
 # :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
+
+# %%
+# Collecting different results in the same loop
+# ---------------------------------------------
+# Suppose we'd also like to know which turns overlap each WB. For the SDMOs
+# we get one row per WB, but for the turns we might get several rows or
+# none at all. We could keep a separate list for each result. If you have
+# several calculations like this, you might find it easier to use a
+# ``TypedIterator`` from tpcp.
 #
-# If you run several analyses per WB or turn, you might want to keep
-# different types of results, e.g. one set of parameters per WB and a
-# separate table of strides. The `tpcp TypedIterator example
+# We first tell the iterator what we'll collect in each iteration.
+from dataclasses import dataclass
+
+from tpcp.misc import TypedIterator
+
+
+@dataclass
+class WbResult:
+    sdmos: pd.Series
+    turns: pd.DataFrame
+
+
+# %%
+# We can reuse our function with the default calculators. To find the turns,
+# we compare the original recording positions. A turn that ends exactly
+# where the WB starts doesn't overlap it.
+iterator = TypedIterator(WbResult)
+for (wb, signal), result in iterator.iterate(
+    pipeline.iter_preprocessed_gs(intersections=wbs)
+):
+    result.sdmos = calculate_wb_sdmos(wb, signal)
+    result.turns = turns.loc[
+        (turns["start"] < wb.end) & (turns["end"] > wb.start)
+    ]
+
+# %%
+# The iterator collects a list for each field. We can turn the first one
+# into the same table as before.
+wb_results = iterator.results_
+typed_wb_sdmos = pd.DataFrame(wb_results.sdmos, index=wbs.index)
+typed_wb_sdmos["rms"]
+
+# %%
+# For the second one we keep the original turn IDs and add the WB ID as
+# an outer index level. This way we can look up the same turns in
+# ``per_turn_sdmos``, even if a turn overlaps two WBs.
+turns_by_wb = pd.concat(wb_results.turns, keys=wbs.index)
+turns_by_wb[["start", "end", "direction"]]
+
+# %%
+# See the `tpcp TypedIterator example
 # <https://tpcp.readthedocs.io/en/stable/auto_examples/recipies/_04_typed_iterator.html>`__
-# shows how to collect these in the same loop and combine each result
-# separately. For Series like the ones we collected here, you can use
-# :func:`~mobgap.pipeline.aggregate_series` to preserve the WB or turn index.
+# for how to let the iterator combine the results for you.

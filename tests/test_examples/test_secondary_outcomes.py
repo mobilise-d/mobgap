@@ -50,6 +50,8 @@ def test_secondary_outcomes_after_pipeline():
         per_wb_parameters,
         per_wb_sdmos,
         pipeline,
+        turns_by_wb,
+        typed_wb_sdmos,
     )
 
     assert per_wb_sdmos.columns.names == ["algorithm", "parameter"]
@@ -82,3 +84,9 @@ def test_secondary_outcomes_after_pipeline():
     for parameter in secondary.columns:
         assert custom_sdmos.loc["all_wbs", f"all__{parameter}__n_not_nan"] == secondary[parameter].count()
     assert "wb_120__rms_acc_is__n_not_nan" in custom_sdmos
+    assert_frame_equal(typed_wb_sdmos, per_wb_sdmos)
+    assert turns_by_wb.index.names == ["wb_id", "gs_id", "turn_id"]
+    for wb_id, wb in primary.iterrows():
+        expected = per_turn_metadata[(per_turn_metadata.start < wb.end) & (per_turn_metadata.end > wb.start)]
+        matches = turns_by_wb.loc[turns_by_wb.index.get_level_values("wb_id") == wb_id].droplevel("wb_id")
+        assert_frame_equal(matches, expected)

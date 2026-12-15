@@ -33,7 +33,14 @@ class GenericAggregator(BaseAggregator):
 
     This aggregator automatically detects all columns in the input DataFrame, except the duration, walking-bout ID,
     and grouping columns. It computes the mean, median, standard deviation, and 10th and 90th percentiles for each
-    default duration group: all WBs, WBs longer than 10, 30, or 60 seconds, and the 10-30 and 30-60 second groups.
+    duration group. To count each bout once, use the four ranges
+    ``t <= 10``, ``10 < t <= 30``, ``30 < t <= 60`` and ``t > 60``, where ``t`` is the duration in seconds.
+    Their counts add up to the total across all bouts with a known duration. The groups for bouts longer
+    than 10 or 30 seconds overlap these ranges.
+
+    The original Mobilise-D studies did not use the ``t <= 10`` and ``30 < t <= 60`` groups.
+    These additional groups can give a fuller picture of how outcomes vary with bout duration,
+    but have not been validated for deriving clinically relevant outcomes.
 
     Each contributing WB has equal weight. The default statistics omit NaN and infinite values per measure.
     Custom metrics receive NaN in place of either infinity. SD is sample SD (ddof=1).
@@ -48,7 +55,10 @@ class GenericAggregator(BaseAggregator):
     By default, all walking bouts belong to one recording. When grouping is enabled, supply
     ``expected_groups`` to include processed, eligible groups with zero detected walking bouts.
     The output contains the union of observed and expected groups. Groups with no contributing bouts have
-    missing values for the default statistics.
+    missing values for the default statistics. For an empty duration group, the pandas aggregations
+    ``"count"``, ``"size"`` and ``"nunique"`` return zero. Other named reductions have missing results.
+    Custom callables receive an empty Series for each group without bouts. Their return value determines
+    the result for that group. A group with bouts but no valid measurements still passes one NaN per bout.
 
     Output names combine duration group, input column and statistic using the same separators as
     ``MobilisedAggregator``. For example, ``all__rms_acc_is__p90``
@@ -107,6 +117,7 @@ class GenericAggregator(BaseAggregator):
                 "unique_wb_id_column": "wb_id",
                 "duration_filters": {
                     "all": (0, np.inf),
+                    "wb_0_10": (-np.inf, 10),
                     "wb_10_30": (10, 30),
                     "wb_10": (10, np.inf),
                     "wb_30": (30, np.inf),
@@ -214,21 +225,36 @@ class GenericAggregator(BaseAggregator):
         # Resulting column names: f"{group_name}__{col}__{metric_name}" following the convention for the primary DMOs
         filters_and_aggs = self._select_filters_and_aggregations(value_cols)
 
-        # apply aggregations
+        # Determine the groups before filtering. A duration filter can exclude all bouts of a recording.
+        if expected_index is None:
+            result_index = pd.Index(["all_wbs"])
+        else:
+            observed = data_correct_index.index.droplevel(self.unique_wb_id_column).dropna().unique()
+            result_index = self._reindex_expected_groups(pd.DataFrame(index=observed), expected_index).index
+
         aggregated_results = []
         for query, agg in filters_and_aggs:
-            internal_filtered = self.filtered_wb_dmos_.query(query) if query is not None else self.filtered_wb_dmos_
-            grouping = groupby or pd.Series("all_wbs", index=internal_filtered.index)
-            grouped = internal_filtered.groupby(grouping, observed=True)
-            aggregated_results.append(grouped.agg(**agg))
+            filtered = self.filtered_wb_dmos_.query(query) if query is not None else self.filtered_wb_dmos_
+            grouping = groupby or pd.Series("all_wbs", index=filtered.index)
+            result = filtered.groupby(grouping, observed=True).agg(**agg)
+            # Groupby skips absent groups. Only evaluate these, preserving results for all-NaN groups.
+            missing = result_index.difference(result.index, sort=False)
+            if len(missing):
+                empty = self._aggregate_empty_groups(filtered, agg, missing)
+                result = pd.concat([result, empty]) if len(result) else empty
+            aggregated_results.append(result.reindex(result_index))
         self.aggregated_data_ = pd.concat(aggregated_results, axis=1)
-        if expected_index is not None:
-            # A custom set of duration filters can exclude every bout of an observed group.
-            observed_index = data_correct_index.index.droplevel(self.unique_wb_id_column).dropna().unique()
-            self.aggregated_data_ = self._reindex_expected_groups(
-                self.aggregated_data_.reindex(observed_index), expected_index
-            )
         return self
+
+    @staticmethod
+    def _aggregate_empty_groups(data: pd.DataFrame, aggregations: dict, groups: pd.Index) -> pd.DataFrame:
+        empty_results = {}
+        for name, (column, func) in aggregations.items():
+            if callable(func):
+                empty_results[name] = [func(data[column].iloc[:0]) for _ in groups]
+            else:
+                empty_results[name] = 0 if func in {"count", "size", "nunique"} else np.nan
+        return pd.DataFrame(empty_results, index=groups)
 
     @staticmethod
     def _index_bouts(data: pd.DataFrame, index_cols: list[str]) -> pd.DataFrame:
@@ -273,6 +299,8 @@ class GenericAggregator(BaseAggregator):
         for group_name, (low, high) in duration_filters.items():
             if low == 0 and np.isinf(high):
                 query = None
+            elif np.isneginf(low):
+                query = f"{duration_col} <= {high}"
             elif np.isinf(high):
                 query = f"{duration_col} > {low}"
             else:

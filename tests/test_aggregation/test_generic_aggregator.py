@@ -158,6 +158,66 @@ class TestGenericAggregator:
         assert result.aggregated_data_.loc["all_wbs", "all__x__mean"] == 2.0
         assert all("wb_id" not in column for column in result.aggregated_data_.columns)
 
+    def test_default_duration_ranges_cover_every_bout_once(self):
+        data = pd.DataFrame({"wb_id": range(7), "duration_s": [5, 10, 11, 30, 31, 60, 61], "x": range(7)})
+        row = GenericAggregator(metrics={"n": "count"}).aggregate(data).aggregated_data_.iloc[0]
+        counts = [row[f"wb_{group}__x__n"] for group in ("0_10", "10_30", "30_60", "60")]
+        assert counts == [2, 2, 2, 1]
+        assert sum(counts) == row["all__x__n"]
+
+    def test_empty_groups_use_the_reduction_to_identify_counts(self):
+        data = pd.DataFrame({"id": [1], "wb_id": [0], "duration_s": [10.0], "x": [np.nan]})
+        result = (
+            GenericAggregator(
+                groupby=["id"],
+                duration_filters={"all": (0, np.inf), "long": (30, np.inf)},
+                metrics={
+                    "valid": "count",
+                    "rows": "size",
+                    "unique": "nunique",
+                    "count": "mean",
+                    "custom": lambda x: 7 if x.empty else None,
+                },
+            )
+            .aggregate(data, expected_groups=pd.Index([1, 2], name="id"))
+            .aggregated_data_
+        )
+        assert result.loc[1, "all__x__valid"] == 0
+        assert result.loc[1, "all__x__rows"] == 1
+        assert pd.isna(result.loc[1, "all__x__custom"])
+        for key, group in [(1, "long"), (2, "all"), (2, "long")]:
+            for metric in ("valid", "rows", "unique"):
+                assert result.loc[key, f"{group}__x__{metric}"] == 0
+            assert pd.isna(result.loc[key, f"{group}__x__count"])
+            assert result.loc[key, f"{group}__x__custom"] == 7
+
+    def test_empty_recording_calls_each_custom_metric(self):
+        data = pd.DataFrame({"wb_id": [0], "duration_s": [10.0], "x": [1.0]}).iloc[:0]
+        calls = []
+
+        def custom(x):
+            calls.append((x.name, len(x)))
+            return None
+
+        result = (
+            GenericAggregator(duration_filters={"all": (0, np.inf)}, metrics={"n": len, "custom": custom})
+            .aggregate(data)
+            .aggregated_data_
+        )
+        assert calls == [("x", 0)]
+        assert result.loc["all_wbs", "all__x__n"] == 0
+        assert pd.isna(result.loc["all_wbs", "all__x__custom"])
+
+    def test_single_recording_with_no_qualifying_bouts(self):
+        data = pd.DataFrame({"wb_id": [0], "duration_s": [10.0], "x": [1.0]})
+        result = (
+            GenericAggregator(duration_filters={"long": (30, np.inf)}, metrics={"n": "count", "mean": "mean"})
+            .aggregate(data)
+            .aggregated_data_
+        )
+        assert result.loc["all_wbs", "long__x__n"] == 0
+        assert pd.isna(result.loc["all_wbs", "long__x__mean"])
+
     def test_duration_filters_follow_mobilised_boundaries(self):
         wb_dmos = pd.DataFrame(
             {"duration_s": [10.0, 30.0, 60.0, 61.0], "x": [10.0, 30.0, 60.0, 61.0]},
