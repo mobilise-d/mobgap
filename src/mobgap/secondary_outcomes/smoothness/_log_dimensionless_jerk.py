@@ -70,7 +70,7 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     ----------
     acc_columns
         Columns for LDLJ-A. The default ``acc`` preset selects all three body-frame acceleration axes.
-        Set to None to skip acceleration.
+        Set to None to skip acceleration. Select at least one acceleration or gyroscope column.
     gyr_columns
         Columns for LDLJ-V. By default no gyroscope columns are selected. Use ``PredefinedParameters.gyr``
         for gyroscope data alone. Setting only ``gyr_columns`` adds those columns to the default acceleration axes.
@@ -135,6 +135,8 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
+        if not self.acc_columns and not self.gyr_columns:
+            raise ValueError("Select at least one column in acc_columns or gyr_columns.")
 
         out = {}
         for columns, derivative_order, sensor in (

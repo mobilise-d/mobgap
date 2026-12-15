@@ -71,7 +71,6 @@ def test_empty_strides_or_no_configured_available_axes_produce_no_outputs():
     data = pd.DataFrame({"acc_is": np.ones(100)})
     strides = pd.DataFrame({"start": [0], "end": [100]})
     for calculator, supplied in [
-        (HarmonicRatioFourier(), strides),
         (HarmonicRatioFourier(acc_columns=["acc_pa"]), strides),
         (HarmonicRatioFourier(acc_columns=["acc_is"]), strides.iloc[:0]),
     ]:

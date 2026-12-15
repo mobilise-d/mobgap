@@ -20,23 +20,15 @@ from mobgap.secondary_outcomes.stride._stride_parameter_cv import StrideParamete
 #: use ``calculator.clone().set_params(...)`` and put the configured calculator in your own mapping.
 DEFAULT_WB_SDMO_CALCULATORS: Final[Mapping[str, BaseSecondaryOutcomeCalculator]] = MappingProxyType(
     {
-        "sample_entropy": SampleEntropy(dim=2, r=0.15, acc_columns=["acc_is"]),
-        "harmonic_ratio": HarmonicRatioPeakTrough(acc_columns=["acc_is", "acc_pa"]),
+        "sample_entropy": SampleEntropy(),
+        "harmonic_ratio": HarmonicRatioPeakTrough(),
         "sd_range": StandardDeviationAndRange(),
         "log_dimensionless_jerk_acc": LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.acc),
         "log_dimensionless_jerk_gyr": LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.gyr),
         "rms_jerk_ratio": JerkRMSRatio(),
-        "freq_amp_width": SpectralPeakFeatures(acc_columns=["acc_is", "acc_ml", "acc_pa"]),
+        "freq_amp_width": SpectralPeakFeatures(),
         "regularity_symmetry": GaitRegularityAndSymmetry(),
-        "rms": RootMeanSquare(acc_columns=["acc_is", "acc_ml", "acc_pa"], gyr_columns=["gyr_is", "gyr_ml", "gyr_pa"]),
-        "stride_level": StrideParameterCV(
-            stride_list_columns=[
-                "stride_length_m",
-                "stride_duration_s",
-                "cadence_spm",
-                "walking_speed_mps",
-                "speed_mps",
-            ]
-        ),
+        "rms": RootMeanSquare(),
+        "stride_level": StrideParameterCV(),
     }
 )

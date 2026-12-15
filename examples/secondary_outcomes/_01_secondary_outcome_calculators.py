@@ -73,12 +73,10 @@ data_in_wb_bf.head()
 # the instance and pass the data to the action method. For secondary outcomes
 # this method is called ``calculate``. We'll start with the root mean square
 # (RMS) of the acceleration and angular velocity. All we need for this is
-# the signal itself. Let's select all three axes of both sensors.
+# the signal itself. By default we get all three axes of both sensors.
 from mobgap.secondary_outcomes import RootMeanSquare
 
-acc_columns = ["acc_is", "acc_ml", "acc_pa"]
-gyr_columns = ["gyr_is", "gyr_ml", "gyr_pa"]
-rms = RootMeanSquare(acc_columns=acc_columns, gyr_columns=gyr_columns)
+rms = RootMeanSquare()
 rms.calculate(data_in_wb_bf)
 rms.signal_based_parameters_
 
@@ -94,7 +92,7 @@ rms.signal_based_parameters_["rms_acc_ml"]
 # before computing the RMS. This also explains why the vertical RMS is so much
 # smaller than the acceleration due to gravity.
 #
-# If you only need the vertical component, you can set ``acc_columns=["acc_is"]``.
+# For vertical acceleration alone, use ``RootMeanSquare(acc_columns=["acc_is"], gyr_columns=None)``.
 # Keep all three acceleration axes if you also want the total and the ratios.
 # For example, ``rms_ratio_acc_ml`` is ``rms_acc_ml`` divided by ``rms_total_acc``.
 #
@@ -133,7 +131,7 @@ regularity_symmetry.signal_based_parameters_
 # We can also look at the dominant frequency of each acceleration signal.
 from mobgap.secondary_outcomes import SpectralPeakFeatures
 
-frequency_amplitude = SpectralPeakFeatures(acc_columns=acc_columns)
+frequency_amplitude = SpectralPeakFeatures()
 frequency_amplitude.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
 frequency_amplitude.signal_based_parameters_
 

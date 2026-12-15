@@ -22,6 +22,10 @@ class TestMetaTurnKinematics(TestAlgorithmMixin):
 
 
 class TestTurnKinematics:
+    def test_missing_yaw_explains_required_column(self):
+        with pytest.raises(ValueError, match="gyr_is.*body-frame"):
+            TurnKinematics().calculate(pd.DataFrame({"gyr_z": [1.0]}), sampling_rate_hz=100)
+
     def test_empty_window_returns_empty_series(self):
         result = TurnKinematics().calculate(pd.DataFrame({"gyr_is": []}), sampling_rate_hz=100)
         pd.testing.assert_series_equal(result.signal_based_parameters_, pd.Series(dtype=float))

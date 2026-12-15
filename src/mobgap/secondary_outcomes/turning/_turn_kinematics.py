@@ -62,12 +62,21 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
         %(sampling_rate_param)s
 
         %(calculate_return)s
+
+        Raises
+        ------
+        ValueError
+            If a nonempty turn window lacks the body-frame yaw rate column ``gyr_is``.
         """
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
-        if data.empty:
+        if data.index.empty:
             return self
+        if "gyr_is" not in data:
+            raise ValueError(
+                "TurnKinematics requires the vertical angular velocity column 'gyr_is' in body-frame data."
+            )
         yaw = data["gyr_is"].to_numpy()
         columns = [col for col in BF_GYR_COLS if col in data]
         scores, norm = _log_dimensionless_jerk(

@@ -1,5 +1,6 @@
 """SampleEntropy calculation for one prepared window."""
 
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import numpy as np
@@ -48,7 +49,8 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         the sequence length that will be used for calculating the sample entropy. For gait dim=2 often used [1].
     r
         used for defining similarity between two sequences. Set to 0.15 as default in the original implementation.
-    %(acc_columns_para)s
+    acc_columns
+        Select at least one acceleration column. The default uses ``acc_is``.
     min_duration_s
         Minimum input duration in seconds, checked before resampling. Windows with a duration
         (``len(data) / sampling_rate_hz``) at or below this threshold return NaN for each available axis.
@@ -73,7 +75,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         *,
         dim: int = 2,
         r: float = 0.15,
-        acc_columns: Optional[list[str]] = None,
+        acc_columns: Optional[Sequence[str]] = ("acc_is",),
         min_duration_s: float = 4.0,
         internal_sampling_rate_hz: float = 50.0,
     ) -> None:
@@ -99,7 +101,9 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
-        acc_columns = [c for c in self.acc_columns or [] if c in data.columns]
+        if not self.acc_columns:
+            raise ValueError("Select at least one acceleration column in acc_columns.")
+        acc_columns = [c for c in self.acc_columns if c in data.columns]
         if not acc_columns:
             return self
         dim = self.dim

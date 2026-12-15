@@ -35,10 +35,9 @@ class TestStrideParameterCV:
             pd.Series({"cv_stride_duration_s": 50.0, "cv_stride_length_m": 50.0, "cv_cadence_spm": 0.0}),
         )
 
-    def test_no_columns(self):
-        algo = StrideParameterCV(stride_list_columns=None)
-        result = algo.calculate(pd.DataFrame(), stride_list=pd.DataFrame())
-        assert result is algo
+    def test_too_few_strides_warns(self):
+        with pytest.warns(UserWarning, match="at least two strides"):
+            result = StrideParameterCV().calculate(pd.DataFrame(), stride_list=pd.DataFrame({"cadence_spm": [90]}))
         assert result.signal_based_parameters_.empty
 
     def test_missing_columns_warns(self):

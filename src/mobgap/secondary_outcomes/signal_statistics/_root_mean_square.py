@@ -1,12 +1,14 @@
 """RootMeanSquare calculation for one prepared window."""
 
 import warnings
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
 
 from mobgap._utils_internal.misc import timed_action_method
+from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -33,7 +35,8 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
     ----------
     %(acc_columns_para)s
     gyr_columns
-        Name of the gyroscope columns to compute per-axis RMS for.
+        Gyroscope columns for per-axis RMS. Both sensors default to all three body-frame axes.
+        Set either selection to None to omit that sensor. At least one column must be selected.
 
     Other Parameters
     ----------------
@@ -48,8 +51,8 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
 
     def __init__(
         self,
-        acc_columns: Optional[list[str]] = None,
-        gyr_columns: Optional[list[str]] = None,
+        acc_columns: Optional[Sequence[str]] = tuple(BF_ACC_COLS),
+        gyr_columns: Optional[Sequence[str]] = tuple(BF_GYR_COLS),
     ) -> None:
         self.acc_columns = acc_columns
         self.gyr_columns = gyr_columns
@@ -67,6 +70,8 @@ class RootMeanSquare(BaseSecondaryOutcomeCalculator):
         """
         self.data = data
         self.signal_based_parameters_ = pd.Series(dtype=float)
+        if not self.acc_columns and not self.gyr_columns:
+            raise ValueError("Select at least one column in acc_columns or gyr_columns.")
         acc_columns = [c for c in (self.acc_columns or []) if c in data.columns]
         gyr_columns = [c for c in (self.gyr_columns or []) if c in data.columns]
         if not acc_columns and not gyr_columns:

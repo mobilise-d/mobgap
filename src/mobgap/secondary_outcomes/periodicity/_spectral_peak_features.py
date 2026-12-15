@@ -1,5 +1,6 @@
 """SpectralPeakFeatures calculation for one prepared window."""
 
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import numpy as np
@@ -7,6 +8,7 @@ import pandas as pd
 from scipy.signal import find_peaks, welch
 
 from mobgap._utils_internal.misc import timed_action_method
+from mobgap.consts import BF_ACC_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -20,7 +22,8 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
 
     Parameters
     ----------
-    %(acc_columns_para)s
+    acc_columns
+        Select at least one acceleration column. The default uses all three body-frame acceleration axes.
     freq_band_is
         Inclusive search band in Hz for vertical acceleration, default (0.4, 3.1).
     freq_band_ml
@@ -73,7 +76,7 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
 
     def __init__(
         self,
-        acc_columns: Optional[list[str]] = None,
+        acc_columns: Optional[Sequence[str]] = tuple(BF_ACC_COLS),
         freq_band_is: tuple[float, float] = (0.4, 3.1),
         freq_band_ml: tuple[float, float] = (0.15, 1.6),
         freq_band_pa: tuple[float, float] = (0.4, 3.1),
@@ -99,10 +102,14 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
+        if not self.acc_columns:
+            raise ValueError("Select at least one acceleration column in acc_columns.")
+        if not set(self.acc_columns).intersection(BF_ACC_COLS):
+            raise ValueError("Select at least one of acc_is, acc_ml or acc_pa in acc_columns.")
         results = {}
         for axis, band in (("is", self.freq_band_is), ("ml", self.freq_band_ml), ("pa", self.freq_band_pa)):
             column = f"acc_{axis}"
-            if column not in (self.acc_columns or []) or column not in data.columns:
+            if column not in self.acc_columns or column not in data.columns:
                 continue
             values = data[column]
             amplitude, frequency, width = np.nan, np.nan, np.nan

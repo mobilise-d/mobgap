@@ -67,15 +67,6 @@ class TestLogDimensionlessJerk:
     def test_default_is_acceleration_preset(self):
         assert LogDimensionlessJerk().get_params() == LogDimensionlessJerk.PredefinedParameters.acc
 
-    def test_no_columns_returns_empty(self):
-        algo = LogDimensionlessJerk(acc_columns=None)
-        data = pd.DataFrame(
-            np.random.default_rng(3).standard_normal((300, 3)),
-            columns=["acc_is", "acc_ml", "acc_pa"],
-        )
-        result = algo.calculate(data, sampling_rate_hz=100.0)
-        assert result.signal_based_parameters_.empty
-
     def test_ldlj_is_scale_invariant(self):
         sampling_rate_hz = 10.0
         time = np.arange(11) / sampling_rate_hz

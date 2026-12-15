@@ -1,11 +1,13 @@
 """Harmonic ratio from per-stride Fourier coefficients."""
 
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import numpy as np
 import pandas as pd
 
 from mobgap._utils_internal.misc import timed_action_method
+from mobgap.consts import BF_ACC_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
 
 
@@ -43,7 +45,8 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
 
     Parameters
     ----------
-    %(acc_columns_para)s
+    acc_columns
+        Select at least one acceleration column. The default uses all three body-frame acceleration axes.
 
     Other Parameters
     ----------------
@@ -68,7 +71,7 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
        https://doi.org/10.1016/j.jbiomech.2012.12.008
     """
 
-    def __init__(self, *, acc_columns: Optional[list[str]] = None) -> None:
+    def __init__(self, *, acc_columns: Optional[Sequence[str]] = tuple(BF_ACC_COLS)) -> None:
         self.acc_columns = acc_columns
 
     @timed_action_method
@@ -90,10 +93,12 @@ class HarmonicRatioFourier(BaseSecondaryOutcomeCalculator):
         self.stride_list = stride_list
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
+        if not self.acc_columns:
+            raise ValueError("Select at least one acceleration column in acc_columns.")
         if stride_list is None or stride_list.empty:
             return self
         results = {}
-        for column in self.acc_columns or []:
+        for column in self.acc_columns:
             if column not in data.columns:
                 continue
             signal = data[column].to_numpy(dtype=float)

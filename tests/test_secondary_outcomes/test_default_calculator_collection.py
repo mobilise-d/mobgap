@@ -6,6 +6,13 @@ from mobgap.secondary_outcomes import (
     DEFAULT_WB_SDMO_CALCULATORS,
     GaitRegularityAndSymmetry,
     GaitRegularityAndSymmetryTruncatedMean,
+    HarmonicRatioFourier,
+    HarmonicRatioPeakTrough,
+    LogDimensionlessJerk,
+    RootMeanSquare,
+    SampleEntropy,
+    SpectralPeakFeatures,
+    StrideParameterCV,
 )
 from mobgap.utils.conversions import to_body_frame
 
@@ -58,3 +65,26 @@ class TestDefaultCalculatorCollectionRegression:
             snapshot.assert_match(
                 result.droplevel("algorithm").to_frame().T.rename_axis(columns=None), name=snapshot_name
             )
+
+
+@pytest.mark.parametrize(
+    "calculator,columns",
+    [
+        (SampleEntropy, ["acc_columns"]),
+        (SpectralPeakFeatures, ["acc_columns"]),
+        (HarmonicRatioFourier, ["acc_columns"]),
+        (HarmonicRatioPeakTrough, ["acc_columns"]),
+        (RootMeanSquare, ["acc_columns", "gyr_columns"]),
+        (LogDimensionlessJerk, ["acc_columns", "gyr_columns"]),
+        (StrideParameterCV, ["stride_list_columns"]),
+    ],
+)
+def test_default_columns_and_empty_selection(calculator, columns, example_walking_bout):
+    data, strides, _, fs = example_walking_bout
+    algo = calculator()
+    assert not algo.calculate(data, stride_list=strides, sampling_rate_hz=fs).signal_based_parameters_.empty
+
+    for selection in (None, []):
+        algo.set_params(**dict.fromkeys(columns, selection))
+        with pytest.raises(ValueError, match=columns[0]):
+            algo.calculate(data, stride_list=strides, sampling_rate_hz=fs)

@@ -1,6 +1,7 @@
 """HarmonicRatioPeakTrough calculation for one prepared window."""
 
 import warnings
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import numpy as np
@@ -34,7 +35,8 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
 
     Parameters
     ----------
-    %(acc_columns_para)s
+    acc_columns
+        Select at least one acceleration column. The default uses ``acc_is`` and ``acc_pa``.
 
     Other Parameters
     ----------------
@@ -76,7 +78,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
     def __init__(
         self,
         *,
-        acc_columns: Optional[list[str]] = None,
+        acc_columns: Optional[Sequence[str]] = ("acc_is", "acc_pa"),
     ) -> None:
         self.acc_columns = acc_columns
 
@@ -104,9 +106,11 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
         self.stride_list = stride_list
         self.sampling_rate_hz = sampling_rate_hz
         self.signal_based_parameters_ = pd.Series(dtype=float)
+        if not self.acc_columns:
+            raise ValueError("Select at least one acceleration column in acc_columns.")
         if stride_list is None or stride_list.empty:
             return self
-        acc_columns = [c for c in self.acc_columns or [] if c in data.columns]
+        acc_columns = [c for c in self.acc_columns if c in data.columns]
         hr_results = {}
         if not acc_columns:
             return self

@@ -1,6 +1,7 @@
 """StrideParameterCV calculation for one prepared window."""
 
 import warnings
+from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
@@ -24,6 +25,9 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
     the population standard deviation (``ddof=0``, the :func:`numpy.std` default). The two differ by a factor of
     :math:`\sqrt{n/(n-1)}`, and get closer as n grows.
 
+    Missing values are skipped independently for each parameter. If fewer than two values remain, the
+    sample standard deviation and CV are NaN. A zero mean with nonzero variation gives an infinite CV.
+
     The pipeline pools retained strides from both feet. Cadence, stride length and speed are processed per-second
     estimates mapped to strides. Their CV describes variability of those mapped estimates, not direct stride-to-stride
     variability; interpolation and processing can suppress or alter it. Stride duration instead comes from same-foot
@@ -34,7 +38,8 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
     Parameters
     ----------
     stride_list_columns
-        Name of the columns in the ``stride_list`` for which parameters will be calculated.
+        Stride parameters to summarise. By default, use the available stride length, duration, cadence and
+        speed columns. Select at least one column. Fewer than two strides give a warning and an empty Series.
 
     Other Parameters
     ----------------
@@ -50,7 +55,13 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
 
     def __init__(
         self,
-        stride_list_columns: Optional[list[str]] = None,
+        stride_list_columns: Optional[Sequence[str]] = (
+            "stride_length_m",
+            "stride_duration_s",
+            "cadence_spm",
+            "walking_speed_mps",
+            "speed_mps",
+        ),
     ) -> None:
         self.stride_list_columns = stride_list_columns
 
@@ -70,10 +81,12 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
         self.data = data
         self.stride_list = stride_list
         self.signal_based_parameters_ = pd.Series(dtype=float)
-        if stride_list is None or stride_list.empty or len(stride_list) < 2 or self.stride_list_columns is None:
+        if not self.stride_list_columns:
+            raise ValueError("Select at least one stride parameter in stride_list_columns.")
+        if stride_list is None or len(stride_list) < 2:
             warnings.warn(
-                "Stride-level SDMOs are not calculated because stride list is not valid.",
-                stacklevel=1,
+                "StrideParameterCV requires at least two strides.",
+                stacklevel=2,
             )
             return self
         cols = self.stride_list_columns
@@ -81,7 +94,7 @@ class StrideParameterCV(BaseSecondaryOutcomeCalculator):
         if not available_cols:
             warnings.warn(
                 f"Stride-level SDMOs are not calculated. None of {cols} is available in the stride list.",
-                stacklevel=1,
+                stacklevel=2,
             )
             return self
         cv = 100 * stride_list[available_cols].std() / stride_list[available_cols].mean()
