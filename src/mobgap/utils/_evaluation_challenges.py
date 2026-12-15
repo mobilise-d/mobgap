@@ -61,8 +61,9 @@ class Evaluation(Algorithm, Generic[T]):
         Dictionary with all results of the validation.
         The results are returned by :func:`~tpcp.validate.validate`.
         You can control what information is provided via ``validate_paras``.
-    _timing_
-        Internal timing metadata retained for the optional ``timings.json`` export, including on cached runs.
+    perf_
+        Start and end times and elapsed seconds (``runtime_s``) for :func:`~tpcp.validate.validate`.
+        Cached results retain the timing of the original run.
 
     """
 
@@ -74,7 +75,7 @@ class Evaluation(Algorithm, Generic[T]):
     pipeline: T
 
     results_: dict
-    _timing_: MeasureTimeResults
+    perf_: MeasureTimeResults
 
     def __init__(
         self,
@@ -114,7 +115,7 @@ class Evaluation(Algorithm, Generic[T]):
                 **(self.validate_paras or {}),
             )
 
-        self._timing_ = timing_results
+        self.perf_ = timing_results
         return self
 
     def get_single_results_as_df(self, columns: Optional[list[str]] = None) -> pd.DataFrame:
@@ -243,8 +244,9 @@ class EvaluationCV(Algorithm, Generic[T]):
         Dictionary with all results of the cross-validation.
         The results are returned by :func:`~tpcp.validate.cross_validate`.
         You can control what information is provided via ``cv_params``.
-    _timing_
-        Internal timing metadata retained for the optional ``timings.json`` export, including on cached runs.
+    perf_
+        Start and end times and elapsed seconds (``runtime_s``) for :func:`~tpcp.validate.cross_validate`.
+        Cached results retain the timing of the original run.
 
     """
 
@@ -258,7 +260,7 @@ class EvaluationCV(Algorithm, Generic[T]):
     optimizer: BaseOptimize[T, BaseGaitDatasetWithReference]
 
     results_: dict
-    _timing_: MeasureTimeResults
+    perf_: MeasureTimeResults
 
     def __init__(
         self,
@@ -319,7 +321,7 @@ class EvaluationCV(Algorithm, Generic[T]):
                 **(self.cv_params or {}),
             )
 
-        self._timing_ = timing_results
+        self.perf_ = timing_results
         return self
 
     def get_single_results_as_df(
@@ -463,7 +465,7 @@ def save_evaluation_results(
         If set to False (default), no raw results are stored.
         If set to True, all raw results are stored.
     include_non_stable_results
-        If True, write the start time, end time and elapsed seconds for the whole evaluation to
+        If True, write the evaluation timing from ``eval_obj.perf_`` to
         ``timings.json``. Per-datapoint and aggregated ``runtime_s`` scores are always omitted from the CSV files.
     """
     folder = base_path / condition / name
@@ -493,7 +495,7 @@ def save_evaluation_results(
 
     # Save timings
     if include_non_stable_results:
-        (folder / "timings.json").write_text(json.dumps(eval_obj._timing_, indent=2), encoding="utf-8", newline="\n")
+        (folder / "timings.json").write_text(json.dumps(eval_obj.perf_, indent=2), encoding="utf-8", newline="\n")
 
 
 __all__ = ["Evaluation", "EvaluationCV", "save_evaluation_results"]

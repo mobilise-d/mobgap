@@ -76,4 +76,4 @@ def test_cached_evaluation_timing_export(tmp_path, evaluation_class):
         "end_datetime_utc_timestamp",
     }
     assert timing["runtime_s"] >= 0
-    assert not hasattr(evaluation, "perf_")
+    assert timing == evaluation.perf_

@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- **Automatic action timing removed.** Detectors, pipelines, `Evaluation` and `EvaluationCV` no longer expose `perf_`.
+- **Automatic action timing removed.** Detectors and pipelines no longer expose `perf_`.
   Remove `%(perf_)s` from subclass docstrings using `base_gsd_docfiller` or `mobilised_pipeline_docfiller`.
   Leaving the placeholder in place raises `KeyError` when the class is defined.
   Wrap calls in `with tpcp.misc.measure_time() as timing:` and read `timing["runtime_s"]` afterwards.
@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The gait sequence, initial contact and wear-time scorers report `runtime_s` for the whole
   `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks.
   Previously, gait sequence scoring timed detection alone and initial contact scoring timed `run`
-  without the surrounding safety checks. `save_evaluation_results` still writes
+  without the surrounding safety checks. `Evaluation` and `EvaluationCV` retain `perf_` for the whole evaluation.
+  `save_evaluation_results` still writes
   `timings.json` with `include_non_stable_results=True`.
   (https://github.com/mobilise-d/mobgap/pull/299)
 
