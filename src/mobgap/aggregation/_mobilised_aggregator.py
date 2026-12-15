@@ -25,16 +25,7 @@ def _coefficient_of_variation(x: pd.Series) -> float:
 
 @base_aggregator_docfiller
 class MobilisedAggregator(BaseAggregator):
-    """Implementation of the aggregation algorithm utilized in Mobilise-D.
-
-    Aggregate walking bouts by duration. To count each bout once, use the four ranges
-    ``t <= 10``, ``10 < t <= 30``, ``30 < t <= 60`` and ``t > 60``, where ``t`` is the duration in seconds.
-    Their counts add up to the total across all bouts with a known duration. The groups for bouts longer
-    than 10 or 30 seconds overlap these ranges.
-
-    The original Mobilise-D studies did not use the ``t <= 10`` and ``30 < t <= 60`` groups.
-    These additional groups can give a fuller picture of how outcomes vary with bout duration,
-    but have not been validated for deriving clinically relevant outcomes.
+    """Aggregate digital mobility outcomes by walking bout duration.
 
     If a duration group contains no bouts, its count is zero and its gait measures are missing.
 
@@ -186,6 +177,15 @@ class MobilisedAggregator(BaseAggregator):
 
     Notes
     -----
+    To count each bout once, use the four ranges
+    ``t <= 10``, ``10 < t <= 30``, ``30 < t <= 60`` and ``t > 60``, where ``t`` is the duration in seconds.
+    Their counts add up to the total across all bouts with a known duration. The groups for bouts longer
+    than 10 or 30 seconds overlap these ranges.
+
+    The original Mobilise-D studies did not use the ``t <= 10`` and ``30 < t <= 60`` groups.
+    These additional groups can give a fuller picture of how outcomes vary with bout duration,
+    but have not been validated for deriving clinically relevant outcomes.
+
     For measures shared with the original Mobilise-D R script, ``use_original_names=True`` gives analogous
     outputs with three exceptions.
     Values are not rounded to 3 decimal places, stride length values are not converted to cm, and variance values are
