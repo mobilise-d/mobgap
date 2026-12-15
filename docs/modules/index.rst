@@ -21,6 +21,7 @@ This is the API Reference for ``mobgap``.
     walking_speed
     wba
     aggregation
+    clinical_dmos
     secondary_outcomes
     orientation_estimation
     data_transform

@@ -6,7 +6,6 @@ import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
-from mobgap.utils._groupby import normalize_expected_groups, reindex_expected_groups
 
 base_aggregator_docfiller = make_filldoc(
     {
@@ -69,8 +68,9 @@ class BaseAggregator(Algorithm):
     The method should then return the instance of the class, with the ``aggregated_data_`` attribute set to the
     calculated aggregations.
     Subclasses should require ``expected_groups`` whenever grouping is enabled so processed groups with zero detected
-    walking bouts remain present in ``aggregated_data_`` (see ``_normalize_expected_groups`` and
-    ``_reindex_expected_groups`` for shared helpers).
+    walking bouts remain present in ``aggregated_data_``.
+    Use :func:`~mobgap.utils.df_operations.normalize_expected_groups`
+    and :func:`~mobgap.utils.df_operations.reindex_expected_groups` to validate and align these groups.
 
     We allow that subclasses specify further parameters for the aggregate methods (hence, this baseclass supports
     ``**kwargs``).
@@ -118,9 +118,6 @@ class BaseAggregator(Algorithm):
         %(aggregate_return)s
         """
         raise NotImplementedError
-
-    _normalize_expected_groups = staticmethod(normalize_expected_groups)
-    _reindex_expected_groups = staticmethod(reindex_expected_groups)
 
 
 __all__ = ["BaseAggregator", "base_aggregator_docfiller"]

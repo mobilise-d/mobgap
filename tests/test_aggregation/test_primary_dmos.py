@@ -8,8 +8,8 @@ from pandas._testing import assert_frame_equal
 from mobgap import PROJECT_ROOT
 from mobgap.aggregation import DmoAggregator
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
-from mobgap.aggregation.clinical_dmos import select_dmo_outcomes, to_legacy_mobilised_format
-from mobgap.utils.df_operations import flatten_multiindex
+from mobgap.clinical_dmos import select_dmo_outcomes, to_legacy_mobilised_format
+from mobgap.utils.df_operations import flatten_multiindex, normalize_expected_groups, reindex_expected_groups
 
 DAILY_GROUPS = ("visit_type", "participant_id", "measurement_date")
 
@@ -514,7 +514,7 @@ class TestDmoAggregator:
 
 
 class TestBaseAggregator:
-    def test_expected_groups_interface_and_subclass_helpers(self):
+    def test_expected_groups_interface_and_public_helpers(self):
         sig = inspect.signature(BaseAggregator.aggregate)
         assert "expected_groups" in sig.parameters
         assert sig.parameters["expected_groups"].default is None
@@ -539,10 +539,10 @@ class TestBaseAggregator:
             def aggregate(self, wb_dmos: pd.DataFrame, *, expected_groups=None, **_):
                 self.wb_dmos = wb_dmos
                 self.expected_groups = expected_groups
-                expected_index = self._normalize_expected_groups(expected_groups, self.groupby)
+                expected_index = normalize_expected_groups(expected_groups, self.groupby)
                 agg = wb_dmos.groupby(self.groupby).agg(wb_count=("duration_s", "count"))
                 if expected_index is not None:
-                    agg = self._reindex_expected_groups(agg, expected_index)
+                    agg = reindex_expected_groups(agg, expected_index)
                     agg["wb_count"] = agg["wb_count"].fillna(0).astype("Int64")
                 self.aggregated_data_ = agg
                 return self
@@ -556,9 +556,8 @@ class TestBaseAggregator:
         assert list(result.aggregated_data_.index) == ["2023-01-01", "2023-01-02"]
         assert list(result.aggregated_data_["wb_count"]) == [1, 0]
 
-        # Sequence (e.g., tuple) groupby is also supported by _normalize_expected_groups
-        normalized = BaseAggregator._normalize_expected_groups(expected, ("day",))
-        assert normalized.equals(expected)
+        for groupby in ("day", ("day",)):
+            assert normalize_expected_groups(expected, groupby).equals(expected)
 
 
 def test_turning_percentage_weighted_by_valid_duration():

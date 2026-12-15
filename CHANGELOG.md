@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
-  Choose `primary` (default) or `secondary` from `DmoAggregator.PredefinedParameters`. Both assume a single
-  recording. Pass `groupby` explicitly to summarize separate recordings or days.
+  Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
+  Both assume a single recording. Pass `groupby` explicitly to summarize separate recordings or days.
   Walking time is in seconds. Use `df.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)`
   for the complete original outcome set with short names and walking time in minutes.
   Use `df.pipe(flatten_multiindex)` for flat descriptive labels with explicit statistic names.
@@ -22,13 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
+  Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use
+  `normalize_expected_groups` and `reindex_expected_groups` to retain groups without observations.
   Use `iter_bins` for overlapping intervals,
   `select` for column selection and `flatten_multiindex` to combine named levels.
   (https://github.com/mobilise-d/mobgap/pull/301)
 
-- Use `DmoAggregator` to summarize primary or secondary outcomes for a single recording or multiple days.
-  Select the original or extended Mobilise-D outcomes with `select_dmo_outcomes`. Convert the complete
-  original selection to short column names and walking time in minutes with `to_legacy_mobilised_format`.
+- Use `DmoAggregator` to summarize primary or sensor-based outcomes for a single recording or multiple days.
+  In `mobgap.clinical_dmos`, use `select_dmo_outcomes` to select the original or extended Mobilise-D outcomes.
+  Convert the complete original selection to short column names and walking time in minutes with
+  `to_legacy_mobilised_format`.
   (https://github.com/mobilise-d/mobgap/pull/301)
 
 - Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.

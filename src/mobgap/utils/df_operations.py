@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from tpcp.misc import WarningErrorContext, iter_with_warning_error_context, warning_error_context
 
-from mobgap.utils._groupby import group_index, normalize_expected_groups
+from mobgap.utils._groupby import group_index, normalize_expected_groups, reindex_expected_groups
 
 
 def _get_group_with_empty_fallback(
@@ -991,5 +991,7 @@ __all__ = [
     "flatten_multiindex",
     "iter_bins",
     "multilevel_groupby_apply_merge",
+    "normalize_expected_groups",
+    "reindex_expected_groups",
     "select",
 ]

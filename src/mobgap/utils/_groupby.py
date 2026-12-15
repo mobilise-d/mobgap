@@ -11,12 +11,18 @@ def normalize_expected_groups(
     expected_groups: Optional[pd.Index],
     groupby: Optional[Sequence[str]],
 ) -> Optional[pd.Index]:
+    """Validate expected group labels and return a unique index.
+
+    Pass an Index for a single grouping key or a MultiIndex for several keys.
+    Level names must match the grouping keys in order. Missing labels are rejected.
+    With grouping disabled, pass None for both arguments.
+    """
     if not groupby:
         if expected_groups is not None:
             raise ValueError("`expected_groups` can only be used when `groupby` is set.")
         return None
 
-    groupby_list = list(groupby)
+    groupby_list = [groupby] if isinstance(groupby, str) else list(groupby)
 
     if expected_groups is None:
         raise ValueError(
@@ -89,4 +95,9 @@ def group_index(observed: pd.Index, expected: pd.Index) -> pd.Index:
 
 
 def reindex_expected_groups(aggregated_data: pd.DataFrame, expected_index: pd.Index) -> pd.DataFrame:
+    """Keep observed groups and add missing expected groups with null values.
+
+    Use the result of :func:`normalize_expected_groups` as the expected index.
+    Fill values such as zero for counts after reindexing.
+    """
     return aggregated_data.reindex(group_index(aggregated_data.index, expected_index))

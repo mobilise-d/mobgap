@@ -91,11 +91,13 @@ daily_agg.aggregate(
 )
 
 # %%
-# The original Mobilise-D studies did not use the additional groups up to
-# 10 seconds and over 30 and up to 60 seconds. These groups can help explore
-# duration effects but have not been validated for clinical outcomes.
-# Exclude them here to reproduce the original CVS aggregation.
-from mobgap.aggregation.clinical_dmos import (
+# The default aggregator calculates a broad set of summaries for each
+# duration bin. Clinical relevance has not been established for every
+# combination. To reproduce the CVS analysis, select the original Mobilise-D
+# outcomes and restore the short column names. The conversion expresses
+# total walking time in minutes. We then convert stride lengths from metres
+# to centimetres for the CVS export.
+from mobgap.clinical_dmos import (
     select_dmo_outcomes,
     to_legacy_mobilised_format,
 )
@@ -107,7 +109,7 @@ agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)
 
 # %%
-# Further, we express the variance parameters in "%".
+# Express coefficients of variation as percentages.
 agg_values[
     [
         "wbdur_all_var",

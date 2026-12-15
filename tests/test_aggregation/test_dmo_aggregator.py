@@ -3,7 +3,7 @@ import pytest
 from tpcp.testing import TestAlgorithmMixin
 
 from mobgap.aggregation import DmoAggregator, get_default_dmo_aggregations
-from mobgap.aggregation.clinical_dmos import DMO_OUTCOME_SETS, select_dmo_outcomes, to_legacy_mobilised_format
+from mobgap.clinical_dmos import DMO_OUTCOME_SETS, select_dmo_outcomes, to_legacy_mobilised_format
 from mobgap.utils.df_operations import CustomOperation, flatten_multiindex
 
 
@@ -82,7 +82,7 @@ def test_custom_factory_and_bins(bouts):
     assert DmoAggregator(aggregations=[]).aggregate(bouts).aggregated_data_.shape == (1, 0)
 
 
-@pytest.mark.parametrize("kind", ["primary", "secondary"])
+@pytest.mark.parametrize("kind", ["primary_outcomes", "sensor_based_outcomes"])
 def test_grouped(bouts, kind):
     params = getattr(DmoAggregator.PredefinedParameters, kind)
     groups = ["visit_type", "participant_id", "measurement_date"]
@@ -92,7 +92,7 @@ def test_grouped(bouts, kind):
     assert result.index.tolist() == [("T1", "p", 1), ("T1", "p", 2)]
     assert result["wb_all", "", "count"].tolist() == [4, 0]
     assert pd.isna(result["wb_60", "walking_speed_mps", "mean"].iloc[1])
-    assert (("wb_all", "extra", "mean") in result) == (kind == "secondary")
+    assert (("wb_all", "extra", "mean") in result) == (kind == "sensor_based_outcomes")
     empty = DmoAggregator(groupby=groups, **params).aggregate(data.iloc[:0], expected_groups=expected).aggregated_data_
     pd.testing.assert_frame_equal(empty, result.iloc[1:], check_dtype=False)
 
@@ -133,7 +133,7 @@ def test_cvs_measurement_mask_preserves_metadata():
     assert agg.filtered_wb_dmos_["site"].notna().any()
 
 
-@pytest.mark.parametrize("kind", ["primary", "secondary"])
+@pytest.mark.parametrize("kind", ["primary_outcomes", "sensor_based_outcomes"])
 def test_presets_leave_grouping_to_the_caller(bouts, kind):
     params = getattr(DmoAggregator.PredefinedParameters, kind)
     first = DmoAggregator(**params)

@@ -14,7 +14,13 @@ from tpcp.misc import classproperty, set_defaults
 
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
 from mobgap.utils._groupby import group_index
-from mobgap.utils.df_operations import BinBounds, CustomOperation, apply_aggregations, iter_bins
+from mobgap.utils.df_operations import (
+    BinBounds,
+    CustomOperation,
+    apply_aggregations,
+    iter_bins,
+    normalize_expected_groups,
+)
 
 Reduction = str | Callable
 Aggregation = tuple[str, Reduction | list[Reduction] | None] | CustomOperation
@@ -204,11 +210,11 @@ def _normalize_summary(frame: pd.DataFrame, dtypes: dict) -> pd.DataFrame:
 class DmoAggregator(BaseAggregator):
     """Summarize each configured walking-bout outcome in each duration bin.
 
-    Choose ``primary`` (default) or ``secondary`` from ``PredefinedParameters``.
+    Choose ``primary_outcomes`` (default) or ``sensor_based_outcomes`` from ``PredefinedParameters``.
     Both treat the input as a single recording. To aggregate multiple recordings,
     pass ``groupby`` to the constructor and ``expected_groups`` to ``aggregate``.
     Additional summaries and duration bins are exploratory. Use the selections in
-    :mod:`mobgap.aggregation.clinical_dmos` to reproduce a particular outcome set.
+    :mod:`mobgap.clinical_dmos` to reproduce a particular outcome set.
 
     Parameters
     ----------
@@ -246,14 +252,14 @@ class DmoAggregator(BaseAggregator):
 
     class PredefinedParameters:
         @classproperty
-        def primary(cls) -> MappingProxyType:  # noqa: N805
+        def primary_outcomes(cls) -> MappingProxyType:  # noqa: N805
             return _preset(get_default_dmo_aggregations)
 
         @classproperty
-        def secondary(cls) -> MappingProxyType:  # noqa: N805
+        def sensor_based_outcomes(cls) -> MappingProxyType:  # noqa: N805
             return _preset(get_default_sdmo_aggregations)
 
-    @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.primary.items()})
+    @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.primary_outcomes.items()})
     def __init__(
         self,
         groupby: Sequence[str] | None = None,
@@ -289,7 +295,7 @@ class DmoAggregator(BaseAggregator):
         self.wb_dmos_mask = wb_dmos_mask
         self.expected_groups = expected_groups
         groups = [self.groupby] if isinstance(self.groupby, str) else list(self.groupby or [])
-        expected = self._normalize_expected_groups(expected_groups, groups)
+        expected = normalize_expected_groups(expected_groups, groups)
         keys = [*groups, self.unique_wb_id_column]
         if not set(groups).issubset(set(wb_dmos.columns).union(wb_dmos.index.names)):
             raise ValueError(f"Not all groupby columns {groups} found in the passed dataframe.")

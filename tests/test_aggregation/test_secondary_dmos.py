@@ -44,16 +44,16 @@ class TestMetaDmoAggregator(TestAlgorithmMixin):
 
     @pytest.fixture
     def after_action_instance(self, example_sdmo_data, expected_groups):
-        return self.ALGORITHM_CLASS(**DmoAggregator.PredefinedParameters.secondary, groupby=DAILY_GROUPS).aggregate(
-            example_sdmo_data, expected_groups=expected_groups
-        )
+        return self.ALGORITHM_CLASS(
+            **DmoAggregator.PredefinedParameters.sensor_based_outcomes, groupby=DAILY_GROUPS
+        ).aggregate(example_sdmo_data, expected_groups=expected_groups)
 
 
 class TestSecondaryDmos:
     def test_default_statistics_are_calculated_separately_per_group(self, example_sdmo_data, expected_groups):
-        result = DmoAggregator(**DmoAggregator.PredefinedParameters.secondary, groupby=DAILY_GROUPS).aggregate(
-            example_sdmo_data, expected_groups=expected_groups
-        )
+        result = DmoAggregator(
+            **DmoAggregator.PredefinedParameters.sensor_based_outcomes, groupby=DAILY_GROUPS
+        ).aggregate(example_sdmo_data, expected_groups=expected_groups)
         expected = pd.DataFrame(
             {
                 "wb_all__rms_acc_is__mean": [2.0, 4.0],
@@ -69,7 +69,7 @@ class TestSecondaryDmos:
     @pytest.mark.parametrize("n_rows", [0, 2])
     def test_expected_groups_without_bouts_have_missing_statistics(self, example_sdmo_data, expected_groups, n_rows):
         result = (
-            DmoAggregator(**DmoAggregator.PredefinedParameters.secondary, groupby=DAILY_GROUPS)
+            DmoAggregator(**DmoAggregator.PredefinedParameters.sensor_based_outcomes, groupby=DAILY_GROUPS)
             .aggregate(example_sdmo_data.iloc[:n_rows], expected_groups=expected_groups)
             .aggregated_data_
         )
@@ -103,7 +103,7 @@ class TestSecondaryDmos:
 
     def test_expected_groups_required_only_when_grouping(self, example_sdmo_data, expected_groups):
         with pytest.raises(ValueError, match="expected_groups.*must be provided"):
-            DmoAggregator(**DmoAggregator.PredefinedParameters.secondary, groupby=DAILY_GROUPS).aggregate(
+            DmoAggregator(**DmoAggregator.PredefinedParameters.sensor_based_outcomes, groupby=DAILY_GROUPS).aggregate(
                 example_sdmo_data
             )
         with pytest.raises(ValueError, match="expected_groups.*can only be used"):
@@ -160,27 +160,27 @@ class TestSecondaryDmos:
     def test_raise_error_on_wrong_data(self, expected_groups):
         with pytest.raises(ValueError, match="Not all groupby columns"):
             DmoAggregator(
-                **DmoAggregator.PredefinedParameters.secondary,
+                **DmoAggregator.PredefinedParameters.sensor_based_outcomes,
                 groupby=DAILY_GROUPS,
             ).aggregate(pd.DataFrame({"duration_s": [12.0], "rms_acc_is": [1.0]}), expected_groups=expected_groups)
 
     def test_raise_error_on_wrong_groupby(self, example_sdmo_data, expected_groups):
         with pytest.raises(ValueError, match="index level names"):
-            DmoAggregator(**DmoAggregator.PredefinedParameters.secondary, groupby=["do", "not", "exist"]).aggregate(
-                example_sdmo_data, expected_groups=expected_groups
-            )
+            DmoAggregator(
+                **DmoAggregator.PredefinedParameters.sensor_based_outcomes, groupby=["do", "not", "exist"]
+            ).aggregate(example_sdmo_data, expected_groups=expected_groups)
 
     def test_raise_error_on_wrong_data_mask(self, example_sdmo_data, dummy_dmo_data_mask, expected_groups):
         with pytest.raises(ValueError):
             DmoAggregator(
-                **DmoAggregator.PredefinedParameters.secondary,
+                **DmoAggregator.PredefinedParameters.sensor_based_outcomes,
                 groupby=DAILY_GROUPS,
             ).aggregate(example_sdmo_data, expected_groups=expected_groups, wb_dmos_mask=dummy_dmo_data_mask.iloc[:-1])
 
     def test_raise_warning_on_missing_duration_column(self, example_sdmo_data, expected_groups):
         with pytest.warns(UserWarning):
             DmoAggregator(
-                **DmoAggregator.PredefinedParameters.secondary,
+                **DmoAggregator.PredefinedParameters.sensor_based_outcomes,
                 groupby=DAILY_GROUPS,
             ).aggregate(example_sdmo_data.drop(columns=["duration_s"]), expected_groups=expected_groups)
 
@@ -189,11 +189,11 @@ class TestSecondaryDmos:
         data_mask_wit_nan = dummy_dmo_data_mask.copy().replace(True, np.nan)
 
         agg_with_nan = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.secondary,
+            **DmoAggregator.PredefinedParameters.sensor_based_outcomes,
             groupby=DAILY_GROUPS,
         ).aggregate(data, expected_groups=expected_groups, wb_dmos_mask=data_mask_wit_nan)
         agg_without_nan = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.secondary,
+            **DmoAggregator.PredefinedParameters.sensor_based_outcomes,
             groupby=DAILY_GROUPS,
         ).aggregate(data, expected_groups=expected_groups, wb_dmos_mask=dummy_dmo_data_mask)
 
@@ -211,7 +211,7 @@ def test_infinities_are_missing_per_measure_without_changing_original_bouts():
         }
     )
     original = data.copy()
-    agg = DmoAggregator(**DmoAggregator.PredefinedParameters.secondary).aggregate(data)
+    agg = DmoAggregator(**DmoAggregator.PredefinedParameters.sensor_based_outcomes).aggregate(data)
     assert_frame_equal(data, original)
     assert_frame_equal(agg.filtered_wb_dmos_, original.set_index("wb_id").replace([np.inf, -np.inf], np.nan))
     row = flatten_multiindex(agg.aggregated_data_).loc["all_wbs"]
