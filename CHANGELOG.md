@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
+  Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
+  and `tpcp.time_action_methods` records individual action calls.
   The gait sequence, initial contact and wear-time scorers report `runtime_s` for the entire
   `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks.
   See [Timing a Mobilise-D pipeline](https://mobgap.readthedocs.io/en/latest/auto_examples/pipeline/_07_timing_mobilised_pipeline.html).
