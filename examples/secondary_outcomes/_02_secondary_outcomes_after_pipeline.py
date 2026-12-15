@@ -83,27 +83,12 @@ pipeline.per_stride_parameters_[["start", "end"]].head()
 # by the iterator, position zero is the start of the WB. We therefore
 # subtract the WB start from both stride boundaries on a copy of the table.
 #
-# The pipeline already gives us the individual windows. We can pass them
-# straight to a ``TypedIterator`` and tell it what we want to keep for each
-# WB. Here we only need one Series with all the parameters for that bout.
-from dataclasses import dataclass
-
-from tpcp.misc import TypedIterator
-
-from mobgap.pipeline import aggregate_series
-
-
-@dataclass
-class OutcomeResult:
-    parameters: pd.Series
-
-
-# %%
-# We use ``reset()`` to start each bout with the same calculator settings.
+# For each WB we combine the calculators' results into one Series and
+# append it to a list. We use ``reset()`` to start each bout with the same
+# calculator settings.
 # Each calculator uses the inputs it needs and ignores the remaining arguments.
-wb_iterator = TypedIterator(OutcomeResult)
-wb_windows = pipeline.iter_preprocessed_gs(intersections=wbs)
-for (wb, signal), result in wb_iterator.iterate(wb_windows):
+wb_rows = []
+for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
     strides = pipeline.per_stride_parameters_.loc[wb.id].copy()
     # Essential here. Stride positions must be relative to the WB, whereas
     # the pipeline reports them relative to the start of the recording.
@@ -115,16 +100,12 @@ for (wb, signal), result in wb_iterator.iterate(wb_windows):
             signal, sampling_rate_hz=sampling_rate_hz, stride_list=strides
         )
         parameters[name] = calculated.signal_based_parameters_
-    result.parameters = pd.concat(parameters, names=["algorithm", "parameter"])
+    wb_rows.append(pd.concat(parameters, names=["algorithm", "parameter"]))
 
 # %%
-# :func:`~mobgap.pipeline.aggregate_series` checks the WB IDs against the
-# index we supply and puts the Series for each WB into one row. The two
-# levels of the Series index become the columns of the table.
-wb_tables = aggregate_series(
-    OutcomeResult, wb_iterator.raw_results_, index=wbs.index
-)
-per_wb_sdmos = wb_tables["parameters"]
+# The iterator yields one slice per row of ``wbs``, in the same order. We can
+# reuse its index and select results by calculator and parameter name.
+per_wb_sdmos = pd.DataFrame(wb_rows, index=wbs.index)
 per_wb_sdmos["rms"]
 
 # %%
@@ -176,28 +157,34 @@ aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
 from mobgap.secondary_outcomes import TurnKinematics
 
 turns = pipeline.raw_turn_list_
-turn_iterator = TypedIterator(OutcomeResult)
-turn_windows = pipeline.iter_preprocessed_gs(intersections=turns)
-for (turn, signal), result in turn_iterator.iterate(turn_windows):
+turn_rows = []
+for turn, signal in pipeline.iter_preprocessed_gs(intersections=turns):
     calculated_turn = TurnKinematics(zero_mean_normalisation=False).calculate(
         signal, sampling_rate_hz=sampling_rate_hz
     )
-    result.parameters = pd.concat(
-        {"turn": calculated_turn.signal_based_parameters_},
-        names=["algorithm", "parameter"],
-    )
+    turn_rows.append(calculated_turn.signal_based_parameters_)
 
 # %%
-# This time we pass the full ``(gs_id, turn_id)`` index. We can use it
-# directly to look up the direction and duration of each turn.
-turn_tables = aggregate_series(
-    OutcomeResult, turn_iterator.raw_results_, index=turns.index
+# We'll keep the same column layout as for the WBs so we can select all
+# turn parameters with ``per_turn_sdmos["turn"]``.
+per_turn_sdmos = pd.concat(
+    {"turn": pd.DataFrame(turn_rows, index=turns.index)},
+    axis=1,
+    names=["algorithm", "parameter"],
 )
-per_turn_sdmos = turn_tables["parameters"]
 per_turn_metadata = turns
 per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 
 # %%
-# Keep the duration alongside the smoothness score, as the
+# The ``(gs_id, turn_id)`` index links each result to the original direction
+# and duration. Keep the duration alongside the smoothness score, as the
 # score depends on the length of the turn. See the
 # :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
+#
+# If you run several analyses per WB or turn, you might want to keep
+# different types of results, e.g. one set of parameters per WB and a
+# separate table of strides. The `tpcp TypedIterator example
+# <https://tpcp.readthedocs.io/en/stable/auto_examples/recipies/_04_typed_iterator.html>`__
+# shows how to collect these in the same loop and combine each result
+# separately. For Series like the ones we collected here, you can use
+# :func:`~mobgap.pipeline.aggregate_series` to preserve the WB or turn index.
