@@ -6,25 +6,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
+  (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
+  Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
+  Both assume a single recording. For separate recordings or days, specify the grouping columns and supply
+  the processed groups, e.g. `DmoAggregator(groupby="day").aggregate(bouts, expected_groups=days)`.
+  Walking time is in seconds. Use
+  `df.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study").pipe(to_legacy_mobilised_format)`
+  for the complete original outcome set with short names and walking time in minutes.
+  Use `df.pipe(flatten_multiindex)` for flat descriptive labels with explicit statistic names.
+  An empty recording returns one row with zero counts and totals and missing gait-quality summaries.
+  (https://github.com/mobilise-d/mobgap/pull/301)
+
 ### Added
 
-- ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds
+- Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
+  for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
+  Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use
+  `normalize_expected_groups` and `reindex_expected_groups` to retain groups without observations.
+  Use `iter_bins` for overlapping intervals,
+  `select` for column selection and `flatten_multiindex` to combine named levels.
+  (https://github.com/mobilise-d/mobgap/pull/301)
+
+- Use `DmoAggregator` to summarize primary or sensor-based outcomes for a single recording or multiple days.
+  Use `select_dmo_outcomes` in `mobgap.clinical_dmos` to select the 26 outcomes from the Mobilise-D
+  Clinical Validation Study reference table.
+  Convert the complete original selection to short column names and walking time in minutes with
+  `to_legacy_mobilised_format`.
+  (https://github.com/mobilise-d/mobgap/pull/301)
+
+- Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
+  Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
+  by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
+
+- Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
+- With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
+- `DmoAggregator` reports additional summaries for bouts up to 10 seconds
   and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
   these exploratory groups cover each bout once. (https://github.com/mobilise-d/mobgap/pull/298)
 
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
   positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
   (`turning_percentage`). The aggregator sums both counts and reports the percentage of total walking time
-  spent turning across all eligible bouts (`wb_all__turning_percentage`).
+  spent turning across all eligible bouts (`("wb_all", "turning_percentage", "weighted_mean")`).
   (https://github.com/mobilise-d/mobgap/issues/275, https://github.com/mobilise-d/mobgap/pull/296)
 
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
 
-- Add `retain_intermediate_results=True` to `GenericMobilisedPipeline`, `MobilisedPipelineHealthy` and
-  `MobilisedPipelineImpaired`. Set it to `False` to release executed internal objects and the dataset reference
-  after a run while preserving all output tables. The default keeps the existing debugging attributes.
+- Use `iter_preprocessed_gs()` to reuse the pipeline's body-frame signals, including any reorientation.
+  Pass `intersections` to extract bouts or turns. Each interval must fit within one gait sequence.
+  Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
+  dataset reference and intermediate results after the run while keeping the output tables.
+  (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
   experimental and has not been properly validated; the TVS evaluation uses full IMU recordings.
@@ -38,11 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   After filtering short sequences, it bridges gaps up to `max_gap_s` (default 3.5 seconds).
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
-  the signal-based `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
-  wear-time scoring and evaluation helpers (`wtd_score`). The scorer reports the emulation pipeline runtime
-  for the built-in detectors.
-  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273,
-  https://github.com/mobilise-d/mobgap/pull/299)
+  `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
+  `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
+  wear-time scoring and evaluation helpers (`wtd_score`).
+  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
 - Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
   for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
   (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
@@ -84,13 +124,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,
   revalidation scripts, and large-scale workflow examples, and document recommended `runtime_safety_checks` usage in
   the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290)
-- **Breaking:** `BaseAggregator.aggregate` and `MobilisedAggregator.aggregate` now define a keyword-only
+- **Breaking:** `BaseAggregator.aggregate` and `DmoAggregator.aggregate` now define a keyword-only
   `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
   `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set
   (`groupby=None` continues to work with `expected_groups=None`).
   Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
   `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
-  using `groupby` (including `MobilisedAggregator.PredefinedParameters.cvs_dmo_data`) must pass `expected_groups`
+  using `groupby` must pass `expected_groups`
   containing all processed, eligible groups (for example, `daily_weartime.index` or
   `pd.MultiIndex.from_frame(metadata[groupby])`); to reproduce the previous observed-groups-only behavior, pass
   `expected_groups=wb_dmos.index.droplevel(unique_wb_id_column)` (or `wb_dmos.reset_index().set_index(groupby).index`).
@@ -99,6 +139,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
   require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
   (https://github.com/mobilise-d/mobgap/pull/286)
+
+- Consolidate interval utilities in `mobgap.utils.intervals`.
+  Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
+
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
   walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
   results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
@@ -146,15 +190,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fix `MobilisedAggregator` count-column normalization for `wb_1030_sum` (`wb_10_30__count`) and `wbsteps_all_sum`
-  (`wb_all__n_raw_initial_contacts__sum`). Groups with zero 10–30 s walking bouts now report `0` (`Int64`) for
-  `wb_1030_sum` / `wb_10_30__count` instead of `NaN` (`float64`), matching the other walking-bout count columns; note
-  that downstream averages across groups now include those zero-count groups (replace `0` with `NaN` prior to
-  averaging to reproduce the previous rollup). `wbsteps_all_sum` / `wb_all__n_raw_initial_contacts__sum` (summed
-  across all included walking bouts) is now consistently normalized to nullable integer (`Int64`) with `0` for
-  zero-bout groups.
-- Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
-  and total walking duration without requiring additional DMO columns.
+- Include zero-bout groups in walking-bout counts and totals. Grouped sums stay missing when there are
+  bouts but every measurement is missing. Duration-only tables support counts and walking time.
+  (https://github.com/mobilise-d/mobgap/pull/301)
+
+- Clear the previous aggregator and its results when rerunning a pipeline with aggregation disabled.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
   converting integer data to floats, rebuilding the index, and spreading NaNs across the signal. Equal-rate calls

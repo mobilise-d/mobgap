@@ -13,6 +13,7 @@ Algorithms
    :toctree: generated/weartime
    :template: class_without_presets.rst
 
+    AssumeAlwaysWornWearTimeDetector
     WtdMegaritisSignal
     xgboost.WtdMegaritisXGBoost
     xgboost.WtdMegaritisXGBoostTrainer

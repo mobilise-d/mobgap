@@ -77,12 +77,12 @@ if not duplicated_dmos.empty:
 #    The initial loading of the weartime data will take some time.
 #    After it is loaded once, a new file ``daily_weartime_pre_computed.csv`` will be created in the weartime
 #    folder and used as cache for subsequent loads.
-from mobgap.aggregation import MobilisedAggregator
+from mobgap.aggregation import DmoAggregator
 
 daily_weartime = ds.weartime_daily
 
-daily_agg = MobilisedAggregator(
-    **MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+daily_agg = DmoAggregator(
+    groupby=["visit_type", "participant_id", "measurement_date"]
 )
 daily_agg.aggregate(
     data,
@@ -91,25 +91,25 @@ daily_agg.aggregate(
 )
 
 # %%
-# The original Mobilise-D studies did not use the additional groups up to
-# 10 seconds and over 30 and up to 60 seconds. These groups can help explore
-# duration effects but have not been validated for clinical outcomes.
-# Exclude them here to reproduce the original CVS aggregation.
-agg_values = daily_agg.aggregated_data_.drop(
-    columns=[
-        "wb_010_sum",
-        "ws_010_avg",
-        "strlen_010_avg",
-        "wb_3060_sum",
-        "ws_3060_avg",
-        "strlen_3060_avg",
-    ]
+# The default aggregator calculates a broad set of summaries for each
+# duration bin. Clinical relevance has not been established for every
+# combination. To reproduce the CVS analysis, select the original Mobilise-D
+# outcomes and restore the short column names. The conversion expresses
+# total walking time in minutes. We then convert stride lengths from metres
+# to centimetres for the CVS export.
+from mobgap.clinical_dmos import (
+    select_dmo_outcomes,
+    to_legacy_mobilised_format,
 )
+
+agg_values = daily_agg.aggregated_data_.pipe(
+    select_dmo_outcomes, "mobilised_clinical_validation_study"
+).pipe(to_legacy_mobilised_format)
 agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)
 
 # %%
-# Further, we express the variance parameters in "%".
+# Express coefficients of variation as percentages.
 agg_values[
     [
         "wbdur_all_var",
@@ -184,9 +184,10 @@ weekly_aggregated = (
     .groupby(["visit_type", "participant_id"])
     .mean(numeric_only=True)
     .assign(
-        n_days=daily_aggregated_filtered["walkdur_all_sum"]
-        .groupby(["visit_type", "participant_id"])
-        .count()
+        # Count every eligible day, even when its total walking time is unknown.
+        n_days=daily_aggregated_filtered.groupby(
+            ["visit_type", "participant_id"]
+        ).size()
     )
 )
 

@@ -24,18 +24,16 @@ you can combine them in two ways:
    later without rerunning gait extraction.
 
 Both workflows converge at the same daily-to-weekly aggregation step shown
-below. For a standalone comparison of all four packaged wear-time detectors, see
+below. For a standalone comparison of the signal and ML detectors, see
 :ref:`Wear-Time Detection <example_weartime_detection>`. If you already have
 external wear-time reports and want the CVS aggregation script, see
 :ref:`Aggregation <examples-aggregation>`.
 """
 
-from datetime import time
-
 import pandas as pd
 import tpcp
 from mobgap.aggregation import (
-    MobilisedAggregator,
+    DmoAggregator,
     apply_thresholds,
     get_mobilised_dmo_thresholds,
 )
@@ -58,27 +56,53 @@ tpcp.set_config(runtime_safety_checks=False)
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 
-# Choose any wear-time detector; all share the same interface:
-# - WtdMegaritisSignal()
-# - WtdMegaritisXGBoost(
-#       **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
-#   )
-# - WtdMegaritisCNN(
-#       **WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn
-#   )
-waking_hours = (time(7, 0), time(22, 0))
+# %%
+# Choosing a wear-time detector
+# -----------------------------
+# The gait pipeline runs without wear-time detection by default. Choose a
+# detector separately to supply the daily wear-time filter.
+#
+# - :class:`~mobgap.weartime.WtdMegaritisSignal` estimates wear from acceleration
+#   and gyroscope signals without extra ML dependencies.
+# - :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost` uses a pretrained
+#   classifier with the ``sustain_weartime`` preset used below.
+# - :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` offers two pretrained models
+#   through the ``sustain_weartime_cnn`` and ``sustain_weartime_cnn_lstm`` presets.
+# - :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector` counts all
+#   recorded samples as worn when the mounting protocol guarantees continuous wear.
+#
+# All use 07:00 to 22:00 local time as the default waking window.
 wtd_detector = WtdMegaritisXGBoost(
-    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
-    waking_hours=waking_hours,
+    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
 )
-# Or without ML extras:
-# wtd_detector = WtdMegaritisSignal(waking_hours=waking_hours)
 
 # Set ``retain_intermediate_results=False`` to keep memory bounded across days.
 gait_pipeline = MobilisedPipelineHealthy(retain_intermediate_results=False)
 
 MIN_WAKING_WEAR_H = 12.0
 MIN_VALID_DAYS_PER_WEEK = 3
+
+# %%
+# Partial days with known continuous wear
+# ----------------------------------------
+# If the mounting protocol ensures that the sensor was worn whenever it was
+# recording, replace the XGBoost import and detector above with the following.
+# Leave the gait pipeline, thresholds and aggregation steps unchanged.
+#
+# .. code-block:: python
+#
+#    from mobgap.weartime import AssumeAlwaysWornWearTimeDetector
+#
+#    wtd_detector = AssumeAlwaysWornWearTimeDetector()
+#
+# Each partial day contributes only its recorded time within the default
+# 07:00–22:00 local window to the waking wear-time filter. A first day recorded
+# from 10:00 to midnight contributes 12 waking hours and qualifies. A last day
+# recorded from midnight to 15:00 contributes 8 waking hours and is excluded.
+# The weekly summary still requires at least three qualifying days.
+#
+# Wear time determines which days contribute. The gait pipeline processes all
+# samples on each included day, without masking individual non-wear intervals.
 
 # %%
 # Step 1: Run wear-time detection and the gait pipeline per day
@@ -146,7 +170,7 @@ wb_dmos = pd.concat(
 # ---------------------------------------------
 # Apply Mobilise-D plausibility thresholds per participant (because thresholds
 # depend on cohort and height) and aggregate walking bouts to one row per day
-# with :class:`~mobgap.aggregation.MobilisedAggregator`. Passing
+# with :class:`~mobgap.aggregation.DmoAggregator`. Passing
 # ``expected_groups=processed_days`` keeps processed days with zero detected
 # walking bouts in the output, with ``0`` for counts and duration and ``NaN``
 # for gait-quality metrics.
@@ -169,12 +193,7 @@ processed_days = pd.MultiIndex.from_tuples(
     per_day_wb_results.keys(),
     names=["participant_id", "recording_day"],
 )
-aggregator = MobilisedAggregator(
-    **(
-        MobilisedAggregator.PredefinedParameters.cvs_dmo_data
-        | {"groupby": ["participant_id", "recording_day"]}
-    )
-)
+aggregator = DmoAggregator(groupby=["participant_id", "recording_day"])
 daily_dmos = aggregator.aggregate(
     wb_dmos,
     wb_dmos_mask=data_mask,
@@ -188,7 +207,11 @@ daily_dmos = aggregator.aggregate(
 # compliant days, and average across valid days per participant. Requiring at
 # least ``MIN_VALID_DAYS_PER_WEEK`` valid days follows the Mobilise-D weekly
 # reporting convention.
-daily_with_weartime = daily_dmos.join(daily_weartime, how="inner")
+from mobgap.utils.df_operations import flatten_multiindex
+
+daily_with_weartime = daily_dmos.pipe(flatten_multiindex).join(
+    daily_weartime, how="inner"
+)
 
 valid_daily_dmos = daily_with_weartime.loc[
     daily_with_weartime["total_worn_during_waking_h"] >= MIN_WAKING_WEAR_H

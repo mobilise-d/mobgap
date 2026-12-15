@@ -1,9 +1,9 @@
 import gc
 import weakref
+from enum import IntEnum
 from typing import Any, Self
 
 import numpy as np
-
 import pandas as pd
 import pytest
 from tpcp.testing import TestAlgorithmMixin
@@ -23,6 +23,7 @@ from mobgap.pipeline import (
 from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.re_orientation.base import BaseReorientationCorrector
 from mobgap.stride_length.base import BaseSlCalculator
+from mobgap.utils.df_operations import flatten_multiindex
 from mobgap.wba import StrideSelection, WbAssembly
 
 
@@ -30,6 +31,11 @@ class _EmptyGsDetector(BaseGsDetector):
     def detect(self, data, **kwargs):
         self.gs_list_ = pd.DataFrame(columns=["start", "end"]).rename_axis("gs_id")
         return self
+
+
+class _OrientationCorrection(IntEnum):
+    ALIGNED = 1
+    FLIPPED = -1
 
 
 class _FullRecordingGsDetector(BaseGsDetector):
@@ -40,22 +46,15 @@ class _FullRecordingGsDetector(BaseGsDetector):
         return self
 
 
-class _SensorToBodyFrameReorientation(BaseReorientationCorrector):
+class _SensorToBodyFrameReorientation(BaseReorientationCorrector[None]):
     def detect_correct(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_kwargs: Any) -> Self:
         del sampling_rate_hz
         self.input_columns_ = tuple(data.columns)
-        self.corrected_data_ = pd.DataFrame(
-            {
-                "acc_is": data["acc_x"],
-                "acc_ml": data["acc_y"],
-                "acc_pa": data["acc_z"],
-                "gyr_is": data["gyr_x"],
-                "gyr_ml": data["gyr_y"],
-                "gyr_pa": data["gyr_z"],
-            },
-            index=data.index,
-        )
-        self.result_ = self.input_columns_
+        from mobgap.utils.conversions import to_body_frame
+
+        self.corrected_data_ = to_body_frame(data)
+        self.correction_ = None
+        self.correction_applied_ = False
         return self
 
 
@@ -199,10 +198,23 @@ class TestFullPipelineRegression:
         )
         snapshot.assert_match(result.per_stride_parameters_, name="per_stride_parameters")
         snapshot.assert_match(result.per_wb_parameters_.drop(columns="rule_obj"), name="per_wb_parameters")
-        snapshot.assert_match(result.aggregated_parameters_, name="aggregated_parameters")
+        snapshot.assert_match(flatten_multiindex(result.aggregated_parameters_), name="aggregated_parameters")
 
 
 class TestFullPipelineEdgeCases:
+    @pytest.mark.parametrize("run_first", [False, True])
+    def test_disabled_aggregation_clears_previous_aggregator(self, run_first):
+        dataset = LabExampleDataset(reference_system="INDIP").get_subset(
+            cohort="MS", participant_id="001", test="Test11", trial="Trial1"
+        )
+        pipeline = MobilisedPipelineImpaired()
+        if run_first:
+            pipeline.run(dataset)
+            assert pipeline.dmo_aggregation_ is not None
+        pipeline.set_params(dmo_aggregation=None).run(dataset)
+        assert pipeline.aggregated_parameters_ is None
+        assert pipeline.dmo_aggregation_ is None
+
     def test_acceleration_only_pipeline_with_acceleration_based_algorithms(self) -> None:
         example = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
         dataset = GaitDatasetFromData(
@@ -223,23 +235,31 @@ class TestFullPipelineEdgeCases:
         assert not result.gs_list_.empty
         assert not result.raw_ic_list_.empty
         assert not result.raw_per_sec_parameters_.empty
+        assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(result.per_wb_parameters_)
-        assert {"wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"}.isdisjoint(
-            result.aggregated_parameters_
+        assert {"n_turns", "n_overlapping_turns", "turning_percentage"}.isdisjoint(
+            result.aggregated_parameters_.columns.get_level_values("measure")
         )
 
     def test_no_gait_sequences_with_turn_detection(self):
         result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector()).run(LabExampleDataset()[0])
         assert result.raw_turn_list_.empty
+        assert list(result.iter_preprocessed_gs()) == []
+        assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
+        assert list(result.iter_preprocessed_gs(intersections=result.raw_turn_list_)) == []
         assert result.per_wb_parameters_[["n_turns", "n_overlapping_turns", "turning_percentage"]].empty
-        assert result.aggregated_parameters_[
-            ["wb_all__n_turns__sum", "wb_all__n_overlapping_turns__sum", "wb_all__turning_percentage"]
-        ].empty
+        row = result.aggregated_parameters_.loc["all_wbs"]
+        assert row["wb_all", "n_turns", "sum"] == row["wb_all", "n_overlapping_turns", "sum"] == 0
+        assert pd.isna(row["wb_all", "turning_percentage", "weighted_mean"])
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
-        pipeline = _minimal_pipeline().run(_sensor_frame_test_dataset())
+        from mobgap.utils.conversions import to_body_frame
+
+        dataset = _sensor_frame_test_dataset()
+        pipeline = _minimal_pipeline().run(dataset)
 
         assert pipeline.gait_sequence_detection_.data_columns_ == tuple(BF_SENSOR_COLS)
+        pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_[0], to_body_frame(dataset.data_ss))
 
     def test_per_gs_reorientation_keeps_gsd_in_sensor_frame_and_downstream_data_in_body_frame(self) -> None:
         pipeline = _minimal_pipeline(per_gs_reorientation=_SensorToBodyFrameReorientation()).run(
@@ -247,8 +267,167 @@ class TestFullPipelineEdgeCases:
         )
 
         assert pipeline.gait_sequence_detection_.data_columns_ == tuple(SF_SENSOR_COLS)
-        assert pipeline.gs_iterator_.results_.reorientation_result[0] == tuple(SF_SENSOR_COLS)
+        assert pipeline.gs_list_.loc[0, "orientation"] is None
+        assert not pipeline.gs_list_.loc[0, "correction_applied"]
         assert pipeline.raw_per_sec_parameters_["stride_length_m"].iloc[0] == pytest.approx(9.81)
+
+    @pytest.mark.parametrize("retain", [True, False])
+    def test_gs_list_exposes_correction_regardless_of_intermediate_retention(self, retain):
+        from scipy.spatial.transform import Rotation
+
+        from mobgap.utils.conversions import to_body_frame
+        from mobgap.utils.rotations import flip_dataset
+
+        nominal = _sensor_frame_test_dataset()
+        rotated = flip_dataset(nominal.data_ss, Rotation.from_euler("z", 90, degrees=True))
+        dataset = GaitDatasetFromData(
+            {"test": {"LowerBack": rotated}},
+            100.0,
+            _participant_metadata={"test": nominal.participant_metadata},
+            _recording_metadata={"test": nominal.recording_metadata},
+        )[0]
+        pipeline = _minimal_pipeline(
+            per_gs_reorientation=ReorientationMethodDM(
+                correction_mode="trust_gravity", pa_direction_detection_error_type="ignore"
+            ),
+            retain_intermediate_results=retain,
+        ).run(dataset)
+
+        assert pipeline.gs_list_.loc[0, "correction_applied"]
+        correction = pipeline.gs_list_.loc[0, "orientation"]
+        assert correction[0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
+        assert correction[1].approx_equal(Rotation.identity())
+        pd.testing.assert_frame_equal(
+            pipeline.gs_list_[["start", "end"]],
+            pd.DataFrame({"start": [0], "end": [300]}).rename_axis("gs_id"),
+        )
+        assert hasattr(pipeline, "gs_iterator_") is retain
+        if retain:
+            pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_[0], to_body_frame(nominal.data_ss))
+            assert pipeline.gait_sequence_detection_.gs_list_.columns.tolist() == ["start", "end"]
+        else:
+            assert not hasattr(pipeline, "preprocessed_data_per_gs_")
+
+    @pytest.mark.parametrize("column_ids", [False, True])
+    @pytest.mark.parametrize("retain", [True, False])
+    def test_gs_corrections_keep_original_identifiers_and_recording_intervals(self, column_ids, retain):
+        from scipy.spatial.transform import Rotation
+
+        from mobgap.utils.conversions import to_body_frame
+        from mobgap.utils.rotations import flip_dataset
+
+        class SplitGsDetector(BaseGsDetector):
+            def detect(self, data, *, sampling_rate_hz, **kwargs):
+                self.gs_list_ = pd.DataFrame(
+                    {"start": [0, 150], "end": [150, 300]}, index=pd.Index([42, 7], name="gs_id")
+                )
+                if column_ids:
+                    self.gs_list_ = self.gs_list_.reset_index().set_axis(pd.Index([7, 42], name="detector_row"))
+                return self
+
+        nominal = _sensor_frame_test_dataset()
+        data = pd.concat(
+            [
+                nominal.data_ss.iloc[:150],
+                flip_dataset(nominal.data_ss.iloc[150:], Rotation.from_euler("z", 90, degrees=True)),
+            ]
+        )
+        dataset = GaitDatasetFromData(
+            {"test": {"LowerBack": data}},
+            100.0,
+            _participant_metadata={"test": nominal.participant_metadata},
+            _recording_metadata={"test": nominal.recording_metadata},
+        )[0]
+        pipeline = _minimal_pipeline(
+            gait_sequence_detection=SplitGsDetector(),
+            initial_contact_detection=_EmptyIcDetector(),
+            per_gs_reorientation=ReorientationMethodDM(pa_direction_detection_error_type="ignore"),
+            retain_intermediate_results=retain,
+        ).run(dataset)
+
+        if retain:
+            windows = list(pipeline.iter_preprocessed_gs())
+            assert [gs.id for gs, _ in windows] == [42, 7]
+            assert windows[1].data is pipeline.preprocessed_data_per_gs_[7]
+            query = pd.DataFrame({"start": [160], "end": [200]}, index=["query"])
+            [(region, window)] = pipeline.iter_preprocessed_gs(intersections=query)
+            assert (region.id, region.start, region.end) == ("query", 160, 200)
+            pd.testing.assert_frame_equal(window, to_body_frame(nominal.data_ss.iloc[160:200]))
+            with pytest.raises(ValueError, match="Overlapping GS IDs.*42, 7"):
+                list(pipeline.iter_preprocessed_gs(intersections=query.assign(start=140)))
+            assert list(pipeline.preprocessed_data_per_gs_) == [42, 7]
+            pd.testing.assert_frame_equal(
+                pipeline.preprocessed_data_per_gs_[7], to_body_frame(nominal.data_ss.iloc[150:])
+            )
+        expected_index = pd.Index([7, 42], name="detector_row") if column_ids else pd.Index([42, 7], name="gs_id")
+        pd.testing.assert_index_equal(pipeline.gs_list_.index, expected_index)
+        assert pipeline.gs_list_.correction_applied.tolist() == [False, True]
+        assert pipeline.gs_list_.orientation.iloc[0][0].approx_equal(Rotation.identity())
+        assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
+        # A later run with correction disabled returns the unextended detector table.
+        pipeline.set_params(per_gs_reorientation=None).run(dataset)
+        assert pipeline.gs_list_.columns.tolist() == (["gs_id", "start", "end"] if column_ids else ["start", "end"])
+
+    @pytest.mark.parametrize("retain", [True, False])
+    @pytest.mark.parametrize("scalar_kind", ["enum", "large_int"])
+    def test_gs_list_preserves_opaque_scalar_correction_types(self, retain, scalar_kind):
+        from mobgap.utils.conversions import to_body_frame
+
+        corrections = (
+            [_OrientationCorrection.ALIGNED, _OrientationCorrection.FLIPPED]
+            if scalar_kind == "enum"
+            else [-1, 2**63 + 1]
+        )
+
+        class TwoGsDetector(BaseGsDetector):
+            def detect(self, data, *, sampling_rate_hz, **kwargs):
+                self.gs_list_ = pd.DataFrame({"start": [0, 150], "end": [150, 300]}).rename_axis("gs_id")
+                return self
+
+        class ScalarCorrector(BaseReorientationCorrector):
+            def detect_correct(self, data, *, sampling_rate_hz, **kwargs):
+                self.correction_ = corrections[int(data.index[0] >= 150)]
+                self.correction_applied_ = data.index[0] >= 150
+                self.corrected_data_ = to_body_frame(data)
+                if self.correction_applied_:
+                    self.corrected_data_[["acc_ml", "acc_pa", "gyr_ml", "gyr_pa"]] *= -1
+                return self
+
+        dataset = _sensor_frame_test_dataset()
+        pipeline = _minimal_pipeline(
+            gait_sequence_detection=TwoGsDetector(),
+            initial_contact_detection=_EmptyIcDetector(),
+            per_gs_reorientation=ScalarCorrector(),
+            retain_intermediate_results=retain,
+        ).run(dataset)
+        for gs_id, expected_correction in enumerate(corrections):
+            correction = pipeline.gs_list_.loc[gs_id, "orientation"]
+            assert correction == expected_correction
+            if scalar_kind == "enum":
+                assert correction is expected_correction
+
+    def test_empty_gs_list_retains_reorientation_schema(self):
+        class NoGsDetector(BaseGsDetector):
+            def detect(self, data, *, sampling_rate_hz, **kwargs):
+                self.gs_list_ = pd.DataFrame(
+                    {"start": pd.Series(dtype="int64"), "end": pd.Series(dtype="int64")}
+                ).rename_axis("gs_id")
+                return self
+
+        pipeline = _minimal_pipeline(
+            gait_sequence_detection=NoGsDetector(),
+            per_gs_reorientation=ReorientationMethodDM(),
+            retain_intermediate_results=False,
+        ).run(_sensor_frame_test_dataset())
+        expected = pd.DataFrame(
+            {
+                "start": pd.Series(dtype="int64"),
+                "end": pd.Series(dtype="int64"),
+                "orientation": pd.Series(dtype=object),
+                "correction_applied": pd.Series(dtype=bool),
+            }
+        ).rename_axis("gs_id")
+        pd.testing.assert_frame_equal(pipeline.gs_list_, expected)
 
     def test_healthy_pipeline_with_per_gs_reorientation_fails_because_gsd_iluz_requires_body_frame(self) -> None:
         dataset = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")[0]
@@ -271,8 +450,9 @@ class TestFullPipelineEdgeCases:
         assert result.raw_per_stride_parameters_.empty
         assert result.per_stride_parameters_.empty
         assert result.per_wb_parameters_.empty
+        assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
         assert "n_turns" in result.per_wb_parameters_
-        assert result.aggregated_parameters_["wb_all__n_turns__sum"].empty
+        assert result.aggregated_parameters_["wb_all", "n_turns", "sum"].item() == 0
 
     def test_per_gs_reorientation_is_used_for_refined_gs_data(self) -> None:
         sensor_data = pd.DataFrame(
@@ -310,6 +490,63 @@ class TestFullPipelineEdgeCases:
 
         assert result.reorientation_result[0].family == "ml_up"
         assert result.stride_length_per_sec["stride_length_m"].iloc[0] == pytest.approx(9.81)
+
+
+class TestIterPreprocessedGs:
+    @pytest.fixture
+    def pipeline(self):
+        return _minimal_pipeline(retain_intermediate_results=True).run(_sensor_frame_test_dataset())
+
+    def test_intersections_preserve_order_ids_and_samples(self, pipeline):
+        turns = pd.DataFrame(
+            {"start": [20, 0, 10], "end": [30, 20, 25]},
+            index=pd.MultiIndex.from_tuples([(0, 2), (0, 0), (0, 1)], names=["gs_id", "turn_id"]),
+        )
+        windows = list(pipeline.iter_preprocessed_gs(intersections=turns))
+        assert [region.id for region, _ in windows] == turns.index.tolist()
+        for (region, data), (_, start, end) in zip(windows, turns.itertuples(), strict=True):
+            assert (region.start, region.end, region.id_origin) == (start, end, None)
+            pd.testing.assert_frame_equal(data, pipeline.preprocessed_data_per_gs_[0].iloc[start:end])
+        assert list(pipeline.iter_preprocessed_gs(intersections=turns.iloc[:0])) == []
+
+    def test_no_retention(self):
+        pipeline = _minimal_pipeline(retain_intermediate_results=False).run(_sensor_frame_test_dataset())
+        with pytest.raises(RuntimeError, match="retain_intermediate_results=True"):
+            list(pipeline.iter_preprocessed_gs())
+
+    @pytest.mark.parametrize("start,end", [(-1, 4), (290, 301), (301, 310)])
+    def test_validate_all_before_yielding(self, pipeline, start, end):
+        wbs = pd.DataFrame({"start": [0, start], "end": [10, end]}, index=["ok", "invalid"])
+        with pytest.raises(ValueError, match="invalid.*not fully contained"):
+            next(pipeline.iter_preprocessed_gs(intersections=wbs))
+
+    @pytest.mark.parametrize("start,end", [(5, 3), (0.5, 3), (None, 3)])
+    def test_invalid_bounds(self, pipeline, start, end):
+        with pytest.raises(ValueError, match="Intersection"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [start], "end": [end]})))
+
+    def test_duplicate_ids(self, pipeline):
+        duplicated = pd.concat([pipeline.gs_list_] * 2)
+        with pytest.raises(ValueError, match="unique"):
+            list(pipeline.iter_preprocessed_gs(intersections=duplicated))
+
+    def test_ambiguous_intersection(self, pipeline):
+        pipeline.gs_list_ = pd.DataFrame({"start": [0, 5], "end": [20, 25]}).rename_axis("gs_id")
+        with pytest.raises(ValueError, match="multiple regions"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [5], "end": [20]})))
+
+    def test_empty_gs_list(self, pipeline):
+        pipeline.gs_list_ = pipeline.gs_list_.iloc[:0]
+        pipeline.preprocessed_data_per_gs_ = {}
+        assert list(pipeline.iter_preprocessed_gs()) == []
+        with pytest.raises(ValueError, match="not fully contained"):
+            list(pipeline.iter_preprocessed_gs(intersections=pd.DataFrame({"start": [0], "end": [1]})))
+
+    def test_universal(self, pipeline):
+        universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(_sensor_frame_test_dataset())
+        [(region, data)] = universal.iter_preprocessed_gs()
+        assert region.id == 0
+        pd.testing.assert_frame_equal(data, pipeline.preprocessed_data_per_gs_[0])
 
 
 class TestIntermediateRetention:
@@ -385,6 +622,7 @@ class TestIntermediateRetention:
         assert first_ref() is None
         assert not hasattr(pipeline, "datapoint")
         assert not hasattr(pipeline, "gs_iterator_")
+        assert not hasattr(pipeline, "preprocessed_data_per_gs_")
 
         # Re-enabling retention on the same object restores the normal debugging API.
         third = _sensor_frame_test_dataset()

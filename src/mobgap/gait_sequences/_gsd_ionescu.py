@@ -19,13 +19,13 @@ from mobgap.data_transform import (
     chain_transformers,
 )
 from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_docfiller
-from mobgap.utils._intervals import _sweep_interval_states
-from mobgap.utils.array_handling import (
-    bool_array_to_start_end_array,
-    start_end_array_to_bool_array,
-)
 from mobgap.utils.conversions import as_samples
 from mobgap.utils.dtypes import get_frame_definition
+from mobgap.utils.intervals import (
+    bool_array_to_start_end_array,
+    find_intersections,
+    start_end_array_to_bool_array,
+)
 
 _gsd_ionescu_docfiller = make_filldoc(
     base_gsd_docfiller._dict
@@ -600,37 +600,6 @@ def find_pulse_trains(
 
     start_ends_array = np.array(start_ends, dtype=np.int32)
     return start_ends_array
-
-
-def find_intersections(intervals_a: np.ndarray, intervals_b: np.ndarray) -> np.ndarray:
-    """Find the intersections between two sets of intervals.
-
-    Parameters
-    ----------
-    intervals_a
-        The first list of intervals. Each interval is represented as a tuple of two integers.
-    intervals_b
-        The second list of intervals. Each interval is represented as a tuple of two integers.
-
-    Returns
-    -------
-    np.ndarray
-        An array of intervals that are the intersections of the intervals in `intervals_a` and `intervals_b`.
-        Each interval is represented as a list of two integers.
-
-    """
-    arr_a = np.asarray(intervals_a)
-    arr_b = np.asarray(intervals_b)
-    if arr_a.size == 0 or arr_b.size == 0:
-        return np.array([])
-    if arr_a.ndim != 2 or arr_a.shape[1] != 2 or arr_b.ndim != 2 or arr_b.shape[1] != 2:
-        raise ValueError("`intervals_a` and `intervals_b` must be 2D arrays with shape (n, 2).")
-
-    starts, ends, states = _sweep_interval_states(arr_a, arr_b)
-    both = states == 3
-    if not np.any(both):
-        return np.array([])
-    return np.column_stack((starts[both], ends[both]))
 
 
 class NoActivePeriodsDetectedError(Exception):

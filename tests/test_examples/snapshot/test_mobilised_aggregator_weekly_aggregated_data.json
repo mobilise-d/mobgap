@@ -10,113 +10,113 @@
                 "type":"integer"
             },
             {
-                "name":"wb_all__count",
+                "name":"wb_all_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"total_walking_duration_min",
+                "name":"walkdur_all_sum",
                 "type":"number"
             },
             {
-                "name":"wb_all__n_raw_initial_contacts__sum",
+                "name":"wbsteps_all_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"wb_all__n_turns__sum",
+                "name":"turns_all_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"wb_all__duration_s__avg",
+                "name":"wbdur_all_avg",
                 "type":"number"
             },
             {
-                "name":"wb_all__duration_s__p90",
+                "name":"wbdur_all_p90",
                 "type":"number"
             },
             {
-                "name":"wb_all__duration_s__var",
+                "name":"wbdur_all_var",
                 "type":"number"
             },
             {
-                "name":"wb_all__cadence_spm__avg",
+                "name":"cadence_all_avg",
                 "type":"number"
             },
             {
-                "name":"wb_all__stride_duration_s__avg",
+                "name":"strdur_all_avg",
                 "type":"number"
             },
             {
-                "name":"wb_all__cadence_spm__var",
+                "name":"cadence_all_var",
                 "type":"number"
             },
             {
-                "name":"wb_all__stride_duration_s__var",
+                "name":"strdur_all_var",
                 "type":"number"
             },
             {
-                "name":"wb_10_30__count",
+                "name":"wb_1030_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"wb_10_30__walking_speed_mps__avg",
+                "name":"ws_1030_avg",
                 "type":"number"
             },
             {
-                "name":"wb_10_30__stride_length_m__avg",
+                "name":"strlen_1030_avg",
                 "type":"number"
             },
             {
-                "name":"wb_10__count",
+                "name":"wb_10_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"wb_10__walking_speed_mps__p90",
+                "name":"ws_10_p90",
                 "type":"number"
             },
             {
-                "name":"wb_30__count",
+                "name":"wb_30_sum",
                 "type":"number",
                 "extDtype":"Float64"
             },
             {
-                "name":"wb_30__walking_speed_mps__avg",
+                "name":"ws_30_avg",
                 "type":"number"
             },
             {
-                "name":"wb_30__stride_length_m__avg",
+                "name":"strlen_30_avg",
                 "type":"number"
             },
             {
-                "name":"wb_30__cadence_spm__avg",
+                "name":"cadence_30_avg",
                 "type":"number"
             },
             {
-                "name":"wb_30__stride_duration_s__avg",
+                "name":"strdur_30_avg",
                 "type":"number"
             },
             {
-                "name":"wb_30__walking_speed_mps__p90",
+                "name":"ws_30_p90",
                 "type":"number"
             },
             {
-                "name":"wb_30__cadence_spm__p90",
+                "name":"cadence_30_p90",
                 "type":"number"
             },
             {
-                "name":"wb_30__walking_speed_mps__var",
+                "name":"ws_30_var",
                 "type":"number"
             },
             {
-                "name":"wb_30__stride_length_m__var",
+                "name":"strlen_30_var",
                 "type":"number"
             },
             {
-                "name":"wb_60__count",
+                "name":"wb_60_sum",
                 "type":"number",
                 "extDtype":"Float64"
             }
@@ -130,32 +130,32 @@
         {
             "index":0,
             "participant_id":12345,
-            "wb_all__count":2378.0,
-            "total_walking_duration_min":632.048,
-            "wb_all__n_raw_initial_contacts__sum":59320.0,
-            "wb_all__n_turns__sum":3012.0,
-            "wb_all__duration_s__avg":8.859,
-            "wb_all__duration_s__p90":26.927,
-            "wb_all__duration_s__var":2.275,
-            "wb_all__cadence_spm__avg":94.673,
-            "wb_all__stride_duration_s__avg":2.213,
-            "wb_all__cadence_spm__var":0.127,
-            "wb_all__stride_duration_s__var":0.261,
-            "wb_10_30__count":844.0,
-            "wb_10_30__walking_speed_mps__avg":1.497,
-            "wb_10_30__stride_length_m__avg":1.865,
-            "wb_10__count":1029.0,
-            "wb_10__walking_speed_mps__p90":2.096,
-            "wb_30__count":185.0,
-            "wb_30__walking_speed_mps__avg":1.619,
-            "wb_30__stride_length_m__avg":1.975,
-            "wb_30__cadence_spm__avg":102.807,
-            "wb_30__stride_duration_s__avg":2.101,
-            "wb_30__walking_speed_mps__p90":2.128,
-            "wb_30__cadence_spm__p90":115.175,
-            "wb_30__walking_speed_mps__var":0.241,
-            "wb_30__stride_length_m__var":0.252,
-            "wb_60__count":62.0
+            "wb_all_sum":2378.0,
+            "walkdur_all_sum":632.048,
+            "wbsteps_all_sum":59320.0,
+            "turns_all_sum":3012.0,
+            "wbdur_all_avg":8.859,
+            "wbdur_all_p90":26.927,
+            "wbdur_all_var":2.275,
+            "cadence_all_avg":94.673,
+            "strdur_all_avg":2.213,
+            "cadence_all_var":0.127,
+            "strdur_all_var":0.261,
+            "wb_1030_sum":844.0,
+            "ws_1030_avg":1.497,
+            "strlen_1030_avg":1.865,
+            "wb_10_sum":1029.0,
+            "ws_10_p90":2.096,
+            "wb_30_sum":185.0,
+            "ws_30_avg":1.619,
+            "strlen_30_avg":1.975,
+            "cadence_30_avg":102.807,
+            "strdur_30_avg":2.101,
+            "ws_30_p90":2.128,
+            "cadence_30_p90":115.175,
+            "ws_30_var":0.241,
+            "strlen_30_var":0.252,
+            "wb_60_sum":62.0
         }
     ]
 }

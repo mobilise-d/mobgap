@@ -1,13 +1,15 @@
-"""Advnaced operations on complicated pandas dataframes."""
+"""Operations on pandas DataFrames with grouped rows or hierarchical columns."""
 
 import warnings
-from collections.abc import Hashable, Iterator, Sequence
+from collections.abc import Hashable, Iterator, Mapping, Sequence
 from functools import wraps
 from typing import Any, Callable, Literal, NamedTuple, Union, Unpack
 
 import numpy as np
 import pandas as pd
-from tpcp.misc import iter_with_warning_error_context
+from tpcp.misc import WarningErrorContext, iter_with_warning_error_context, warning_error_context
+
+from mobgap.utils._groupby import group_index, normalize_expected_groups, reindex_expected_groups
 
 
 def _get_group_with_empty_fallback(
@@ -20,6 +22,15 @@ def _get_group_with_empty_fallback(
         # We also replicate the index, just without any rows.
         index = original_df.index[:0]
         return pd.DataFrame(columns=original_df.columns, index=index)
+
+
+def _function_name(func: Union[str, Callable]) -> str:
+    return func if isinstance(func, str) else getattr(func, "__name__", type(func).__name__)
+
+
+def _group_context(keys: Sequence[str], label: Any) -> WarningErrorContext:
+    values = (label,) if len(keys) == 1 else label
+    return warning_error_context("group", dict(zip(keys, values, strict=True)))
 
 
 class MultiGroupByPrimaryDfEmptyError(Exception):
@@ -145,8 +156,10 @@ class MultiGroupBy:
         """
 
         def _nested_func(group: pd.DataFrame, *iargs: Any, **ikwargs: Unpack[dict[str, Any]]) -> Any:
-            secondary_vals = self._get_secondary_vals(group.name)
-            return func(group, *secondary_vals, *iargs, **ikwargs)
+            keys = [self.groupby] if isinstance(self.groupby, str) else self.groupby
+            with _group_context(keys, group.name), warning_error_context("apply", {"function": _function_name(func)}):
+                secondary_vals = self._get_secondary_vals(group.name)
+                return func(group, *secondary_vals, *iargs, **ikwargs)
 
         return self.primary_groupby.apply(_nested_func, *args, **kwargs)
 
@@ -246,15 +259,10 @@ class CustomOperation(NamedTuple):
         If `None`, the entire DataFrame is used.
         Otherwise, it needs to be a valid loc indexer for the DataFrame (`df.loc[:, identifier]`).
     function
-        The function to apply.
-        They will get the selected data as first argument.
-        There expected return value depends on the context the CustomOperation is used in.
+        A single callable that receives the selected data.
     column_name
-        The name of the resulting column in the output dataframe.
-        If a list of columns names is provided, the results of the custom function will be spread over multiple columns.
-        For example, if the function returns a tuple of two values, the column names should be a tuple of two strings,
-        if you want the results to be stored in two separate columns.
-        If just a single string is provided, the results will be stored in a single column.
+        A string or tuple identifying one output column. To produce multiple columns,
+        return a tuple of results and supply a list of labels in the same order.
 
     """
 
@@ -273,8 +281,7 @@ class MissingDataColumnsError(ValueError):
     def __init__(self, missing_columns: Union[Hashable, Sequence, str]) -> None:
         self.missing_columns = missing_columns
         super().__init__(
-            f"One of the transformations requires the following columns: '{missing_columns}'. "
-            f"They are not found in the DataFrame."
+            f"The operation requires the following columns: '{missing_columns}'. They are not found in the DataFrame."
         )
 
 
@@ -391,7 +398,7 @@ def apply_transformations(  # noqa: C901, PLR0912
                     col_names.append((identifier, fct_name))
 
             for make_function_context, (fct, col_name) in iter_with_warning_error_context(zip(functions, col_names)):
-                function_name = getattr(fct, "__name__", type(fct).__name__)
+                function_name = _function_name(fct)
                 with make_function_context(
                     "transformation_function",
                     {"identifier": identifier, "function": function_name, "column_name": col_name},
@@ -447,13 +454,16 @@ def apply_aggregations(
         ]
     ],
     *,
+    groupby: Union[str, Sequence[str], None] = None,
+    expected_groups: Union[pd.Index, None] = None,
     missing_columns: Literal["raise", "ignore", "warn"] = "warn",
-) -> pd.Series:
-    """Apply a set of aggregations to any Dataframe.
+) -> Union[pd.Series, pd.DataFrame]:
+    """Aggregate one or more columns of a DataFrame, optionally within groups.
 
-    Returns a Series with one entry per aggregation.
-    Compared to the default pandas ``df.agg`` method, this allows more flexibility in selecting the data to apply the
-    allows to apply aggregations, that require the data of multiple columns at once.
+    Use a column and a reduction for single-column summaries. Use a ``CustomOperation`` when a calculation
+    needs multiple columns or produces multiple outputs. Warnings and exceptions from callbacks
+    include the operation and, when grouped, the group keys. Missing columns are checked once
+    for the entire input before grouped calculations.
 
     Parameters
     ----------
@@ -473,14 +483,21 @@ def apply_aggregations(
             or a tuple of strings uniquely identifying the column to evaluate.
             `<aggregation>` is the function or the list of functions to apply.
 
-        2.  As a named tuple of type `CustomOperation` taking three arguments:
-            `identifier`, `function`, and `column_name`.
-            `identifier` is a valid loc identifier selecting one or more columns from the dataframe, `function` is the
-            (custom) aggregation function or list of functions to apply, and `column_name` is the name of the resulting
-            column in the output dataframe.
-            In case of a single-level output column, `column_name` is a string, whereas for multi-level output columns,
-            it is a tuple of strings.
-            This allows for more complex aggregations that require multiple columns as input,
+        2.  As a ``CustomOperation(identifier, function, column_name)``. The identifier
+            selects one or more columns. Supply one callable. For multiple outputs,
+            return a tuple and pass a list of output labels in the same order.
+            A tuple of strings identifies a single MultiIndex column.
+    groupby
+        Column or index level names to group by. Each operation receives only the rows of its group.
+        With ``identifier=None``, a custom operation receives all columns, including any grouping columns.
+        Groups follow pandas defaults for sorting and excluding missing group keys.
+        With ``None``, aggregate the entire DataFrame. Grouped sums are missing
+        when the group has rows but all values are missing.
+    expected_groups
+        Optional Index or MultiIndex with names matching ``groupby``. Keep observed
+        groups and include expected groups without rows. Absent groups get zero
+        for count, size, nunique and sum. Other named summaries are missing.
+        Callables receive empty inputs for absent groups.
     missing_columns
         How to handle missing columns specified in the aggregations.
 
@@ -490,41 +507,36 @@ def apply_aggregations(
 
     Returns
     -------
-    aggregated_series
-        A pandas series containing the aggregated values.
-        The index of the series is defined by the identifiers of the aggregations and the names of the functions.
-        The multiindex columns will have the form `(*idetifier, function_name)`
-
-    Notes
-    -----
-    .. warning::
-        When mixing custom operations with built-in aggregations, make sure that the number of levels in the identifiers
-        of the normal aggregations and the number of levels in the `column_name` attribute of the custom aggregations
-        are identical.
-        Otherwise, they can not be combined.
-
-    As implementation note, all the traditional aggregations will be directly handled by Pandas ``df.agg`` method.
-    All the CustomOperations will be applied manually.
-    At the end the results will be concatenated.
+    aggregated_data
+        Without grouping, a Series indexed by aggregation name followed by the input column levels.
+        With grouping, a DataFrame with one row per group and those same labels as columns.
+        Custom operations supply their own output labels via ``column_name``. All output labels must
+        have the same number of levels.
 
     """
     manual_aggregations, agg_aggregations = _collect_manual_and_agg_aggregations(aggregations)
+    if groupby is not None:
+        return _apply_grouped_aggregations(
+            df,
+            groupby,
+            agg_aggregations,
+            manual_aggregations,
+            missing_columns=missing_columns,
+            expected_groups=expected_groups,
+        )
+    if expected_groups is not None:
+        raise ValueError("expected_groups requires groupby.")
 
-    # apply built-in aggregations
     agg_aggregation_results = []
-    for make_context, (key, aggregation) in iter_with_warning_error_context(agg_aggregations.items()):
-        with make_context("aggregation", {"identifier": key}):
-            try:
-                aggregation_result = df.agg({key: aggregation})
+    for key, functions in agg_aggregations.items():
+        if not _available(df, key, functions, missing_columns):
+            continue
+        for make_context, func in iter_with_warning_error_context(functions):
+            with make_context("aggregation", {"identifier": key, "function": _function_name(func)}):
+                aggregation_result = df.agg({key: [func]})
                 agg_aggregation_results.append(
                     aggregation_result.stack(level=np.arange(df.columns.nlevels).tolist(), future_stack=True)
                 )
-            except KeyError as e:
-                if missing_columns == "raise":
-                    raise MissingDataColumnsError(key) from e
-                if missing_columns == "warn":
-                    warnings.warn(str(MissingDataColumnsError(key)), UserWarning, stacklevel=1)
-                continue
     agg_aggregation_results = pd.concat(agg_aggregation_results) if agg_aggregation_results else pd.Series()
 
     manual_aggregation_results = _apply_manual_aggregations(df, manual_aggregations, missing_columns)
@@ -548,13 +560,206 @@ def apply_aggregations(
     return aggregation_results
 
 
+def _grouping_keys(df: pd.DataFrame, groupby: Union[str, Sequence[str]]) -> list[str]:
+    keys = [groupby] if isinstance(groupby, str) else list(groupby)
+    # Otherwise pandas can interpret a list of unknown names as one group label per row.
+    for key in keys:
+        if key not in df.columns and key not in df.index.names:
+            raise KeyError(key)
+    return keys
+
+
+def _available(
+    df: pd.DataFrame,
+    identifier: Union[Hashable, Sequence, None],
+    functions: Sequence[Union[str, Callable]],
+    missing_columns: Literal["raise", "ignore", "warn"],
+    *,
+    column_name: Union[Hashable, Sequence, None] = None,
+) -> bool:
+    # Missing columns affect every group. Warn only once, including for empty inputs.
+    try:
+        _get_data_from_identifier(df.iloc[:0], identifier, num_levels=None)
+    except MissingDataColumnsError as e:
+        if missing_columns == "ignore":
+            return False
+        context = {"identifier": identifier, "functions": [_function_name(f) for f in functions]}
+        if column_name is not None:
+            context["column_name"] = column_name
+        with warning_error_context("aggregation", context):
+            if missing_columns == "raise":
+                raise
+            warnings.warn(str(e), stacklevel=3)
+        return False
+    return True
+
+
+def _apply_grouped_aggregations(
+    df: pd.DataFrame,
+    groupby: Union[str, Sequence[str]],
+    reductions: dict[Union[str, tuple[str, ...]], list[Union[str, Callable]]],
+    operations: list[CustomOperation],
+    *,
+    missing_columns: Literal["raise", "ignore", "warn"],
+    expected_groups: Union[pd.Index, None],
+) -> pd.DataFrame:
+    keys = _grouping_keys(df, groupby)
+    if expected_groups is not None:
+        expected_groups = normalize_expected_groups(expected_groups, keys)
+    grouped = df.groupby(keys, observed=True)
+
+    reductions = {key: funcs for key, funcs in reductions.items() if _available(df, key, funcs, missing_columns)}
+    operations = [
+        op
+        for op in operations
+        if _available(df, op.identifier, [op.function], missing_columns, column_name=op.column_name)
+    ]
+    observed = grouped.size().index
+    target = observed
+    if expected_groups is not None:
+        target = group_index(observed, expected_groups)
+    missing = target.difference(observed, sort=False)
+    result = _grouped_reductions(grouped, reductions, observed, target, missing)
+    if not operations:
+        return result
+
+    return _combine_custom_operations(result, grouped, operations, observed, missing)
+
+
+def _combine_custom_operations(
+    result: pd.DataFrame,
+    grouped: pd.core.groupby.DataFrameGroupBy,
+    operations: list[CustomOperation],
+    observed: pd.Index,
+    missing: pd.Index,
+) -> pd.DataFrame:
+    # Build the schema before iterating so empty inputs retain the same columns.
+    names = [name for op in operations for name in _custom_output_names(op)]
+    levels = {len(name) if isinstance(name, tuple) else 1 for name in names}
+    if len(result.columns):
+        levels.add(result.columns.nlevels)
+    if len(levels) != 1:
+        raise ValueError("Please ensure that all aggregation results have the same number of index levels.")
+
+    def values(label: Hashable, group: pd.DataFrame) -> list:
+        with _group_context(observed.names, label):
+            return [value for _, value in _manual_aggregation_values(group, operations, "raise")]
+
+    rows = [values(label, group) for label, (_, group) in zip(observed, grouped, strict=True)]
+    rows.extend(values(label, grouped.obj.iloc[:0]) for label in missing)
+    custom_index = observed.append(missing) if len(missing) else observed
+    # Infer each output independently before pandas can promote integers with gaps to float.
+    columns = {i: _result_values(values) for i, values in enumerate(zip(*rows, strict=True))}
+    custom = pd.DataFrame(columns, index=custom_index, columns=range(len(names))).reindex(result.index)
+    custom.columns = pd.Index(names)
+    if not len(result.columns):
+        return custom
+    return pd.concat([result, custom], axis=1)
+
+
+def _result_values(values: Sequence) -> Sequence:
+    if pd.api.types.infer_dtype(values, skipna=True) == "integer" and any(pd.isna(v) for v in values):
+        return pd.array(values)
+    return values
+
+
+def _reduce_column(grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: Union[Callable, str]) -> pd.Series:
+    if func == "sum":
+        return grouped[[key]].sum(min_count=1).iloc[:, 0]
+    # pandas requires a list or dict selection for MultiIndex columns.
+    if isinstance(key, tuple):
+        return grouped.agg({key: [func]}).iloc[:, 0]
+    return grouped[key].agg(func)
+
+
+def _named_reduction(
+    grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: str, observed: pd.Index
+) -> pd.Series:
+    # Keep pandas reductions vectorized. Only diagnose individual groups on failure.
+    if len(observed) == 1:
+        with _group_context(observed.names, observed[0]):
+            return _reduce_column(grouped, key, func)
+    try:
+        return _reduce_column(grouped, key, func)
+    except (TypeError, ValueError, ArithmeticError) as error:
+        for label, (_, group) in zip(observed, grouped, strict=True):
+            with _group_context(observed.names, label):
+                try:
+                    group[key].groupby(np.zeros(len(group), dtype=int)).agg(func)
+                except Exception as diagnostic_error:  # noqa: BLE001 - diagnostics must preserve the original error.
+                    if isinstance(diagnostic_error, type(error)):
+                        raise error from None
+        raise
+
+
+def _grouped_reductions(
+    grouped: pd.core.groupby.DataFrameGroupBy, reductions: dict, observed: pd.Index, target: pd.Index, missing: pd.Index
+) -> pd.DataFrame:
+    columns = []
+    results = []
+    for key, functions in reductions.items():
+        for make_context, func in iter_with_warning_error_context(functions):
+            name = _function_name(func)
+            with make_context("aggregation", {"identifier": key, "function": name}):
+                if callable(func):
+                    result = _callable_reduction(grouped, key, func, observed, missing).reindex(target)
+                else:
+                    result = _named_reduction(grouped, key, func, observed)
+                    if func in {"count", "size", "nunique", "sum"}:
+                        result = result.reindex(target, fill_value=0)
+                    else:
+                        if len(missing) and pd.api.types.is_integer_dtype(result.dtype):
+                            result = result.convert_dtypes()
+                        result = result.reindex(target)
+                columns.append((name, *key) if isinstance(key, tuple) else (name, key))
+                results.append(result)
+    if not results:
+        return pd.DataFrame(index=target)
+    frame = pd.concat(results, axis=1)
+    frame.columns = pd.MultiIndex.from_tuples(columns, names=[None, *grouped.obj.columns.names])
+    return frame
+
+
+def _callable_reduction(
+    grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: Callable, observed: pd.Index, missing: pd.Index
+) -> pd.Series:
+    # SeriesGroupBy.agg calls a Python reducer once per observed group in result-index order.
+    # Series.name identifies the column and the row index can repeat across groups.
+    labels = iter(observed)
+
+    def reduce_group(values: pd.Series) -> Any:
+        with _group_context(observed.names, next(labels)):
+            return func(values)
+
+    # Let pandas extract scalar results and preserve nullable dtypes.
+    result = _reduce_column(grouped, key, reduce_group)
+    if not len(missing):
+        return result
+
+    values = []
+    for label in missing:
+        with _group_context(observed.names, label):
+            value = func(grouped.obj[key].iloc[:0])
+            if isinstance(value, (pd.Series, pd.Index, np.ndarray)) and value.size == 1:
+                value = value.item()
+            values.append(value)
+    if (
+        len(result)
+        and pd.api.types.is_integer_dtype(result.dtype)
+        and pd.api.types.infer_dtype(values, skipna=True) == "empty"
+    ):
+        return result.convert_dtypes().reindex(observed.append(missing))
+    extra = pd.Series(_result_values(values), index=missing)
+    return pd.concat([result, extra]) if len(result) else extra
+
+
 def _collect_manual_and_agg_aggregations(
     aggregations: list[
         Union[
             tuple[Union[str, tuple[str, ...]], Union[Union[callable, str], list[Union[callable, str]]]], CustomOperation
         ]
     ],
-) -> tuple[list[CustomOperation], dict[tuple[str, str], list[Union[str, Callable]]]]:
+) -> tuple[list[CustomOperation], dict[Union[str, tuple[str, ...]], list[Union[str, Callable]]]]:
     manual_aggregations = []
     agg_aggregations = {}
     for agg in aggregations:
@@ -604,14 +809,21 @@ def _construct_index_from_col_name(col_name: Union[tuple[str, ...], str]) -> pd.
     return pd.Index([col_name])
 
 
-def _apply_manual_aggregations(  # noqa: C901
+def _custom_output_names(agg: CustomOperation) -> list[Union[str, tuple[str, ...]]]:
+    if not agg.column_name:
+        raise ValueError(
+            "Custom aggregations always need to specify a column name that includes the metric."
+            "E.g. ('icc', 'speed_error') for the ICC of the speed error."
+        )
+    return agg.column_name if isinstance(agg.column_name, list) else [agg.column_name]
+
+
+def _manual_aggregation_values(
     df: pd.DataFrame, manual_aggregations: list[CustomOperation], missing_columns: Literal["raise", "ignore", "warn"]
-) -> pd.Series:
-    # apply manual aggregations
-    manual_aggregation_results = []
+) -> Iterator[tuple[Union[str, tuple[str, ...]], Any]]:
     for make_context, agg in iter_with_warning_error_context(manual_aggregations):
         agg_function = agg.function
-        function_name = getattr(agg_function, "__name__", type(agg_function).__name__)
+        function_name = _function_name(agg_function)
         with make_context(
             "aggregation",
             {"identifier": agg.identifier, "function": function_name, "column_name": agg.column_name},
@@ -626,25 +838,22 @@ def _apply_manual_aggregations(  # noqa: C901
                 continue
 
             result = agg_function(data)
-            if not agg.column_name:
+            names = _custom_output_names(agg)
+            values = result if isinstance(agg.column_name, list) and isinstance(result, tuple) else (result,)
+            if len(names) != len(values):
                 raise ValueError(
-                    "Custom aggregations always need to specify a column name that includes the metric."
-                    "E.g. ('icc', 'speed_error') for the ICC of the speed error."
+                    "The number of column names provided does not match the number of results returned by the function."
                 )
-            if isinstance(agg.column_name, list):
-                # We need to spread the results over multiple columns
-                result = result if isinstance(result, tuple) else (result,)
-                if not len(agg.column_name) == len(result):
-                    raise ValueError(
-                        "The number of column names provided does not match the number of results returned by the "
-                        "function."
-                    )
-                for col_name, res in zip(agg.column_name, result, strict=True):
-                    manual_aggregation_results.append(pd.Series([res], index=_construct_index_from_col_name(col_name)))
-            else:
-                manual_aggregation_results.append(
-                    pd.Series([result], index=_construct_index_from_col_name(agg.column_name))
-                )
+            yield from zip(names, values, strict=True)
+
+
+def _apply_manual_aggregations(
+    df: pd.DataFrame, manual_aggregations: list[CustomOperation], missing_columns: Literal["raise", "ignore", "warn"]
+) -> pd.Series:
+    manual_aggregation_results = [
+        pd.Series([value], index=_construct_index_from_col_name(name))
+        for name, value in _manual_aggregation_values(df, manual_aggregations, missing_columns)
+    ]
     if len(manual_aggregation_results) == 0:
         return pd.Series()
     try:
@@ -667,39 +876,89 @@ def _check_number_of_index_levels(agg_results: list[Union[pd.Series, pd.DataFram
         )
 
 
-def cut_into_overlapping_bins(
-    df: pd.DataFrame, column: str, interval_dict: dict[str, tuple[float, float]]
+def select(df: pd.DataFrame, columns: Sequence[Hashable]) -> pd.DataFrame:
+    """Keep matching column labels in input order, ignoring absent labels.
+
+    Pass complete tuples for MultiIndex columns. Use with ``df.pipe(select, columns)``.
+    """
+    return df.loc[:, df.columns.isin(columns)]
+
+
+def flatten_multiindex(
+    df: pd.DataFrame,
+    levels: Union[Sequence[Union[str, int]], None] = None,
+    *,
+    name: Union[str, None] = None,
+    sep: str = "__",
+    axis: Literal[0, 1, "index", "columns"] = "columns",
 ) -> pd.DataFrame:
+    """Join selected index levels into one level, omitting empty strings.
+
+    By default, join all column levels. Specify levels by name or position in the
+    desired join order. The new level occupies the first selected position and
+    takes the supplied ``name``. Other levels keep their order and names.
+    Use ``axis="index"`` for row labels. Return a new DataFrame.
     """
-    Cut a DataFrame column into potentially overlapping bins.
+    index = df.columns if axis in ("columns", 1) else df.index
+    if not isinstance(index, pd.MultiIndex):
+        raise TypeError("The selected axis must have a MultiIndex.")
+    positions = (
+        list(range(index.nlevels))
+        if levels is None
+        else [range(index.nlevels)[level] if isinstance(level, int) else index.names.index(level) for level in levels]
+    )
+    if not positions or len(positions) != len(set(positions)):
+        raise ValueError("Select at least one level and specify each level only once.")
+    joined = pd.Index([sep.join(str(row[i]) for i in positions if str(row[i]) != "") for row in index], name=name)
+    if len(positions) == index.nlevels:
+        return df.set_axis(joined, axis=axis)
+    arrays = [
+        joined if i == positions[0] else index.get_level_values(i)
+        for i in range(index.nlevels)
+        if i == positions[0] or i not in positions
+    ]
+    return df.set_axis(pd.MultiIndex.from_arrays(arrays), axis=axis)
 
-    .. warning:: Overlapping areas of the intervals will be duplicated in the output DataFrame.
-       This could lead to large performance slowdowns.
 
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        The DataFrame containing the data to bin
-    column : str
-        The name of the column to bin
-    interval_dict : dict
-        Dictionary where keys are bin labels and values are (min, max) tuples
-        defining the intervals, e.g. {'all': (-np.inf, np.inf), '10+': (10, np.inf)}
+BinBounds = Union[tuple[Union[float, None], Union[float, None]], None]
+Bins = Union[Mapping[str, BinBounds], Sequence[tuple[str, BinBounds]]]
 
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with the same columns as the orignal df and an addtion 'bin' (categorical bin labels) columns,
-        with potentially duplicated rows for values that fall into multiple bins
+
+def iter_bins(df: pd.DataFrame, column: str, bins: Bins) -> Iterator[tuple[str, pd.DataFrame]]:
+    """Yield each bin name and its rows in declaration order, including empty bins.
+
+    Supply a mapping or a sequence of unique names paired with (lower, upper]
+    bounds. Use None for an open boundary. A bare None selects the entire
+    frame, including missing values. Bounded intervals exclude missing values.
+    Rows can occur in multiple bins. Treat the returned frames as read-only.
     """
-    # Create a list to store rows for the new DataFrame
-    col_of_interest = df[column]
-    groups = {key: df[(col_of_interest > val[0]) & (col_of_interest <= val[1])] for key, val in interval_dict.items()}
+    intervals = dict(bins)
+    if not intervals or len(intervals) != len(bins):
+        raise ValueError("Provide at least one bin and use unique names.")
+    for label, bounds in intervals.items():
+        if bounds is None:
+            yield label, df
+            continue
+        low, high = bounds
+        values = df[column]
+        mask = values.notna() if low is None else values > low
+        if high is not None:
+            mask &= values <= high
+        yield label, df.loc[mask]
 
+
+def cut_into_overlapping_bins(df: pd.DataFrame, column: str, interval_dict: Bins) -> pd.DataFrame:
+    """Combine the groups from :func:`iter_bins` with an ordered categorical ``bin`` column.
+
+    Pass a mapping or ordered pairs of bin names and bounds. Each row appears once
+    per matching interval, which is useful for plotting. Use :func:`iter_bins` to
+    process the bins separately and avoid materializing overlapping rows together.
+    """
+    groups = dict(iter_bins(df, column, interval_dict))
     return (
         pd.concat(groups, names=["bin", *df.index.names])
         .reset_index("bin")
-        .astype({"bin": pd.CategoricalDtype(list(interval_dict.keys()), ordered=True)})
+        .astype({"bin": pd.CategoricalDtype(list(groups), ordered=True)})
     )
 
 
@@ -710,8 +969,7 @@ def multilevel_groupby_apply_merge(
 
     This function allows to apply multiple groupby operations to a DataFrame and merge the results into a
     single DataFrame.
-    The groupby operations are defined by a dictionary, where the keys are the groupby columns and the values are the
-    aggregation functions to apply.
+    Each pair specifies the grouping columns and the function to apply.
     All groupby results must have the same shape to be able to merge them.
 
     Parameters
@@ -719,14 +977,28 @@ def multilevel_groupby_apply_merge(
     df
         The DataFrame to apply the groupby operations on.
     groupbys
-        A dictionary where keys are the groupby columns and values are the aggregation functions to apply.
+        Ordered pairs of grouping columns and functions.
 
     Returns
     -------
     pd.DataFrame
         A DataFrame containing the results of the groupby operations.
     """
-    results = [df.groupby(key).apply(func, include_groups=False, **apply_kwargs) for key, func in groupbys]
+
+    def apply_to_group(group: pd.DataFrame, operation: Callable, keys: list[str], /, **kwargs: Any) -> Any:
+        with _group_context(keys, group.name), warning_error_context("apply", {"function": _function_name(operation)}):
+            return operation(group, **kwargs)
+
+    results = [
+        df.groupby(key).apply(
+            apply_to_group,
+            func,
+            [key] if isinstance(key, str) else key,
+            include_groups=False,
+            **apply_kwargs,
+        )
+        for key, func in groupbys
+    ]
     return pd.concat(results, axis=1) if results else pd.DataFrame()
 
 
@@ -738,5 +1010,10 @@ __all__ = [
     "apply_transformations",
     "create_multi_groupby",
     "cut_into_overlapping_bins",
+    "flatten_multiindex",
+    "iter_bins",
     "multilevel_groupby_apply_merge",
+    "normalize_expected_groups",
+    "reindex_expected_groups",
+    "select",
 ]

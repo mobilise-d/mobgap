@@ -86,7 +86,7 @@ class ReorientationResult:
 
 
 @base_reorientation_docfiller
-class ReorientationMethodDM(BaseReorientationCorrector):
+class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]]):
     """Detect and reverse 90-degree and 180-degree mounting rotations on lower-back IMU data.
 
     .. warning:: This method cannot correct arbitrary small tilt misalignments. It handles only the eight discrete
@@ -131,6 +131,7 @@ class ReorientationMethodDM(BaseReorientationCorrector):
     Attributes
     ----------
     %(corrected_data_)s
+    %(correction_outputs)s
     result_ : ReorientationResult
         Full detection and correction diagnostics including family, phase, correction flags, unresolved detection
         reason, and the gravity/PA correction rotations.
@@ -315,6 +316,16 @@ class ReorientationMethodDM(BaseReorientationCorrector):
         )
 
         return self
+
+    @property
+    def correction_(self) -> tuple[Rotation, Rotation]:
+        """Gravity and PA rotations applied by this run, including fallback rotations."""
+        return self.result_.correction_rotations
+
+    @property
+    def correction_applied_(self) -> bool:
+        """Whether a non-nominal correction was applied, independently of detection success."""
+        return self.result_.correction_applied
 
     @property
     def corrected_data_(self) -> pd.DataFrame:

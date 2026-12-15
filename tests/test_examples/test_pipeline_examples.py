@@ -1,6 +1,8 @@
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
+from mobgap.utils.df_operations import flatten_multiindex
+
 
 def test_gs_iterator(snapshot):
     from examples.pipeline._01_gs_iterator import custom_iterator, iterator, long_trial_gs
@@ -33,7 +35,7 @@ def test_full_mobilise_pipeline(snapshot):
 
     snapshot.assert_match(pipeline.per_stride_parameters_, "per_stride_parameters")
     snapshot.assert_match(pipeline.per_wb_parameters_.drop(columns="rule_obj"), "per_wb_parameters")
-    snapshot.assert_match(pipeline.aggregated_parameters_, "aggregated_parameters")
+    snapshot.assert_match(flatten_multiindex(pipeline.aggregated_parameters_), "aggregated_parameters")
 
 
 def test_preconfigured_mobilise_pipeline(snapshot):
@@ -45,7 +47,7 @@ def test_preconfigured_mobilise_pipeline(snapshot):
     )
 
     snapshot.assert_match(per_wb_paras.drop(columns="rule_obj"), "meta_pipeline_full_per_wb_parameters")
-    snapshot.assert_match(aggregated_paras, "meta_pipeline_full_aggregated_parameters")
+    snapshot.assert_match(flatten_multiindex(aggregated_paras), "meta_pipeline_full_aggregated_parameters")
 
     snapshot.assert_match(pipeline_ms.per_wb_parameters_.drop(columns="rule_obj"), "ms_per_wb_parameters")
     snapshot.assert_match(pipeline_ha.per_wb_parameters_.drop(columns="rule_obj"), "ha_per_wb_parameters")
