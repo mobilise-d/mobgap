@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the complete original outcome set with short names and walking time in minutes.
   Use `df.pipe(flatten_multiindex)` for flat descriptive labels with explicit statistic names.
   An empty recording returns one row with zero counts and totals and missing gait-quality summaries.
+  (https://github.com/mobilise-d/mobgap/pull/301)
 
 ### Added
 
@@ -22,10 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
   Use `iter_bins` for overlapping intervals,
   `select` for column selection and `flatten_multiindex` to combine named levels.
+  (https://github.com/mobilise-d/mobgap/pull/301)
 
 - Use `DmoAggregator` to summarize primary or secondary outcomes for a single recording or multiple days.
   Select the original or extended Mobilise-D outcomes with `select_dmo_outcomes`. Convert the complete
   original selection to short column names and walking time in minutes with `to_legacy_mobilised_format`.
+  (https://github.com/mobilise-d/mobgap/pull/301)
 
 - Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
   Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
@@ -175,6 +178,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Include zero-bout groups in walking-bout counts and totals. Grouped sums stay missing when there are
   bouts but every measurement is missing. Duration-only tables support counts and walking time.
+  (https://github.com/mobilise-d/mobgap/pull/301)
 
 - Clear the previous aggregator and its results when rerunning a pipeline with aggregation disabled.
   (https://github.com/mobilise-d/mobgap/pull/277)
