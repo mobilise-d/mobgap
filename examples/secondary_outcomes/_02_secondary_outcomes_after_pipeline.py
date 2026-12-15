@@ -103,37 +103,41 @@ for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
     wb_rows.append(pd.concat(parameters, names=["algorithm", "parameter"]))
 
 # %%
-# The iterator yields one slice per row of ``wbs``, in the same order. We can
-# reuse its index and select results by calculator and parameter name.
+# The iterator yields one slice per WB in the order of the input table.
+# We can therefore use the same WB IDs for our results.
 per_wb_sdmos = pd.DataFrame(wb_rows, index=wbs.index)
-per_wb_sdmos["rms"]
+per_wb_sdmos
 
 # %%
-# The shared WB index lets us put vertical acceleration RMS next to the
-# duration of each bout.
-wbs[["duration_s"]].join(per_wb_sdmos["rms"][["rms_acc_is"]])
+# Combining primary and secondary outcomes
+# ----------------------------------------
+# Most of the time, we'll want the secondary outcomes alongside the primary
+# outcomes the pipeline already calculated for each WB.
+#
+# The first column level tells us which calculator produced each parameter.
+# With the default collection, the parameter names alone are unique, so we
+# can drop the ``algorithm`` level and join the two tables on ``wb_id``.
+# If you run the same calculator with different settings, give the resulting
+# parameters distinct names before dropping that level.
+sdmos = per_wb_sdmos.droplevel("algorithm", axis="columns")
+per_wb_parameters = wbs.join(sdmos)
+per_wb_parameters
 
 # %%
 # Summarizing walking bouts
 # -------------------------
-# To summarize the recording, we use :class:`~mobgap.aggregation.GenericAggregator`.
-# It calculates summary statistics across all WBs and within duration groups.
-# Each contributing bout carries the same weight within its group.
-#
-# The aggregator expects a flat table. We select one calculator at a time
-# and add ``duration_s`` so the aggregator can assign bouts to duration groups.
-# We then put the calculator names back on the outer column level.
+# The pipeline has already aggregated the primary outcomes. To summarise the
+# secondary outcomes, we select their columns and the WB duration from our
+# combined table. :class:`~mobgap.aggregation.GenericAggregator` uses the
+# duration to group the bouts and gives each contributing bout equal weight.
 from mobgap.aggregation import GenericAggregator
 
-summaries = {}
-for name in per_wb_sdmos.columns.unique("algorithm"):
-    bout_data = per_wb_sdmos[name].join(wbs[["duration_s"]])
-    summaries[name] = GenericAggregator().aggregate(bout_data).aggregated_data_
-
-aggregated_sdmos = pd.concat(
-    summaries, axis=1, names=["algorithm", "parameter"]
+aggregated_sdmos = (
+    GenericAggregator()
+    .aggregate(per_wb_parameters[["duration_s", *sdmos.columns]])
+    .aggregated_data_
 )
-aggregated_sdmos["rms"].filter(like="rms_acc_is__median").T
+aggregated_sdmos.filter(like="rms_acc_is__median").T
 
 # %%
 # Read ``all__rms_acc_is__median`` as the median vertical acceleration RMS

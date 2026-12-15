@@ -46,6 +46,7 @@ def test_secondary_outcomes_after_pipeline():
         aggregated_sdmos,
         per_turn_metadata,
         per_turn_sdmos,
+        per_wb_parameters,
         per_wb_sdmos,
         pipeline,
     )
@@ -64,13 +65,15 @@ def test_secondary_outcomes_after_pipeline():
     assert (per_wb_sdmos["rms", "rms_acc_is"] > 0).all()
     assert (per_turn_sdmos["turn", "turn_peak_ang_vel"] > 0).all()
     assert per_turn_sdmos["turn", "turn_smoothness_norm"].notna().all()
-    for sensor in ("acc", "gyr"):
-        algorithm = f"log_dimensionless_jerk_{sensor}"
-        parameter = f"jerk_{sensor}_norm"
-        assert aggregated_sdmos.loc["all_wbs", (algorithm, f"all__{parameter}__median")] == pytest.approx(
-            per_wb_sdmos[algorithm, parameter].median()
+    primary = pipeline.per_wb_parameters_
+    secondary = per_wb_sdmos.droplevel("algorithm", axis="columns")
+    assert per_wb_parameters.columns.is_unique
+    assert_index_equal(per_wb_parameters.index, primary.index)
+    assert_frame_equal(per_wb_parameters[primary.columns], primary)
+    assert_frame_equal(per_wb_parameters[secondary.columns], secondary, check_names=False)
+    assert aggregated_sdmos.columns.nlevels == 1
+    for parameter in secondary.columns:
+        assert aggregated_sdmos.loc["all_wbs", f"all__{parameter}__median"] == pytest.approx(
+            secondary[parameter].median(), nan_ok=True
         )
-    assert aggregated_sdmos.columns.names == ["algorithm", "parameter"]
-    assert aggregated_sdmos.loc["all_wbs", ("rms", "all__rms_acc_is__median")] == pytest.approx(
-        per_wb_sdmos["rms", "rms_acc_is"].median()
-    )
+    assert "all__cadence_spm__median" not in aggregated_sdmos
