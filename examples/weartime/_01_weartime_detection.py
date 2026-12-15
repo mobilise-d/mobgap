@@ -49,8 +49,9 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # ----------------------------------------------------
 # The signal-based, XGBoost, CNN and CNN-LSTM detectors all use specific
 # body axes. You can only rely on their estimates when the sensor data
-# are correctly oriented throughout the recording, including periods
-# without walking.
+# are correctly oriented whenever the sensor is worn, including while
+# sitting or sleeping. A detached sensor can move freely. Check how it
+# was mounted again after each removal.
 #
 # Automatic reorientation in the gait pipeline corrects individual gait
 # sequences. The wear-time detector still receives the original signal,

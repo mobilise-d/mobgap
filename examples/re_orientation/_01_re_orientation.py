@@ -83,7 +83,7 @@ example_data = LabExampleDataset(
 #    If you also estimate wear time, correcting gait sequences alone
 #    leaves the wear-time signal uncorrected. All current MobGap detectors
 #    that estimate wear from the signal require correctly oriented data
-#    throughout the recording. See :ref:`wear_time_orientation`.
+#    whenever the sensor is worn. See :ref:`wear_time_orientation`.
 #
 # If orientation errors are still possible, decide at which temporal scale they
 # can occur. If errors can only affect an entire recording or session, try to

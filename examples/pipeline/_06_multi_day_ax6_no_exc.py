@@ -94,8 +94,8 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # -------------------------------
 # If the participant could remove the sensor, estimate wear from the signals.
 # The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
-# the body axes throughout the day. ``to_body_frame`` labels the axes assuming
-# correct mounting. The gait pipeline's optional correction only applies
+# the body axes whenever the sensor is worn. ``to_body_frame`` labels the axes
+# assuming correct mounting. The gait pipeline's optional correction only applies
 # within gait sequences and does not change the wear detector's input.
 #
 # .. warning::
@@ -111,13 +111,13 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 #       the same rotation explains the whole recording or whether the
 #       mounting changed, for example after the sensor was reattached.
 #    3. Where you can establish the orientation, manually rotate the
-#       entire affected interval, including periods without walking.
+#       entire affected wear interval, including periods without walking.
 #       For right-angle rotations, use :func:`~mobgap.utils.rotations.flip_dataset`.
 #       Supply the corrected recording to both wear detection and the
 #       gait pipeline, leaving automatic reorientation off.
 #
 #    See :ref:`reorientation_method_dm` for help interpreting the results.
-#    If you can't establish the orientation throughout the day, use
+#    If you can't establish the orientation for all wear periods, use
 #    independent wear-time measurements for the daily totals in ``process_day``.
 #
 # If the sensor was fixed in place and you know it was worn throughout
