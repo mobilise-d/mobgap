@@ -236,29 +236,24 @@ harmonic_ratio_fourier.signal_based_parameters_
 # sampling rate. Even though we now know where the individual strides are,
 # we keep the whole bout intact, including turns and gaps between strides.
 #
-# By default we get acceleration LDLJ (LDLJ-A). This is equivalent to using
-# ``LogDimensionlessJerk.PredefinedParameters.acc``, which selects all three
-# body-frame acceleration axes and sets ``zero_mean_normalisation=True``.
-# Subtracting the mean before finding the peak removes the constant
-# contribution of gravity.
+# By default, we get LDLJ for both acceleration and angular velocity.
+# If you're only interested in one of them, you can set the other group
+# of columns to None, e.g. ``LogDimensionlessJerk(gyr_columns=None)``.
 from mobgap.secondary_outcomes import LogDimensionlessJerk
 
 wb_duration_s = len(data_in_wb_bf) / sampling_rate_hz
-ldlj_acc = LogDimensionlessJerk()
-ldlj_acc.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
-wb_duration_s, ldlj_acc.signal_based_parameters_
+ldlj = LogDimensionlessJerk().calculate(
+    data_in_wb_bf, sampling_rate_hz=sampling_rate_hz
+)
+wb_duration_s, ldlj.signal_based_parameters_
 
 # %%
-# In addition to the individual axes, ``jerk_acc_norm`` describes the movement
-# across all the axes we selected.
+# In addition to the individual axes, ``jerk_acc_norm`` and ``jerk_gyr_norm``
+# describe the movement across all selected axes of each sensor.
+# For acceleration, we subtract the mean of each axis before finding the
+# peak to remove any constant contribution from gravity. For angular
+# velocity, we keep the mean as it can be part of the movement itself.
 #
-# For angular velocity (LDLJ-V), we use a second instance. The ``gyr`` preset
-# sets ``zero_mean_normalisation=False`` so we keep the full peak angular velocity.
-ldlj_gyr = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.gyr)
-ldlj_gyr.calculate(data_in_wb_bf, sampling_rate_hz=sampling_rate_hz)
-wb_duration_s, ldlj_gyr.signal_based_parameters_
-
-# %%
 # ``jerk_gyr_is`` covers the whole bout, including turns. Keep the
 # duration alongside each score. Even repeating exactly the same movement over
 # a longer window makes LDLJ more negative.
@@ -296,9 +291,7 @@ from mobgap.secondary_outcomes import TurnKinematics
 first_turn = reference_turns.iloc[0]
 turn_data = data_in_wb_bf.iloc[int(first_turn.start) : int(first_turn.end)]
 turn_duration_s = len(turn_data) / sampling_rate_hz
-turn = TurnKinematics(zero_mean_normalisation=False).calculate(
-    turn_data, sampling_rate_hz=sampling_rate_hz
-)
+turn = TurnKinematics().calculate(turn_data, sampling_rate_hz=sampling_rate_hz)
 turn_duration_s, turn.signal_based_parameters_
 
 # %%

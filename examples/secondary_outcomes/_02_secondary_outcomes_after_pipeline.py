@@ -203,14 +203,13 @@ custom_sdmos.filter(like="__rms_acc_is__n_not_nan").T
 # so a turn can fall partly or entirely outside the final WBs.
 #
 # Passing the turn list directly to ``iter_preprocessed_gs`` gives us the
-# complete signal for each detected turn. As the mean yaw rate here reflects
-# the change in heading, we keep it when calculating the peak for LDLJ.
+# complete signal for each detected turn.
 from mobgap.secondary_outcomes import TurnKinematics
 
 turns = pipeline.raw_turn_list_
 turn_rows = []
 for turn, signal in pipeline.iter_preprocessed_gs(intersections=turns):
-    calculated_turn = TurnKinematics(zero_mean_normalisation=False).calculate(
+    calculated_turn = TurnKinematics().calculate(
         signal, sampling_rate_hz=sampling_rate_hz
     )
     turn_rows.append(calculated_turn.signal_based_parameters_)

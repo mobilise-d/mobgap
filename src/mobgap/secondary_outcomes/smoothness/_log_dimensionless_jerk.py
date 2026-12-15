@@ -1,11 +1,9 @@
 """LogDimensionlessJerk calculation for one prepared window."""
 
 from collections.abc import Sequence
-from types import MappingProxyType
-from typing import Any, Final, Optional, Self, Unpack
+from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
-from tpcp.misc import set_defaults
 
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
@@ -35,9 +33,9 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
             LDLJ\text{-}V = -\ln\left(\frac{T^3}{\omega_{peak}^2}\int_0^T
             \left(\frac{d^2\omega}{dt^2}\right)^2 dt\right)
 
-    Here, :math:`T` is the duration of the signal. The acceleration preset uses
+    Here, :math:`T` is the duration of the signal. For acceleration we use
     :math:`a_{peak} = \max |a - \bar{a}|` to remove a constant gravity projection from the peak.
-    The gyroscope preset uses :math:`\omega_{peak} = \max |\omega|` [1]_. During a turn, the mean yaw
+    For angular velocity we use :math:`\omega_{peak} = \max |\omega|` [1]_. During a turn, the mean yaw
     rate reflects the change in heading. Subtracting it can reduce the peak and make the turn appear less smooth.
 
     Each available selected axis gives one score, e.g. ``jerk_gyr_is``. For each sensor we also calculate
@@ -68,16 +66,11 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
     Parameters
     ----------
     acc_columns
-        Columns for LDLJ-A. The default ``acc`` preset selects all three body-frame acceleration axes.
-        Set to None to skip acceleration. Select at least one acceleration or gyroscope column.
+        Columns for LDLJ-A. Defaults to all three body-frame acceleration axes.
+        Set to None to skip acceleration.
     gyr_columns
-        Columns for LDLJ-V. By default no gyroscope columns are selected. Use ``PredefinedParameters.gyr``
-        for gyroscope data alone. Setting only ``gyr_columns`` adds those columns to the default acceleration axes.
-
-    zero_mean_normalisation
-        If True (default), subtract each column's mean before finding the peak. This applies to both
-        sensors and leaves the derivatives unchanged. Use separate instances to apply different settings
-        to acceleration and angular velocity, as in the ``acc`` and ``gyr`` presets.
+        Columns for LDLJ-V. Defaults to all three body-frame gyroscope axes.
+        Set to None to skip angular velocity. Select at least one column across both sensors.
 
     Other Parameters
     ----------------
@@ -95,27 +88,13 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
 
     """
 
-    class PredefinedParameters:
-        """Body-frame axes and peak normalisation for LDLJ-A and LDLJ-V. Use one preset per instance."""
-
-        acc: Final = MappingProxyType(
-            {"acc_columns": tuple(BF_ACC_COLS), "gyr_columns": None, "zero_mean_normalisation": True}
-        )
-        gyr: Final = MappingProxyType(
-            {"acc_columns": None, "gyr_columns": tuple(BF_GYR_COLS), "zero_mean_normalisation": False}
-        )
-
-    @set_defaults(**PredefinedParameters.acc)
     def __init__(
         self,
-        acc_columns: Optional[Sequence[str]],
-        gyr_columns: Optional[Sequence[str]],
-        *,
-        zero_mean_normalisation: bool,
+        acc_columns: Optional[Sequence[str]] = tuple(BF_ACC_COLS),
+        gyr_columns: Optional[Sequence[str]] = tuple(BF_GYR_COLS),
     ) -> None:
         self.acc_columns = acc_columns
         self.gyr_columns = gyr_columns
-        self.zero_mean_normalisation = zero_mean_normalisation
 
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]) -> Self:
@@ -136,19 +115,11 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
             raise ValueError("Select at least one column in acc_columns or gyr_columns.")
 
         out = {}
-        for columns, derivative_order, sensor in (
-            (self.acc_columns, 1, "acc"),
-            (self.gyr_columns, 2, "gyr"),
-        ):
+        for columns, sensor in ((self.acc_columns, "acc"), (self.gyr_columns, "gyr")):
             available = [column for column in dict.fromkeys(columns or []) if column in data.columns]
             if not available:
                 continue
-            values, norm = _log_dimensionless_jerk(
-                data[available],
-                sampling_rate_hz,
-                derivative_order,
-                zero_mean_normalisation=self.zero_mean_normalisation,
-            )
+            values, norm = _log_dimensionless_jerk(data[available], sampling_rate_hz, sensor=sensor)
             out.update({f"jerk_{column}": value for column, value in values.items()})
             out[f"jerk_{sensor}_norm"] = norm
 

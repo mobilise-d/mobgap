@@ -40,7 +40,7 @@ class TestLogDimensionlessJerk:
         time = np.arange(11) / sampling_rate_hz
         data = pd.DataFrame({"gyr_is": time**2})
         result = LogDimensionlessJerk(gyr_columns=["gyr_is"]).calculate(data, sampling_rate_hz=sampling_rate_hz)
-        assert result.signal_based_parameters_.loc["jerk_gyr_is"] == pytest.approx(-np.log(3.35 / 0.65**2))
+        assert result.signal_based_parameters_.loc["jerk_gyr_is"] == pytest.approx(-np.log(3.35))
 
     def test_linear_velocity_gives_nan_ldlj_v(self):
         sampling_rate_hz = 10.0
@@ -64,9 +64,6 @@ class TestLogDimensionlessJerk:
             result.signal_based_parameters_.jerk_acc_is
         )
 
-    def test_default_is_acceleration_preset(self):
-        assert LogDimensionlessJerk().get_params() == LogDimensionlessJerk.PredefinedParameters.acc
-
     def test_ldlj_is_scale_invariant(self):
         sampling_rate_hz = 10.0
         time = np.arange(11) / sampling_rate_hz
@@ -78,7 +75,7 @@ class TestLogDimensionlessJerk:
         assert r1["jerk_acc_is"] == pytest.approx(r2["jerk_acc_is"])
         assert r1["jerk_gyr_is"] == pytest.approx(r2["jerk_gyr_is"])
 
-    def test_ldlj_is_shift_invariant(self):
+    def test_only_acceleration_is_shift_invariant(self):
         sampling_rate_hz = 10.0
         time = np.arange(11) / sampling_rate_hz
         base = pd.DataFrame({"acc_is": 2.0 * time, "gyr_is": time**2})
@@ -87,7 +84,7 @@ class TestLogDimensionlessJerk:
         r1 = algo.calculate(base, sampling_rate_hz=sampling_rate_hz).signal_based_parameters_
         r2 = algo.calculate(shifted, sampling_rate_hz=sampling_rate_hz).signal_based_parameters_
         assert r1["jerk_acc_is"] == pytest.approx(r2["jerk_acc_is"])
-        assert r1["jerk_gyr_is"] == pytest.approx(r2["jerk_gyr_is"])
+        assert r2["jerk_gyr_is"] == pytest.approx(r1["jerk_gyr_is"] + 2 * np.log(6))
 
     def test_too_few_samples_returns_nan(self):
         algo = LogDimensionlessJerk(acc_columns=["acc_is"])
@@ -115,8 +112,7 @@ def test_repeated_motion_changes_ldlj_but_preserves_rms_jerk_ratio(duration, acc
     assert ratio["jerk_ratio_ml_is"] == pytest.approx(4.771212547)
 
 
-@pytest.mark.parametrize("center", [True, False])
-def test_vector_ldlj_uses_peak_norm_and_integrated_squared_vector_jerk(center):
+def test_vector_ldlj_uses_peak_norm_and_integrated_squared_vector_jerk():
     t = np.arange(11) / 10
     data = pd.DataFrame(
         {
@@ -133,16 +129,15 @@ def test_vector_ldlj_uses_peak_norm_and_integrated_squared_vector_jerk(center):
         LogDimensionlessJerk(
             acc_columns=["extra", "acc_ml", "acc_is", "acc_pa"],
             gyr_columns=["gyr_is", "gyr_ml", "gyr_pa"],
-            zero_mean_normalisation=center,
         )
         .calculate(data, sampling_rate_hz=10)
         .signal_based_parameters_
     )
     # The two varying axes peak at opposite ends of the window.
-    assert row.jerk_acc_norm == pytest.approx(-np.log(10002 / (2500.5 if center else 10005)))
-    assert row.jerk_gyr_norm == pytest.approx(-np.log(6.7 / (2 * 0.65**2 if center else 5)))
-    assert row.jerk_acc_is == pytest.approx(-np.log(4 if center else 1))
-    assert row.jerk_gyr_is == pytest.approx(-np.log(3.35 / (0.65**2 if center else 1)))
+    assert row.jerk_acc_norm == pytest.approx(-np.log(10002 / 2500.5))
+    assert row.jerk_gyr_norm == pytest.approx(-np.log(6.7 / 5))
+    assert row.jerk_acc_is == pytest.approx(-np.log(4))
+    assert row.jerk_gyr_is == pytest.approx(-np.log(3.35))
 
 
 def test_norm_uses_only_selected_custom_columns():
@@ -154,20 +149,16 @@ def test_norm_uses_only_selected_custom_columns():
     assert np.isnan(calc.calculate(data.iloc[:2], sampling_rate_hz=10).signal_based_parameters_.jerk_acc_norm)
 
 
-def test_presets_select_axes_and_peak_normalisation():
+def test_defaults_combine_both_sensors_with_sensor_specific_peaks():
     t = np.arange(11) / 10
     data = pd.DataFrame(
         {f"{sensor}_{axis}": t**order for sensor, order in [("acc", 1), ("gyr", 2)] for axis in ("is", "ml", "pa")}
     )
-    acc = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.acc)
-    gyr = LogDimensionlessJerk(**LogDimensionlessJerk.PredefinedParameters.gyr)
-    a = acc.calculate(data, sampling_rate_hz=10).signal_based_parameters_
-    g = gyr.calculate(data, sampling_rate_hz=10).signal_based_parameters_
+    both = LogDimensionlessJerk().calculate(data, sampling_rate_hz=10).signal_based_parameters_
+    a = LogDimensionlessJerk(gyr_columns=None).calculate(data, sampling_rate_hz=10).signal_based_parameters_
+    g = LogDimensionlessJerk(acc_columns=None).calculate(data, sampling_rate_hz=10).signal_based_parameters_
+    pd.testing.assert_series_equal(both, pd.concat([a, g]))
     assert set(a.index) == {"jerk_acc_is", "jerk_acc_ml", "jerk_acc_pa", "jerk_acc_norm"}
     assert set(g.index) == {"jerk_gyr_is", "jerk_gyr_ml", "jerk_gyr_pa", "jerk_gyr_norm"}
     np.testing.assert_allclose(a, -np.log(4))
     np.testing.assert_allclose(g, -np.log(3.35))
-    gyr.set_params(zero_mean_normalisation=True)
-    np.testing.assert_allclose(
-        gyr.calculate(data, sampling_rate_hz=10).signal_based_parameters_, -np.log(3.35 / 0.65**2)
-    )

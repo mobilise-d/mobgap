@@ -19,6 +19,8 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     ``turn_mean_ang_vel`` is abs(mean(yaw)), while ``turn_peak_ang_vel`` is max(abs(yaw)), both in degrees/s.
     ``turn_smoothness`` is angular LDLJ for yaw over this full window.
     ``turn_smoothness_norm`` uses all available body-frame gyroscope axes. With yaw alone, the two scores coincide.
+    Both scores use the peak angular velocity without subtracting the mean, as the mean yaw rate
+    reflects the change in heading during the turn.
     Negative values are expected. Smoothness requires at least three samples and is undefined for constant yaw.
     Empty data produces an empty Series.
 
@@ -27,14 +29,6 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
         Compare turns of similar duration or account for turn duration in the analysis. Angular LDLJ depends
         on the length of the individual turn, even when it extends beyond a walking bout. Report the duration
         of that turn alongside its score. See :class:`~mobgap.secondary_outcomes.LogDimensionlessJerk`.
-
-    Parameters
-    ----------
-    zero_mean_normalisation
-        Subtract the mean of each gyroscope axis before finding the peak for both smoothness scores
-        (default True). Use False to match the gyroscope preset of ``LogDimensionlessJerk``. The mean yaw
-        rate reflects the change in heading during a turn. Subtracting it can reduce the peak and make
-        the turn appear less smooth. The reported mean and peak yaw velocities are unchanged.
 
     Other Parameters
     ----------------
@@ -45,9 +39,6 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
     ----------
     %(signal_based_parameters_)s
     """
-
-    def __init__(self, *, zero_mean_normalisation: bool = True) -> None:
-        self.zero_mean_normalisation = zero_mean_normalisation
 
     @base_secondary_outcome_docfiller
     def calculate(self, data: pd.DataFrame, sampling_rate_hz: float, **_kwargs: Unpack[dict[str, Any]]) -> Self:
@@ -77,12 +68,7 @@ class TurnKinematics(BaseSecondaryOutcomeCalculator):
         yaw = data["gyr_is"].to_numpy(dtype=float, na_value=np.nan)
         valid_yaw = np.isfinite(yaw).all()
         columns = [col for col in BF_GYR_COLS if col in data]
-        scores, norm = _log_dimensionless_jerk(
-            data[columns],
-            sampling_rate_hz,
-            derivative_order=2,
-            zero_mean_normalisation=self.zero_mean_normalisation,
-        )
+        scores, norm = _log_dimensionless_jerk(data[columns], sampling_rate_hz, sensor="gyr")
         out = {
             "turn_mean_ang_vel": np.abs(yaw.mean()) if valid_yaw else np.nan,
             "turn_peak_ang_vel": np.max(np.abs(yaw)) if valid_yaw else np.nan,

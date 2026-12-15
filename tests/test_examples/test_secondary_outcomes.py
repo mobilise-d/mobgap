@@ -1,4 +1,3 @@
-import pandas as pd
 import pytest
 
 
@@ -7,8 +6,7 @@ def test_secondary_outcome_calculators(snapshot):
         frequency_amplitude,
         harmonic_ratio,
         harmonic_ratio_fourier,
-        ldlj_acc,
-        ldlj_gyr,
+        ldlj,
         reference_strides,
         regularity_symmetry,
         rms,
@@ -34,8 +32,7 @@ def test_secondary_outcome_calculators(snapshot):
     snapshot.assert_match(harmonic_ratio.signal_based_parameters_.to_frame().T, "harmonic_ratio_sdmo")
     snapshot.assert_match(harmonic_ratio_fourier.signal_based_parameters_.to_frame().T, "harmonic_ratio_fourier_sdmo")
     snapshot.assert_match(sd_range.signal_based_parameters_.to_frame().T, "sd_range_sdmo")
-    ldlj = pd.concat([ldlj_acc.signal_based_parameters_, ldlj_gyr.signal_based_parameters_])
-    snapshot.assert_match(ldlj.to_frame().T, "ldlj_sdmo")
+    snapshot.assert_match(ldlj.signal_based_parameters_.to_frame().T, "ldlj_sdmo")
     snapshot.assert_match(rms_jerk_ratio.signal_based_parameters_.to_frame().T, "rms_jerk_ratio_sdmo")
 
 
