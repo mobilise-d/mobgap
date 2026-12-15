@@ -29,13 +29,19 @@ identify waking hours.
    To run this example, install MobGap with ``pip install 'mobgap[weartime]'``
    and supply a CWA file with accelerometer and gyroscope data. The SUSTAIN
    wear-time model used below requires 100 Hz. The AX6 loader preserves the
-   recording's sampling rate. We don't bundle a week of data, so the
-   documentation build skips this example.
+   recording's sampling rate. For other rates, choose a compatible detector
+   or resample the wear-time input explicitly, keeping local timestamps.
+   We don't bundle a week of data, so the documentation build skips this example.
 
 Split the recording at local midnight
 -------------------------------------
 Replace the path, the timezone of the computer that set the sensor clock
 and the participant measurements below. We assume a healthy adult (HA).
+Here the computer and the participant are in the same time zone. If they
+differ, keep the computer's zone for interpreting the sensor clock and
+use the participant's local time for both midnight boundaries and waking
+hours. That requires adapting the splitter and the wear-time input.
+
 Check the first and last rows of the index. If recording started at noon,
 you'll see eight dates for seven days of data. We'll keep both partial
 days until we've calculated how long the participant wore the sensor.
@@ -95,8 +101,9 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # measurements to populate the daily wear totals in ``process_day``.
 #
 # If the sensor was fixed in place and you know it was worn throughout
-# the recording, uncomment the alternative below. It counts only recorded
-# time, including on partial days.
+# the recording, replace the XGBoost import and detector with the commented
+# alternative below. It counts only recorded time, including on partial
+# days. For this option, installing ``mobgap[ax6]`` is sufficient.
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 detector = WtdMegaritisXGBoost(
@@ -124,7 +131,7 @@ from mobgap.secondary_outcomes import (
 )
 
 
-def calculate_bout_outcomes(gait):
+def calculate_bout_outcomes(gait, sampling_rate_hz):
     bouts = gait.per_wb_parameters_
     rows = []
     for bout, signal in gait.iter_preprocessed_gs(intersections=bouts):
@@ -134,7 +141,7 @@ def calculate_bout_outcomes(gait):
             calculator.reset()
             .calculate(
                 signal,
-                sampling_rate_hz=gait.datapoint.sampling_rate_hz,
+                sampling_rate_hz=sampling_rate_hz,
                 stride_list=strides,
             )
             .signal_based_parameters_
@@ -147,20 +154,26 @@ def calculate_bout_outcomes(gait):
 # %%
 # A turn can extend beyond the final bout boundaries. Use every raw turn
 # once, retaining its original gait sequence and turn IDs.
-def calculate_turn_outcomes(gait):
+def calculate_turn_outcomes(gait, sampling_rate_hz):
     turns = gait.raw_turn_list_
     # Without gait sequences the pipeline returns a table without columns.
     # Preserve the same event index and a zero turn count on these days.
-    if turns.empty:
+    if turns.columns.empty:
         return pd.DataFrame(
             columns=["start", "end", "duration_s", "angle_deg", "direction"],
             index=pd.MultiIndex.from_tuples([], names=["gs_id", "turn_id"]),
             dtype=float,
+        ).astype(
+            {
+                "start": "int64",
+                "end": "int64",
+                "direction": pd.CategoricalDtype(["left", "right"]),
+            }
         )
     rows = []
     for _, signal in gait.iter_preprocessed_gs(intersections=turns):
         turn = TurnKinematics().calculate(
-            signal, sampling_rate_hz=gait.datapoint.sampling_rate_hz
+            signal, sampling_rate_hz=sampling_rate_hz
         )
         rows.append(turn.signal_based_parameters_)
     return turns.join(pd.DataFrame(rows, index=turns.index))
@@ -211,7 +224,9 @@ iterator = TypedIterator(
 # Summarize secondary outcomes across walking bouts
 # -------------------------------------------------
 # The gait pipeline already reports primary outcomes for each duration bin.
-# We'll use the same bins and duration mask for the secondary outcomes.
+# We'll reuse those bins and pass along the pipeline's mask. The default
+# thresholds check primary gait measures only. They leave bout duration
+# and the secondary measures unchecked.
 # Selecting only the secondary measures avoids duplicating the bout and
 # duration counts already present in the primary summaries.
 from mobgap.aggregation import DmoAggregator
@@ -269,14 +284,15 @@ from mobgap.utils.conversions import to_body_frame
 
 def process_day(day, result: DayResults) -> DayResults:
     with measure_time() as day_timer:
+        sampling_rate_hz = day.sampling_rate_hz
         wear = detector.reset().detect(
-            to_body_frame(day.data_ss), sampling_rate_hz=day.sampling_rate_hz
+            to_body_frame(day.data_ss), sampling_rate_hz=sampling_rate_hz
         )
 
         gait = pipeline.reset().run(day)
-        secondary = calculate_bout_outcomes(gait)
+        secondary = calculate_bout_outcomes(gait, sampling_rate_hz)
         result.bouts = gait.per_wb_parameters_.join(secondary)
-        result.turns = calculate_turn_outcomes(gait)
+        result.turns = calculate_turn_outcomes(gait, sampling_rate_hz)
 
         primary_summary = gait.aggregated_parameters_
         secondary_summary = summarize_secondary_outcomes(gait, secondary)
@@ -428,6 +444,9 @@ flatten_dmo_columns(weekly_primary).to_csv(
 # These shortened headers show selected columns in file order. Each
 # ``...`` stands for omitted columns. In the two event files, ``start``
 # and ``end`` are sample positions within that day's recording.
+# The calculators supply the secondary column names. If a recording has
+# no turns at all, its files omit the secondary turn measures. The same
+# applies to secondary bout measures when no bouts were detected.
 #
 # **walking_bouts.csv** has one row per walking bout. Use the date and
 # bout ID together to identify a bout.
