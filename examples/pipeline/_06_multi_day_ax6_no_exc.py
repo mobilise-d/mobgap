@@ -97,9 +97,11 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # within gait sequences and does not change the wear detector's input.
 #
 # .. warning::
-#    If you expect the sensor to be misoriented frequently, you likely
-#    can't use the XGBoost wear-time detector reliably on the raw recording.
-#    We recommend a separate check before running the full pipeline.
+#    If you expect frequent sensor misorientation, you can't rely on any
+#    of MobGap's current wear-time detectors to estimate wear from the
+#    uncorrected signals. The signal-based, XGBoost and CNN detectors all
+#    use measurements along specific body axes. We recommend a separate
+#    orientation check before running the full pipeline.
 #
 #    1. Run :class:`~mobgap.re_orientation.ReorientationMethodDM` in
 #       ``full`` mode on detected gait sequences outside the main pipeline.
@@ -118,8 +120,9 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 #
 # If the sensor was fixed in place and you know it was worn throughout
 # the recording, replace the XGBoost import and detector with the commented
-# alternative below. It counts only recorded time, including on partial
-# days. For this option, installing ``mobgap[ax6]`` is sufficient.
+# alternative below. It assumes continuous wear and counts recorded time
+# without using the sensor axes. It cannot detect when the participant
+# removed the device. For this option, installing ``mobgap[ax6]`` is sufficient.
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 detector = WtdMegaritisXGBoost(
