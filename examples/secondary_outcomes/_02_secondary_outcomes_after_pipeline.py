@@ -229,13 +229,16 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 # :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
 
 # %%
-# Collecting different results in the same loop
-# ---------------------------------------------
-# Suppose we'd also like to know which turns overlap each WB. For the SDMOs
-# we get one row per WB, but for the turns we might get several rows or
-# none at all. We could keep a separate list for each result. If you have
-# several calculations like this, you might find it easier to use a
-# ``TypedIterator`` from tpcp.
+# Generic post-processing
+# -----------------------
+# If you want to do more than calculate secondary outcomes, you can often
+# combine the calculations in a single loop over all WBs or a single loop
+# over all turns. A ``TypedIterator`` from tpcp can help you collect the
+# results, especially if they have different shapes.
+#
+# For example, let's also keep track of which turns overlap each WB.
+# We get one row of SDMOs per WB, but we might find several turns in
+# the same WB or none at all.
 #
 # We first tell the iterator what we'll collect in each iteration.
 from dataclasses import dataclass
@@ -280,3 +283,8 @@ turns_by_wb[["start", "end", "direction"]]
 # See the `tpcp TypedIterator example
 # <https://tpcp.readthedocs.io/en/stable/auto_examples/recipies/_04_typed_iterator.html>`__
 # for how to let the iterator combine the results for you.
+#
+# If all your result fields contain a ``Series``, have a look at
+# :func:`~mobgap.pipeline.aggregate_series`. It builds one DataFrame per
+# field and keeps the original WB or turn IDs, even if you skip a
+# calculation for some WBs or turns.
