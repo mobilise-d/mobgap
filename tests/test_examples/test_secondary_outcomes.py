@@ -44,6 +44,7 @@ def test_secondary_outcomes_after_pipeline():
 
     from examples.secondary_outcomes._02_secondary_outcomes_after_pipeline import (
         aggregated_sdmos,
+        custom_sdmos,
         per_turn_metadata,
         per_turn_sdmos,
         per_wb_parameters,
@@ -77,3 +78,7 @@ def test_secondary_outcomes_after_pipeline():
             secondary[parameter].median(), nan_ok=True
         )
     assert "all__cadence_spm__median" not in aggregated_sdmos
+    assert_frame_equal(custom_sdmos[aggregated_sdmos.columns], aggregated_sdmos)
+    for parameter in secondary.columns:
+        assert custom_sdmos.loc["all_wbs", f"all__{parameter}__n_not_nan"] == secondary[parameter].count()
+    assert "wb_120__rms_acc_is__n_not_nan" in custom_sdmos

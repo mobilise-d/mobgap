@@ -140,11 +140,8 @@ per_wb_parameters
 # we get for the RMS of vertical acceleration.
 from mobgap.aggregation import GenericAggregator
 
-aggregated_sdmos = (
-    GenericAggregator()
-    .aggregate(per_wb_parameters[["duration_s", *sdmos.columns]])
-    .aggregated_data_
-)
+wb_sdmos = per_wb_parameters[["duration_s", *sdmos.columns]]
+aggregated_sdmos = GenericAggregator().aggregate(wb_sdmos).aggregated_data_
 aggregated_sdmos.filter(like="__rms_acc_is__").T
 
 # %%
@@ -157,6 +154,28 @@ aggregated_sdmos.filter(like="__rms_acc_is__").T
 # For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
 # so recordings with no detected bouts can still be represented. The validity
 # thresholds for primary outcomes are not applied automatically.
+
+# %%
+# Of course, you can aggregate the DataFrame any way you like. If you only
+# want to tweak the defaults, you can extend the predefined parameters.
+#
+# For example, let's count how many WBs contributed a value to each summary.
+# We use pandas' ``count`` as it skips missing values. While we're at it,
+# let's also calculate all summaries for WBs longer than two minutes.
+import numpy as np
+
+defaults = GenericAggregator.PredefinedParameters.single_recording
+custom_aggregator = GenericAggregator(
+    metrics={**defaults["metrics"], "n_not_nan": "count"},
+    duration_filters={**defaults["duration_filters"], "wb_120": (120, np.inf)},
+)
+custom_sdmos = custom_aggregator.aggregate(wb_sdmos).aggregated_data_
+custom_sdmos.filter(like="__rms_acc_is__n_not_nan").T
+
+# %%
+# If no WB falls into a duration group, even the count is missing. A count
+# of zero means that the group contains WBs, but none has a valid value
+# for this measure.
 
 # %%
 # Calculating outcomes for individual turns
