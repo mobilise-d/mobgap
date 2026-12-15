@@ -447,13 +447,13 @@ def apply_aggregations(
         ]
     ],
     *,
+    groupby: Union[str, Sequence[str], None] = None,
     missing_columns: Literal["raise", "ignore", "warn"] = "warn",
-) -> pd.Series:
-    """Apply a set of aggregations to any Dataframe.
+) -> Union[pd.Series, pd.DataFrame]:
+    """Aggregate one or more columns of a DataFrame, optionally within groups.
 
-    Returns a Series with one entry per aggregation.
-    Compared to the default pandas ``df.agg`` method, this allows more flexibility in selecting the data to apply the
-    allows to apply aggregations, that require the data of multiple columns at once.
+    Use a column and a reduction for single-column summaries. Use a ``CustomOperation`` when a calculation
+    needs multiple columns or produces multiple outputs.
 
     Parameters
     ----------
@@ -480,7 +480,12 @@ def apply_aggregations(
             column in the output dataframe.
             In case of a single-level output column, `column_name` is a string, whereas for multi-level output columns,
             it is a tuple of strings.
-            This allows for more complex aggregations that require multiple columns as input,
+            This allows for more complex aggregations that require multiple columns as input.
+    groupby
+        Column or index level names to group by. Each operation receives only the rows of its group.
+        With ``identifier=None``, a custom operation receives all columns, including any grouping columns.
+        Groups follow pandas defaults for sorting and excluding missing group keys.
+        With ``None``, aggregate the entire DataFrame.
     missing_columns
         How to handle missing columns specified in the aggregations.
 
@@ -490,25 +495,16 @@ def apply_aggregations(
 
     Returns
     -------
-    aggregated_series
-        A pandas series containing the aggregated values.
-        The index of the series is defined by the identifiers of the aggregations and the names of the functions.
-        The multiindex columns will have the form `(*idetifier, function_name)`
-
-    Notes
-    -----
-    .. warning::
-        When mixing custom operations with built-in aggregations, make sure that the number of levels in the identifiers
-        of the normal aggregations and the number of levels in the `column_name` attribute of the custom aggregations
-        are identical.
-        Otherwise, they can not be combined.
-
-    As implementation note, all the traditional aggregations will be directly handled by Pandas ``df.agg`` method.
-    All the CustomOperations will be applied manually.
-    At the end the results will be concatenated.
+    aggregated_data
+        Without grouping, a Series indexed by aggregation name followed by the input column levels.
+        With grouping, a DataFrame with one row per group and those same labels as columns.
+        Custom operations supply their own output labels via ``column_name``. All output labels must
+        have the same number of levels.
 
     """
     manual_aggregations, agg_aggregations = _collect_manual_and_agg_aggregations(aggregations)
+    if groupby is not None:
+        return _apply_grouped_aggregations(df, groupby, agg_aggregations, manual_aggregations, missing_columns)
 
     # apply built-in aggregations
     agg_aggregation_results = []
@@ -548,13 +544,73 @@ def apply_aggregations(
     return aggregation_results
 
 
+def _grouping_keys(df: pd.DataFrame, groupby: Union[str, Sequence[str]]) -> list[str]:
+    keys = [groupby] if isinstance(groupby, str) else list(groupby)
+    # Otherwise pandas can interpret a list of unknown names as one group label per row.
+    for key in keys:
+        if key not in df.columns and key not in df.index.names:
+            raise KeyError(key)
+    return keys
+
+
+def _apply_grouped_aggregations(
+    df: pd.DataFrame,
+    groupby: Union[str, Sequence[str]],
+    reductions: dict[Union[str, tuple[str, ...]], list[Union[str, Callable]]],
+    operations: list[CustomOperation],
+    missing_columns: Literal["raise", "ignore", "warn"],
+) -> pd.DataFrame:
+    grouped = df.groupby(_grouping_keys(df, groupby), observed=True)
+
+    # Resolve missing inputs once, including when there are no groups.
+    def available(identifier: Union[Hashable, Sequence, None]) -> bool:
+        try:
+            _get_data_from_identifier(df.iloc[:0], identifier, num_levels=None)
+        except MissingDataColumnsError as e:
+            if missing_columns == "raise":
+                raise
+            if missing_columns == "warn":
+                warnings.warn(str(e), stacklevel=3)
+            return False
+        return True
+
+    # Specify names explicitly so pandas does not rename lambdas when combining reductions.
+    named = {
+        key: [(f if isinstance(f, str) else getattr(f, "__name__", type(f).__name__), f) for f in functions]
+        for key, functions in reductions.items()
+        if available(key)
+    }
+    if named:
+        result = grouped.agg(named)
+        result.columns = result.columns.reorder_levels([-1, *range(df.columns.nlevels)])
+    else:
+        result = pd.DataFrame(index=grouped.size().index)
+
+    operations = [op for op in operations if available(op.identifier)]
+    if not operations:
+        return result
+
+    # Build the schema before iterating so empty inputs retain the same columns.
+    names = [name for op in operations for name in _custom_output_names(op)]
+    levels = {len(name) if isinstance(name, tuple) else 1 for name in names}
+    if named:
+        levels.add(result.columns.nlevels)
+    if len(levels) != 1:
+        raise ValueError("Please ensure that all aggregation results have the same number of index levels.")
+    rows = [[value for _, value in _manual_aggregation_values(group, operations, "raise")] for _, group in grouped]
+    custom = pd.DataFrame(rows, index=result.index, columns=pd.Index(names))
+    if not named:
+        return custom
+    return pd.concat([result, custom], axis=1)
+
+
 def _collect_manual_and_agg_aggregations(
     aggregations: list[
         Union[
             tuple[Union[str, tuple[str, ...]], Union[Union[callable, str], list[Union[callable, str]]]], CustomOperation
         ]
     ],
-) -> tuple[list[CustomOperation], dict[tuple[str, str], list[Union[str, Callable]]]]:
+) -> tuple[list[CustomOperation], dict[Union[str, tuple[str, ...]], list[Union[str, Callable]]]]:
     manual_aggregations = []
     agg_aggregations = {}
     for agg in aggregations:
@@ -604,11 +660,18 @@ def _construct_index_from_col_name(col_name: Union[tuple[str, ...], str]) -> pd.
     return pd.Index([col_name])
 
 
-def _apply_manual_aggregations(  # noqa: C901
+def _custom_output_names(agg: CustomOperation) -> list[Union[str, tuple[str, ...]]]:
+    if not agg.column_name:
+        raise ValueError(
+            "Custom aggregations always need to specify a column name that includes the metric."
+            "E.g. ('icc', 'speed_error') for the ICC of the speed error."
+        )
+    return agg.column_name if isinstance(agg.column_name, list) else [agg.column_name]
+
+
+def _manual_aggregation_values(
     df: pd.DataFrame, manual_aggregations: list[CustomOperation], missing_columns: Literal["raise", "ignore", "warn"]
-) -> pd.Series:
-    # apply manual aggregations
-    manual_aggregation_results = []
+) -> Iterator[tuple[Union[str, tuple[str, ...]], Any]]:
     for make_context, agg in iter_with_warning_error_context(manual_aggregations):
         agg_function = agg.function
         function_name = getattr(agg_function, "__name__", type(agg_function).__name__)
@@ -626,25 +689,22 @@ def _apply_manual_aggregations(  # noqa: C901
                 continue
 
             result = agg_function(data)
-            if not agg.column_name:
+            names = _custom_output_names(agg)
+            values = result if isinstance(agg.column_name, list) and isinstance(result, tuple) else (result,)
+            if len(names) != len(values):
                 raise ValueError(
-                    "Custom aggregations always need to specify a column name that includes the metric."
-                    "E.g. ('icc', 'speed_error') for the ICC of the speed error."
+                    "The number of column names provided does not match the number of results returned by the function."
                 )
-            if isinstance(agg.column_name, list):
-                # We need to spread the results over multiple columns
-                result = result if isinstance(result, tuple) else (result,)
-                if not len(agg.column_name) == len(result):
-                    raise ValueError(
-                        "The number of column names provided does not match the number of results returned by the "
-                        "function."
-                    )
-                for col_name, res in zip(agg.column_name, result, strict=True):
-                    manual_aggregation_results.append(pd.Series([res], index=_construct_index_from_col_name(col_name)))
-            else:
-                manual_aggregation_results.append(
-                    pd.Series([result], index=_construct_index_from_col_name(agg.column_name))
-                )
+            yield from zip(names, values, strict=True)
+
+
+def _apply_manual_aggregations(
+    df: pd.DataFrame, manual_aggregations: list[CustomOperation], missing_columns: Literal["raise", "ignore", "warn"]
+) -> pd.Series:
+    manual_aggregation_results = [
+        pd.Series([value], index=_construct_index_from_col_name(name))
+        for name, value in _manual_aggregation_values(df, manual_aggregations, missing_columns)
+    ]
     if len(manual_aggregation_results) == 0:
         return pd.Series()
     try:

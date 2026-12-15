@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
+  for each group of rows defined by columns or index levels.
+
 - Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
   Combine the calculators with your own post-processing and use `GenericAggregator` to summarize bout measures
   by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
