@@ -122,32 +122,30 @@ class SpectralPeakFeatures(BaseSecondaryOutcomeCalculator):
                     nfft=fft_length,
                     detrend=False,
                 )
-                amplitude, frequency, width = self._extract_amp_freq_width(psd, freq, band)
+                amplitude, frequency, width = _extract_amp_freq_width(psd, freq, band)
             results.update({f"amplitude_{axis}": amplitude, f"freq_{axis}": frequency, f"width_{axis}": width})
         if results:
             self.signal_based_parameters_ = pd.Series(results, dtype=float)
         return self
 
-    @staticmethod
-    def _extract_amp_freq_width(
-        psd: np.ndarray, freq: np.ndarray, band: tuple[float, float]
-    ) -> tuple[float, float, float]:
-        """Select the strongest in-band local peak and interpolate its half-height crossings."""
-        peaks, _ = find_peaks(psd)
-        lower, upper = band
-        peaks = peaks[(freq[peaks] >= lower) & (freq[peaks] <= upper)]
-        if not len(peaks):
-            return np.nan, np.nan, np.nan
-        peak = peaks[np.argmax(psd[peaks])]
-        amplitude = psd[peak]
-        half_height = amplitude / 2
-        left = np.flatnonzero(psd[:peak] <= half_height)
-        right = np.flatnonzero(psd[peak + 1 :] <= half_height)
-        if not len(left) or not len(right):
-            return amplitude, freq[peak], np.nan
-        i = left[-1]
-        j = peak + 1 + right[0]
-        left_cross = freq[i] + (half_height - psd[i]) / (psd[i + 1] - psd[i]) * (freq[i + 1] - freq[i])
-        right_cross = freq[j - 1] + (half_height - psd[j - 1]) / (psd[j] - psd[j - 1]) * (freq[j] - freq[j - 1])
-        width = right_cross - left_cross if lower <= left_cross and right_cross <= upper else np.nan
-        return amplitude, freq[peak], width
+
+def _extract_amp_freq_width(psd: np.ndarray, freq: np.ndarray, band: tuple[float, float]) -> tuple[float, float, float]:
+    """Select the strongest in-band local peak and interpolate its half-height crossings."""
+    peaks, _ = find_peaks(psd)
+    lower, upper = band
+    peaks = peaks[(freq[peaks] >= lower) & (freq[peaks] <= upper)]
+    if not len(peaks):
+        return np.nan, np.nan, np.nan
+    peak = peaks[np.argmax(psd[peaks])]
+    amplitude = psd[peak]
+    half_height = amplitude / 2
+    left = np.flatnonzero(psd[:peak] <= half_height)
+    right = np.flatnonzero(psd[peak + 1 :] <= half_height)
+    if not len(left) or not len(right):
+        return amplitude, freq[peak], np.nan
+    i = left[-1]
+    j = peak + 1 + right[0]
+    left_cross = freq[i] + (half_height - psd[i]) / (psd[i + 1] - psd[i]) * (freq[i + 1] - freq[i])
+    right_cross = freq[j - 1] + (half_height - psd[j - 1]) / (psd[j] - psd[j - 1]) * (freq[j] - freq[j - 1])
+    width = right_cross - left_cross if lower <= left_cross and right_cross <= upper else np.nan
+    return amplitude, freq[peak], width
