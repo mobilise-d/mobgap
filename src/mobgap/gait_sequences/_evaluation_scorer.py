@@ -29,6 +29,7 @@ def gsd_per_datapoint_score(pipeline: GsdEmulationPipeline, datapoint: BaseGaitD
       :func:`~mobgap.utils.intervals.categorize_intervals_per_sample` (return as ``no_agg``)
     - ``detected``: The detected gait sequences (return as ``no_agg``)
     - ``reference``: The reference gait sequences (return as ``no_agg``)
+    - ``runtime_s``: Elapsed seconds for ``pipeline.safe_run(datapoint)``, excluding scoring.
     - ``sampling_rate_hz``: The sampling rate of the data (return as ``no_agg``)
 
     Parameters

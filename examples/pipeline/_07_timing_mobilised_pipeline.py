@@ -60,7 +60,9 @@ timings[["class_name", "method_name", "runtime_s", "context"]]
 # sequence and its start and end samples. Compare the slowest call with
 # the corresponding interval in the gait sequence table.
 contacts = timings.loc[timings["class_name"] == "IcdIonescu"]
-contacts.nlargest(1, "runtime_s")[["context", "runtime_s"]].T
+slowest = contacts.loc[contacts["runtime_s"].idxmax()]
+print(slowest["context"])
+print(f"Initial contact detection took {slowest['runtime_s']:.4f} s")
 
 # %%
 measured.gs_list_[["start", "end"]]

@@ -8,13 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- Detectors, pipelines and evaluation challenges no longer expose `perf_`. Use
-  `with tpcp.misc.measure_time() as timing:` around a call and read `timing["runtime_s"]` afterwards.
+- **Automatic action timing removed.** Detectors, pipelines, `Evaluation` and `EvaluationCV` no longer expose `perf_`.
+  Remove `%(perf_)s` from subclass docstrings using `base_gsd_docfiller` or `mobilised_pipeline_docfiller`.
+  Leaving the placeholder in place raises `KeyError` when the class is defined.
+  Wrap calls in `with tpcp.misc.measure_time() as timing:` and read `timing["runtime_s"]` afterwards.
   To inspect individual actions, use `tpcp.time_action_methods` as shown in
   [Timing a Mobilise-D pipeline](https://mobgap.readthedocs.io/en/latest/auto_examples/pipeline/_07_timing_mobilised_pipeline.html).
-  Gait sequence, initial contact and wear-time scorers keep `runtime_s`. It measures the entire
-  `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks, so earlier
-  detector-only measurements are not directly comparable. `save_evaluation_results` still writes
+  The gait sequence, initial contact and wear-time scorers report `runtime_s` for the whole
+  `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks.
+  Previously, gait sequence scoring timed detection alone and initial contact scoring timed `run`
+  without the surrounding safety checks. `save_evaluation_results` still writes
   `timings.json` with `include_non_stable_results=True`.
   (https://github.com/mobilise-d/mobgap/pull/299)
 
@@ -180,10 +183,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accelerometer data can now run when those channels are absent, including on acceleration-only data. Sensor and body
   frame conversion also supports these partial inputs. (https://github.com/mobilise-d/mobgap/issues/172,
   https://github.com/mobilise-d/mobgap/issues/46)
-- The minimum supported `tpcp` version is now 3.4.0. Environments pinned to an older version must upgrade `tpcp`
-  before updating mobgap. This does not change mobgap's public APIs, but warnings and exceptions produced during tpcp
-  validation and optimization can now include structured fold, parameter, and datapoint context. Bounded hybrid
-  caches now evict before loading a replacement by default; a failed load does not restore the old entry.
+- Warnings and exceptions during tpcp validation and optimization can now include structured fold, parameter
+  and datapoint context. Bounded hybrid caches now evict before loading a replacement by default.
+  A failed load does not restore the old entry.
   Direct tpcp users should also consult its [3.0 migration notes](https://github.com/mad-lab-fau/tpcp/releases/tag/v3.0.0).
 - **Breaking:** `MisorientedDataset` now follows tpcp's dataset-wrapper convention: pass the source dataset as
   `wrapped_dataset` instead of `base_dataset`, and access it through the `wrapped_dataset` attribute.

@@ -158,25 +158,20 @@ detectors = {
 # processing speeds, warm up each detector and repeat the measurements on
 # the same recordings. See :ref:`timing_mobilised_pipeline` for an example.
 results = {}
-runtimes = {}
+summary_rows = {}
 with tpcp.config_context(runtime_safety_checks=False):
     for name, detector in detectors.items():
         pipe = WtdEmulationPipeline(detector)
         with tpcp.time_action_methods(type(detector)) as calls:
             results[name] = pipe.run(recording)
         (detection,) = calls
-        runtimes[name] = detection["runtime_s"]
-
-summary = pd.DataFrame(
-    {
-        name: {
+        summary_rows[name] = {
             "total_weartime_min": pipe.total_weartime_min_,
             "n_intervals": len(pipe.weartime_list_),
-            "runtime_s": runtimes[name],
+            "runtime_s": detection["runtime_s"],
         }
-        for name, pipe in results.items()
-    }
-).T
+
+summary = pd.DataFrame.from_dict(summary_rows, orient="index")
 summary
 
 # %%

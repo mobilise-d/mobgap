@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from tpcp.caching import global_ram_cache, remove_ram_cache
 from tpcp.optimize import DummyOptimize
 from tpcp.testing import TestAlgorithmMixin
 
@@ -41,15 +42,24 @@ class TestMetaEvaluation(TestAlgorithmMixin):
         return self.ALGORITHM_CLASS(short_example_data, scoring=dummy_scoring).run(GsdEmulationPipeline(GsdIluz()))
 
 
-@pytest.mark.parametrize("cross_validation", [False, True])
-def test_evaluation_timing_export(tmp_path, cross_validation):
+@pytest.fixture(params=[Evaluation, EvaluationCV])
+def evaluation_class(request):
+    cls = request.param
+    global_ram_cache(restore_in_parallel_process=False)(cls)
+    try:
+        yield cls
+    finally:
+        remove_ram_cache(cls)
+
+
+def test_cached_evaluation_timing_export(tmp_path, evaluation_class):
     pipeline = GsdEmulationPipeline(GsdIluz())
-    if cross_validation:
-        evaluation = EvaluationCV(short_example_data, scoring=dummy_scoring, cv_iterator=2).run(
+    if evaluation_class is EvaluationCV:
+        evaluation = evaluation_class(short_example_data, scoring=dummy_scoring, cv_iterator=2).run(
             DummyOptimize(pipeline, ignore_potential_user_error_warning=True)
         )
     else:
-        evaluation = Evaluation(short_example_data, scoring=dummy_scoring).run(pipeline)
+        evaluation = evaluation_class(short_example_data, scoring=dummy_scoring).run(pipeline)
 
     path = tmp_path / "laboratory" / "iluz" / "timings.json"
     save_evaluation_results("iluz", evaluation, condition="laboratory", base_path=tmp_path)

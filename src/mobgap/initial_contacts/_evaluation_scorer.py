@@ -27,6 +27,7 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
       :func:`~mobgap.initial_contacts.evaluation.categorize_ic_list` (return as ``no_agg``)
     - ``detected``: The detected initial contacts (return as ``no_agg``)
     - ``reference``: The reference initial contacts (return as ``no_agg``)
+    - ``runtime_s``: Elapsed seconds for ``pipeline.safe_run(datapoint)``, excluding scoring.
     - ``sampling_rate_hz``: The sampling rate of the data (return as ``no_agg``)
 
     Parameters

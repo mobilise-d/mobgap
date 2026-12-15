@@ -60,7 +60,9 @@ class Evaluation(Algorithm, Generic[T]):
     results_
         Dictionary with all results of the validation.
         The results are returned by :func:`~tpcp.validate.validate`.
-        You can control what information is provided via ``validate_paras``
+        You can control what information is provided via ``validate_paras``.
+    _timing_
+        Internal timing metadata retained for the optional ``timings.json`` export, including on cached runs.
 
     """
 
@@ -72,7 +74,7 @@ class Evaluation(Algorithm, Generic[T]):
     pipeline: T
 
     results_: dict
-    _timing: MeasureTimeResults
+    _timing_: MeasureTimeResults
 
     def __init__(
         self,
@@ -112,7 +114,7 @@ class Evaluation(Algorithm, Generic[T]):
                 **(self.validate_paras or {}),
             )
 
-        self._timing = timing_results
+        self._timing_ = timing_results
         return self
 
     def get_single_results_as_df(self, columns: Optional[list[str]] = None) -> pd.DataFrame:
@@ -240,7 +242,9 @@ class EvaluationCV(Algorithm, Generic[T]):
     results_
         Dictionary with all results of the cross-validation.
         The results are returned by :func:`~tpcp.validate.cross_validate`.
-        You can control what information is provided via ``cv_params``
+        You can control what information is provided via ``cv_params``.
+    _timing_
+        Internal timing metadata retained for the optional ``timings.json`` export, including on cached runs.
 
     """
 
@@ -254,7 +258,7 @@ class EvaluationCV(Algorithm, Generic[T]):
     optimizer: BaseOptimize[T, BaseGaitDatasetWithReference]
 
     results_: dict
-    _timing: MeasureTimeResults
+    _timing_: MeasureTimeResults
 
     def __init__(
         self,
@@ -315,7 +319,7 @@ class EvaluationCV(Algorithm, Generic[T]):
                 **(self.cv_params or {}),
             )
 
-        self._timing = timing_results
+        self._timing_ = timing_results
         return self
 
     def get_single_results_as_df(
@@ -489,8 +493,7 @@ def save_evaluation_results(
 
     # Save timings
     if include_non_stable_results:
-        with (folder / "timings.json").open("w", newline="\n") as f:
-            json.dump(eval_obj._timing, f, indent=2)
+        (folder / "timings.json").write_text(json.dumps(eval_obj._timing_, indent=2), encoding="utf-8", newline="\n")
 
 
 __all__ = ["Evaluation", "EvaluationCV", "save_evaluation_results"]
