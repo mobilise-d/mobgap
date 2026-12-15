@@ -128,8 +128,8 @@ def wtd_per_datapoint_score(
     -------
     dict[str, Any]
         Classification metrics and sample counts, wear-time durations in minutes, and runtime in seconds.
-        ``runtime_s`` measures ``pipeline.safe_run(datapoint)``, excluding scoring. All
-        scalar rates and durations are NaN when no labeled samples remain. Waking durations are NaN when the
+        ``runtime_s`` measures ``pipeline.safe_run(datapoint)``, excluding scoring, even when no labeled samples remain.
+        In that case, classification rates and wear-time durations are NaN. Waking durations are NaN when the
         recorded waking window contains only uncertain samples. ``detected`` and ``reference`` retain the original
         interval IDs; ``reference`` includes wear and uncertain regions with their categorical labels.
         ``detected_scored`` and wear-only ``reference_scored`` contain the fragments used for scoring after
