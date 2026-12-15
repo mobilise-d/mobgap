@@ -256,3 +256,88 @@ def test_expected_groups_pass_empty_inputs_to_custom_functions(empty):
     assert result["first_or_missing", "value"].tolist() == ([-1, -1, -1] if empty else [4, -1, 7])
     assert result["rows", ""].tolist() == ([0, 0, 0] if empty else [1, 0, 2])
     assert result["total", "value"].tolist() == ([0, 0, 0] if empty else [4, 0, 12])
+
+
+@pytest.mark.parametrize("custom", [True, False])
+@pytest.mark.parametrize("absent", [True, False])
+def test_aggregation_context_identifies_group_and_function(custom, absent):
+    import warnings
+
+    from mobgap.utils.df_operations import CustomOperation, apply_aggregations
+
+    data = pd.DataFrame({"day": [1, 2], "bin": ["short", "long"], "x": [10, 20]}, index=[0, 0])
+    expected = pd.MultiIndex.from_tuples([(3, "missing")], names=["day", "bin"])
+    calls = []
+
+    def check(values):
+        calls.append(len(values))
+        if values.empty or (not absent and values.iloc[0] == 20):
+            warnings.warn("suspect", RuntimeWarning, stacklevel=1)
+            raise LookupError("bad value")
+        return 1
+
+    op = CustomOperation("x", check, ("output", "x")) if custom else ("x", ["mean", check])
+    with (
+        pytest.warns(RuntimeWarning, match="suspect") as caught,
+        pytest.raises(LookupError, match="bad value") as error,
+    ):
+        apply_aggregations(data, [op], groupby=["day", "bin"], expected_groups=expected)
+    assert calls == ([1, 1, 0] if absent else [1, 1])
+    for context in (str(caught[0].message), " ".join(error.value.__notes__)):
+        assert "check" in context and "identifier='x'" in context
+        assert ("day=3" if absent else "day=2") in context
+        assert ("bin='missing'" if absent else "bin='long'") in context
+        if custom:
+            assert "output" in context
+
+
+def test_reduction_key_error_is_not_a_missing_column():
+    from mobgap.utils.df_operations import apply_aggregations
+
+    def broken(values):
+        raise KeyError("inside function")
+
+    with pytest.raises(KeyError, match="inside function") as error:
+        apply_aggregations(pd.DataFrame({"x": [1]}), [("x", ["mean", broken])], missing_columns="ignore")
+    assert "broken" in " ".join(error.value.__notes__)
+
+
+def test_named_reduction_error_identifies_bad_group():
+    from mobgap.utils.df_operations import apply_aggregations
+
+    data = pd.DataFrame({"day": ["a", "b"], "x": [1, "bad"]})
+    with pytest.raises(TypeError) as error:
+        apply_aggregations(data, [("x", ["count", "mean"])], groupby="day")
+    notes = " ".join(error.value.__notes__)
+    assert "day='b'" in notes and "function='mean'" in notes and "identifier='x'" in notes
+
+
+@pytest.mark.parametrize("multiple_frames", [True, False])
+def test_group_apply_context(multiple_frames):
+    from mobgap.utils.df_operations import multilevel_groupby_apply_merge
+
+    data = pd.DataFrame({"day": ["a", "b"], "x": [1, 2]}).set_index("day")
+
+    def compare(group, *others, keys):
+        if group["x"].iat[0] == 2:
+            raise ValueError(keys)
+        return 0
+
+    with pytest.raises(ValueError, match="failed") as caught:
+        if multiple_frames:
+            create_multi_groupby(data, data, "day").apply(compare, keys="failed")
+        else:
+            multilevel_groupby_apply_merge(data, [("day", compare)], keys="failed")
+    notes = " ".join(caught.value.__notes__)
+    assert "day='b'" in notes and "compare" in notes
+
+
+def test_missing_input_warns_once_for_all_groups():
+    from mobgap.utils.df_operations import apply_aggregations
+
+    data = pd.DataFrame({"day": ["a", "b"]})
+    with pytest.warns(UserWarning) as caught:
+        apply_aggregations(data, [("x", ["count", "mean"])], groupby="day")
+    assert len(caught) == 1
+    message = str(caught[0].message)
+    assert "count" in message and "mean" in message and "day=" not in message
