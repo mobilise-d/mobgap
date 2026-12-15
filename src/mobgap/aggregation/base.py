@@ -191,7 +191,7 @@ class BaseAggregator(Algorithm):
 
     @classmethod
     def _reindex_expected_groups(cls, aggregated_data: pd.DataFrame, expected_index: pd.Index) -> pd.DataFrame:
-        if aggregated_data.empty:
+        if aggregated_data.index.empty:
             target_index = cls._align_expected_categorical_levels(aggregated_data.index, expected_index)
             with contextlib.suppress(TypeError):
                 target_index = target_index.sort_values()

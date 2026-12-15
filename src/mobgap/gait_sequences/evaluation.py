@@ -1,7 +1,7 @@
 """Class to validate gait sequence detection results."""
 
 import warnings
-from typing import Any, Literal, Optional, Union, Unpack
+from typing import Any, Literal, Union, Unpack
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,16 +14,21 @@ from mobgap.gait_sequences._evaluation_scorer import (
     gsd_per_datapoint_score,
     gsd_score,
 )
-from mobgap.utils._intervals import _as_int64_intervals, _sweep_interval_states
 from mobgap.utils.evaluation import (
     accuracy_score,
-    combine_detected_and_reference_metrics,
-    count_samples_in_intervals,
-    count_samples_in_match_intervals,
-    extract_tp_matches,
     npv_score,
     precision_recall_f1_score,
     specificity_score,
+)
+from mobgap.utils.intervals import (
+    _check_gs_level_matches_sanity,  # noqa: F401 - compatibility re-export
+    _check_input_sanity,  # noqa: F401 - compatibility re-export
+    _sanitize_index,  # noqa: F401 - compatibility re-export
+    categorize_intervals,
+    categorize_intervals_per_sample,
+    count_samples_in_intervals,
+    count_samples_in_match_intervals,
+    get_matching_intervals,
 )
 
 
@@ -34,7 +39,7 @@ def calculate_matched_gsd_performance_metrics(
     Calculate commonly known performance metrics for based on the matched overlap with the reference.
 
     This method assumes that you already calculated the overlapping regions between the ground truth and the detected
-    gait sequences using the :func:`~mobgap.gait_sequences.evaluation.categorize_intervals_per_sample` method.
+    gait sequences using the :func:`~mobgap.utils.intervals.categorize_intervals_per_sample` method.
     This function then calculates the performance metrics based on the number of true positive, false positive,
     false negative, and true negative matches between detected and reference.
     All calculations are performed on the sample level.
@@ -67,7 +72,7 @@ def calculate_matched_gsd_performance_metrics(
     Parameters
     ----------
     matches: pd.DataFrame
-        A DataFrame as returned by :func:`~mobgap.gait_sequences.evaluation.categorize_intervals_per_sample`.
+        A DataFrame as returned by :func:`~mobgap.utils.intervals.categorize_intervals_per_sample`.
         It contains the matched intervals between algorithm output and reference with their `start` and `end` index
         and the respective `match_type`.
     zero_division : "warn", 0 or 1, default="warn"
@@ -235,94 +240,6 @@ def calculate_unmatched_gsd_performance_metrics(
     return gsd_metrics
 
 
-def categorize_intervals_per_sample(
-    *, gsd_list_detected: pd.DataFrame, gsd_list_reference: pd.DataFrame, n_overall_samples: Optional[int] = None
-) -> pd.DataFrame:
-    """
-    Evaluate detected gait sequence intervals against a reference on a sample-wise level.
-
-    The detected and reference dataframes are expected to have columns namend "start" and "end" containing the
-    start and end indices of the respective gait sequences.
-    Each sample from the detected interval list is categorized as true positive (tp), false positive (fp),
-    false negative (fn), or - if the total length of the recording (``n_overall_samples``) is provided - true negative
-    (tn).
-    The results are concatenated into intervals of tp, fp, fn, and tn matches and returned as a DataFrame.
-
-    The output of this method can be used to calculate performance metrics using the
-    :func:`~mobgap.gait_sequences.evaluation.calculate_matched_gsd_performance_metrics` method.
-
-    Parameters
-    ----------
-    gsd_list_detected
-       Each row contains a detected gait sequence interval as output from the GSD algorithms.
-       The respective start index is stored in a column named `start` and the stop index in a column named `end`.
-    gsd_list_reference
-       Gold standard to validate the detected gait sequences against.
-       Should have the same format as `gsd_list_detected`.
-    n_overall_samples
-        Number of samples in the analyzed recording. If provided, true negative intervals will be added to the result.
-
-    Returns
-    -------
-    pd.DataFrame
-        A DataFrame containing the categorized intervals with their `start` and `end` index and the respective
-        `match_type`.
-        Keep in mind that the intervals are not identical to the intervals in `gsd_list_detected`, but are rather split
-        into subsequences according to their match type with the reference.
-
-    Examples
-    --------
-    >>> from mobgap.gait_sequences.evaluation import categorize_intervals_per_sample
-    >>> detected = pd.DataFrame([[0, 10], [20, 30]], columns=["start", "end"])
-    >>> reference = pd.DataFrame([[0, 10], [15, 25]], columns=["start", "end"])
-    >>> result = categorize_intervals_per_sample(detected, reference)
-    >>> result.tp_intervals
-           start  end match_type
-    0      0   10         tp
-    1     15   20         fn
-    2     20   25         tp
-    3     25   30         fp
-
-    See Also
-    --------
-    calculate_matched_gsd_performance_metrics
-        For calculating performance metrics based on the matches returned by this function.
-    calculate_unmatched_gsd_performance_metrics
-        For calculating performance metrics without matching the detected and reference gait sequences.
-
-    """
-    detected, reference = _check_input_sanity(gsd_list_detected, gsd_list_reference)
-
-    det = _as_int64_intervals(detected.to_numpy())
-    ref = _as_int64_intervals(reference.to_numpy())
-    _validate_n_overall_samples(det, ref, n_overall_samples)
-
-    seg_starts, seg_ends, seg_states = _sweep_interval_states(det, ref, merge_adjacent=False)
-
-    if len(seg_states) == 0:
-        if n_overall_samples is not None:
-            return pd.DataFrame([[0, n_overall_samples - 1, "tn"]], columns=["start", "end", "match_type"])
-        return pd.DataFrame(columns=["start", "end", "match_type"])
-
-    if n_overall_samples is None:
-        mask = seg_states != 0
-        seg_starts = seg_starts[mask]
-        seg_ends = seg_ends[mask]
-        seg_states = seg_states[mask]
-    else:
-        seg_starts, seg_ends, seg_states = _add_tn_boundary_segments(
-            seg_starts, seg_ends, seg_states, n_overall_samples
-        )
-
-    return pd.DataFrame(
-        {
-            "start": seg_starts,
-            "end": seg_ends,
-            "match_type": _MATCH_TYPE_LABELS[seg_states],
-        }
-    )
-
-
 def _check_sample_level_matches_sanity(matches: pd.DataFrame) -> pd.DataFrame:
     # check if input is a dataframe
     if not isinstance(matches, pd.DataFrame):
@@ -336,63 +253,6 @@ def _check_sample_level_matches_sanity(matches: pd.DataFrame) -> pd.DataFrame:
     if not matches["match_type"].isin(["tp", "fp", "fn", "tn"]).all():
         raise ValueError("`match_type` must contain only the values 'tp', 'fp', 'fn', and 'tn'.")
     return matches
-
-
-_MATCH_TYPE_LABELS = np.array(["tn", "fp", "fn", "tp"])
-
-
-def _validate_n_overall_samples(det: np.ndarray, ref: np.ndarray, n_overall_samples: Optional[int]) -> None:
-    if n_overall_samples is None:
-        return
-    if n_overall_samples < 0:
-        raise ValueError("`n_overall_samples` must be non-negative.")
-    max_ends = [arr[:, 1].max() for arr in (det, ref) if len(arr) > 0]
-    if max_ends and n_overall_samples < max(max_ends):
-        raise ValueError(
-            "The provided `n_overall_samples` parameter is implausible. The number of samples must be at least the "
-            "highest end value in the detected and reference gait sequences."
-        )
-
-
-def _add_tn_boundary_segments(
-    seg_starts: np.ndarray,
-    seg_ends: np.ndarray,
-    seg_states: np.ndarray,
-    n_overall_samples: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    start_parts = []
-    end_parts = []
-    state_parts = []
-    if seg_starts[0] > 0:
-        start_parts.append(np.array([0], dtype=np.int64))
-        end_parts.append(seg_starts[:1])
-        state_parts.append(np.array([0], dtype=np.int8))
-    start_parts.append(seg_starts)
-    end_parts.append(seg_ends)
-    state_parts.append(seg_states)
-    if seg_ends[-1] < n_overall_samples - 1:
-        start_parts.append(seg_ends[-1:])
-        end_parts.append(np.array([n_overall_samples - 1], dtype=np.int64))
-        state_parts.append(np.array([0], dtype=np.int8))
-    if len(start_parts) == 1:
-        return seg_starts, seg_ends, seg_states
-    return np.concatenate(start_parts), np.concatenate(end_parts), np.concatenate(state_parts)
-
-
-def _check_input_sanity(
-    gsd_list_detected: pd.DataFrame, gsd_list_reference: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    # check if inputs are dataframes
-    if not isinstance(gsd_list_detected, pd.DataFrame) or not isinstance(gsd_list_reference, pd.DataFrame):
-        raise TypeError("`gsd_list_detected` and `gsd_list_reference` must be of type `pandas.DataFrame`.")
-    # check if start and end columns are present
-    try:
-        detected, reference = gsd_list_detected[["start", "end"]], gsd_list_reference[["start", "end"]]
-    except KeyError as e:
-        raise ValueError(
-            "`gsd_list_detected` and `gsd_list_reference` must have columns named 'start' and 'end'."
-        ) from e
-    return detected, reference
 
 
 def plot_categorized_intervals(
@@ -415,19 +275,6 @@ def plot_categorized_intervals(
     return fig
 
 
-def _sanitize_index(ic_list: pd.DataFrame, list_type: Literal["detected", "reference"]) -> tuple[pd.DataFrame, bool]:
-    is_multindex = False
-    # check if index is a multiindex and raise warning if it is
-    if isinstance(ic_list.index, pd.MultiIndex):
-        is_multindex = True
-        ic_list.index = ic_list.index.to_flat_index()
-        ic_list.index.name = f"gs_id_{list_type}"
-    # check if indices are unique
-    if not ic_list.index.is_unique:
-        raise ValueError(f"The index of `gs_list_{list_type}` must be unique!")
-    return ic_list, is_multindex
-
-
 def _plot_intervals_from_df(df: pd.DataFrame, y: int, ax: Axes, **kwargs: Unpack[dict[str, Any]]) -> None:
     label_set = False
     for _, row in df.iterrows():
@@ -437,292 +284,6 @@ def _plot_intervals_from_df(df: pd.DataFrame, y: int, ax: Axes, **kwargs: Unpack
             label_set = True
         else:
             ax.hlines(y, row["start"], row["end"], lw=20, **kwargs)
-
-
-def categorize_intervals(
-    *,
-    gsd_list_detected: pd.DataFrame,
-    gsd_list_reference: pd.DataFrame,
-    overlap_threshold: float = 0.8,
-    multiindex_warning: bool = True,
-) -> pd.DataFrame:
-    """Evaluate a gait sequence list against a reference sequence-by-sequence with a minimum overlap threshold.
-
-    This compares a gait sequence list against a reference list and classifies each detected sequence as true positive,
-    false positive, or false negative.
-    A gait sequence is classified as true positive when having at least ``overlap_threshold`` overlap with a reference
-    sequence. If a detected sequence has no overlap with any reference sequence, it is classified as false positive.
-    If a reference sequence has no overlap with any detected sequence, it is classified as false negative.
-
-    Note, that the threshold is enforced in both directions. That means, that the relative overlap of the detected gait
-    sequence with respect to the overall length of the detected interval AND to the overall length of the matched
-    reference interval must be at least `overlap_threshold`.
-
-    The detected and reference dataframes are expected to have columns namend "start" and "end" containing the
-    start and end indices of the respective gait sequences.
-    As index, we support either a single or a multiindex without duplicates
-    (i.e., the index must identify each gait sequence uniquely).
-    If a multiindex is provided, the single index levels will be ignored for the comparison and matches across different
-    index groups will be possible.
-    If this is not the intended use case, consider grouping your input data before calling this function
-    (see :func:`~mobgap.utils.array_handling.create_multi_groupby`).
-
-    Note, we assume that ``gsd_list_detected`` has no overlaps, but we don't enforce it!
-    Additionally, note that this method won't return any new intervals
-    (as done in :func:`~mobgap.gait_sequences.evaluation.categorize_intervals_per_sample`).
-    Instead, the comparison is done on a sequence-by-sequence level based on the provided intervals.
-
-    Parameters
-    ----------
-    gsd_list_detected: pd.DataFrame
-       Each row contains a detected gait sequence interval as output from the GSD algorithms.
-       The respective start index is stored in a column named `start` and the stop index in a column named `stop`.
-    gsd_list_reference: pd.DataFrame
-       Gold standard to validate the detected gait sequences against.
-       Should have the same format as `gsd_list_detected`.
-    overlap_threshold: float
-        The minimum relative overlap between a detected sequence and its reference with respect to the length of both
-        intervals.
-        Must be larger than 0.5 and smaller than or equal to 1.
-    multiindex_warning
-        If True, a warning will be raised if the index of the input data is a MultiIndex, explaining that the index
-        levels will be ignored for the matching process.
-        This exists, as this is a common source of error, when this function is used together with a typical pipeline
-        that iterates over individual gait sequences during the processing using :class:`~mobgap.pipeline.GsIterator`.
-        Only set this to False, once you understand the two different usecases.
-
-    Returns
-    -------
-    matches: pandas.DataFrame
-        A 3 column dataframe with the column names `gsd_id_detected`,
-        `gsd_id_reference`, and `match_type`.
-        Each row is a match containing the index value of the detected and the reference list, that belong together,
-        or a tuple of index values in case of a multiindex input.
-        The `match_type` column indicates the type of match.
-        For all gait sequences that have a match in the reference list, this will be "tp" (true positive).
-        Gait sequences that do not have a match will be mapped to a NaN and the match-type will be "fp" (false
-        positive).
-        All reference gait sequences that do not have a counterpart in the detected list
-        are marked as "fn" (false negative).
-
-    Examples
-    --------
-    >>> from mobgap.gait_sequences.evaluation import categorize_intervals
-    >>> detected = pd.DataFrame(
-    ...     [[0, 10, 0], [20, 30, 1]], columns=["start", "end", "id"]
-    ... ).set_index("id")
-    >>> reference = pd.DataFrame(
-    ...     [[0, 10, 0], [15, 25, 1]], columns=["start", "end", "id"]
-    ... ).set_index("id")
-    >>> result = categorize_intervals(detected, reference)
-       gsd_id_detected  gs_id_reference match_type
-    0               0               0         tp
-    1               1               NaN       fp
-    2               NaN             1         fn
-    """
-    detected, reference = _check_input_sanity(gsd_list_detected, gsd_list_reference)
-    detected, is_multindex_detected = _sanitize_index(detected, "detected")
-    reference, is_multindex_reference = _sanitize_index(reference, "reference")
-
-    if multiindex_warning and (is_multindex_detected or is_multindex_reference):
-        warnings.warn(
-            "The index of `gsd_list_detected` or `gsd_list_reference` is a MultiIndex. "
-            "Please be aware that the index levels will not be regarded separately for the matching process, "
-            "and gait sequences might be matched across different index groups, such as recording sessions or "
-            "participants.\n"
-            "If this is not the intended use case for you, consider grouping your input data before calling the "
-            "evaluation function.\n\n"
-            "This can be done using the `create_multi_groupby` function from the `mobgap.utils.array_handling`. ",
-            stacklevel=1,
-        )
-
-    if overlap_threshold <= 0.5:
-        raise ValueError(
-            "overlap_threshold must be greater than 0.5.Otherwise multiple matches between intervals are possible."
-        )
-    if overlap_threshold > 1:
-        raise ValueError("overlap_threshold must be less than 1.Otherwise no matches can be returned.")
-
-    detected_index, reference_index = _match_intervals_by_overlap(
-        detected.to_numpy(),
-        reference.to_numpy(),
-        overlap_threshold,
-    )
-
-    detected_index_name = "gs_id_detected"
-    reference_index_name = "gs_id_reference"
-
-    matches_detected = pd.DataFrame(index=detected.index.copy(), columns=[reference_index_name])
-    matches_detected.index.name = detected_index_name
-
-    matches_reference = pd.DataFrame(index=reference.index.copy(), columns=[detected_index_name])
-    matches_reference.index.name = reference_index_name
-
-    ic_list_detected_idx = detected.iloc[detected_index].index
-    ic_list_reference_idx = reference.iloc[reference_index].index
-
-    matches_detected.loc[ic_list_detected_idx, reference_index_name] = ic_list_reference_idx
-    matches_reference.loc[ic_list_reference_idx, detected_index_name] = ic_list_detected_idx
-
-    matches_detected = matches_detected.reset_index()
-    matches_reference = matches_reference.reset_index()
-
-    matches = (
-        pd.concat([matches_detected, matches_reference])
-        .drop_duplicates()
-        .sort_values([detected_index_name, reference_index_name])
-        .reset_index(drop=True)
-    )
-
-    matches.index.name = "match_id"
-    if matches.empty:
-        # return empty dataframe with the correct column names
-        matches.loc[:, "match_type"] = pd.Series()
-        return matches
-
-    matches.loc[~matches.isna().any(axis=1), "match_type"] = "tp"
-    matches.loc[matches[reference_index_name].isna(), "match_type"] = "fp"
-    matches.loc[matches[detected_index_name].isna(), "match_type"] = "fn"
-
-    return matches
-
-
-def _match_intervals_by_overlap(
-    det: np.ndarray,
-    ref: np.ndarray,
-    overlap_threshold: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    det = _as_int64_intervals(det)
-    ref = _as_int64_intervals(ref)
-    if len(det) > 0 and not np.all(det[:, 0] < det[:, 1]):
-        raise ValueError("All intervals must satisfy `start < end`.")
-    valid_ref_idx = np.flatnonzero(ref[:, 0] < ref[:, 1])
-    if len(det) == 0 or len(valid_ref_idx) == 0:
-        empty = np.empty(0, dtype=np.intp)
-        return empty, empty
-
-    det_order = np.argsort(det[:, 0], kind="mergesort")
-    sorted_det = det[det_order]
-    prefix_max_ends = np.maximum.accumulate(sorted_det[:, 1])
-
-    valid_ref = ref[valid_ref_idx]
-    left = np.searchsorted(prefix_max_ends, valid_ref[:, 0], side="right")
-    right = np.searchsorted(sorted_det[:, 0], valid_ref[:, 1], side="left")
-
-    matched_det: list[int] = []
-    matched_ref: list[int] = []
-    for i in np.flatnonzero(left < right):
-        l_idx, r_idx = left[i], right[i]
-        r_s, r_e = valid_ref[i]
-        cand_s, cand_e = sorted_det[l_idx:r_idx, 0], sorted_det[l_idx:r_idx, 1]
-        overlaps = np.minimum(cand_e, r_e) - np.maximum(cand_s, r_s)
-        valid = (overlaps / (r_e - r_s) >= overlap_threshold) & (overlaps / (cand_e - cand_s) >= overlap_threshold)
-        if np.any(valid):
-            matched_det.append(int(det_order[l_idx + int(np.argmax(valid))]))
-            matched_ref.append(int(valid_ref_idx[i]))
-
-    return np.asarray(matched_det, dtype=np.intp), np.asarray(matched_ref, dtype=np.intp)
-
-
-def get_matching_intervals(
-    *, metrics_detected: pd.DataFrame, metrics_reference: pd.DataFrame, matches: pd.DataFrame
-) -> pd.DataFrame:
-    """
-    Extract the detected and reference gait sequences that are considered as matches sequence-by-sequence.
-
-    Additionally, the metrics of the detected and reference gait sequences are extracted and returned in a DataFrame
-    for further comparison.
-    When your metrics are already aggregated on a higher level, such as daily, participant-wise, or session-wise,
-    refer to ~func:`~mobgap.gait_sequences.evaluation.combine_det_with_ref_without_matching` instead.
-
-    Parameters
-    ----------
-    metrics_detected
-       Each row corresponds to a detected gait sequence interval as output from the GSD algorithms.
-       The columns contain the metrics estimated for each respective gait sequence based on these detected intervals.
-       The columns present in both `metrics_detected` and `metrics_reference` are regarded for the matching,
-       while the other columns are discarded.
-    metrics_reference
-       Each row corresponds to a reference gait sequence interval as retrieved from the reference system.
-       The columns contain the metrics estimated for each respective gait sequence based on these reference intervals.
-       The columns present in both `metrics_detected` and `metrics_reference` are regarded for the matching,
-       while the other columns are discarded.
-    matches
-        A DataFrame containing the matched gait sequences
-        as output by :func:`~mobgap.gait_sequences.evaluation.find_matches_with_min_overlap`.
-        Must have been calculated based on the same interval data as `metrics_detected` and `metrics_reference`.
-        Expected to have the columns `gs_id_detected`, `gs_id_reference`, and `match_type`.
-
-    Returns
-    -------
-    matches: pd.DataFrame
-        The detected gait sequences that are considered as matches assigned to the reference sequences
-        they are matching with.
-        As index, the unique identifier for each matched gait sequence assigned in the `matches` DataFrame is used.
-        The columns are two-level MultiIndex columns, consisting of a `metrics` and an `origin` level.
-        As first column level, all columns present in both `metrics_detected` and `metrics_reference` are included.
-        The second column level indicates the origin of the respective value, either `detected` or `reference` for
-        metrics that were estimated based on the detected or reference gait sequences, respectively.
-
-    Examples
-    --------
-    >>> from mobgap.gait_sequences.evaluation import categorize_intervals
-    >>> detected = pd.DataFrame(
-    ...     [[0, 10, 0], [20, 30, 1]], columns=["start", "end", "id"]
-    ... ).set_index("id")
-    >>> reference = pd.DataFrame(
-    ...     [[0, 10, 0], [21, 29, 1]], columns=["start", "end", "id"]
-    ... ).set_index("id")
-    >>> detected_metrics = pd.DataFrame(
-    ...     [[1, 2, 0], [1, 2, 1]], columns=["metric_1", "metric_2", "id"]
-    ... ).set_index("id")
-    >>> reference_metrics = pd.DataFrame(
-    ...     [[2, 3, 0], [2, 3, 1]], columns=["metric_1", "metric_2", "id"]
-    ... ).set_index("id")
-    >>> matches = categorize_intervals(
-    ...     gsd_list_detected=detected, gsd_list_reference=reference
-    ... )
-    >>> matched_gs = get_matching_intervals(
-    ...     metrics_detected=detected_metrics,
-    ...     metrics_reference=reference_metrics,
-    ...     matches=matches,
-    ... )
-        metric metric_1           metric_2
-        origin detected reference detected reference
-    id
-    0             1         2        2         3
-    1             1         2        2         3
-
-    """
-    matches = _check_gs_level_matches_sanity(matches)
-
-    tp_matches = matches.query("match_type == 'tp'")
-
-    detected_matches = extract_tp_matches(metrics_detected, tp_matches["gs_id_detected"])
-    reference_matches = extract_tp_matches(metrics_reference, tp_matches["gs_id_reference"])
-
-    combined_matches = combine_detected_and_reference_metrics(
-        detected_matches, reference_matches, tp_matches=tp_matches
-    )
-
-    return combined_matches
-
-
-def _check_gs_level_matches_sanity(matches: pd.DataFrame) -> pd.DataFrame:
-    # check if input is a dataframe
-    if not isinstance(matches, pd.DataFrame):
-        raise TypeError("`matches` must be of type `pandas.DataFrame`.")
-    # check for correct columns
-    try:
-        matches = matches[["gs_id_detected", "gs_id_reference", "match_type"]]
-    except KeyError as e:
-        raise ValueError(
-            "`matches` must have columns named `gs_id_detected`, `gs_id_reference`, and `match_type`."
-        ) from e
-    # check if `match_type` column contains only valid values
-    if not matches["match_type"].isin(["tp", "fp", "fn"]).all():
-        raise ValueError("`match_type` must contain only the values 'tp', 'fp', and 'fn'.")
-    return matches
 
 
 __all__ = [

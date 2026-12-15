@@ -1,6 +1,6 @@
 """Base class for reorientation correction algorithms."""
 
-from typing import Any, Self, Unpack
+from typing import Any, Generic, Self, TypeVar, Unpack
 
 import pandas as pd
 from tpcp import Algorithm
@@ -19,6 +19,14 @@ sampling_rate_hz
 corrected_data_
     The reoriented IMU data in the body frame.
     The dataframe has the same index as the input data and body-frame columns.
+""",
+        "correction_outputs": """
+correction_
+    The method-specific correction applied to the sensor data, e.g. a pair of rotations.
+    It must not retain the input or corrected signal data. Fallback corrections are included.
+correction_applied_
+    Whether this run applied a non-nominal orientation correction. False still permits the nominal
+    sensor-to-body-frame conversion. This flag does not indicate whether orientation was resolved.
 """,
         "detect_correct_short": """
 Detect sensor orientation and apply correction to the body frame
@@ -41,8 +49,11 @@ self
 )
 
 
+CorrectionT = TypeVar("CorrectionT")
+
+
 @base_reorientation_docfiller
-class BaseReorientationCorrector(Algorithm):
+class BaseReorientationCorrector(Algorithm, Generic[CorrectionT]):
     """Base class for sensor reorientation correction algorithms.
 
     This base class should be used for all reorientation correction algorithms.
@@ -54,6 +65,7 @@ class BaseReorientationCorrector(Algorithm):
     - z → posterior-anterior, pointing forward
 
     The method should return the instance with the ``corrected_data_`` attribute set to body-frame data.
+    The ``correction_`` and ``correction_applied_`` attributes describe the correction for this run.
 
     Other Parameters
     ----------------
@@ -62,6 +74,7 @@ class BaseReorientationCorrector(Algorithm):
     Attributes
     ----------
     %(corrected_data_)s
+    %(correction_outputs)s
 
     Notes
     -----
@@ -89,6 +102,8 @@ class BaseReorientationCorrector(Algorithm):
 
     # Results
     corrected_data_: pd.DataFrame
+    correction_: CorrectionT
+    correction_applied_: bool
 
     @base_reorientation_docfiller
     def detect_correct(self, data: pd.DataFrame, *, sampling_rate_hz: float, **kwargs: Unpack[dict[str, Any]]) -> Self:

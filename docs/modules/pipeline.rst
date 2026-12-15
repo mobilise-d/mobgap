@@ -107,6 +107,7 @@ Gait Sequence Iteration
    :template: class.rst
 
     GsIterator
+    RegionIterator
 
 .. autosummary::
    :toctree: generated/pipeline
@@ -122,6 +123,7 @@ Aggregation Functions
    :toctree: generated/pipeline
    :template: func.rst
 
+    aggregate_series
     create_aggregate_df
 
 Datatypes

@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
+  Combine the calculators with your own post-processing and use `GenericAggregator` to summarize bout measures
+  by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
+
+- Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
+- With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
 - ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds
   and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
   these exploratory groups cover each bout once. (https://github.com/mobilise-d/mobgap/pull/298)
@@ -22,9 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
 
-- Add `retain_intermediate_results=True` to `GenericMobilisedPipeline`, `MobilisedPipelineHealthy` and
-  `MobilisedPipelineImpaired`. Set it to `False` to release executed internal objects and the dataset reference
-  after a run while preserving all output tables. The default keeps the existing debugging attributes.
+- Use `iter_preprocessed_gs()` to reuse the pipeline's body-frame signals, including any reorientation.
+  Pass `intersections` to extract bouts or turns. Each interval must fit within one gait sequence.
+  Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
+  dataset reference and intermediate results after the run while keeping the output tables.
+  (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
   experimental and has not been properly validated; the TVS evaluation uses full IMU recordings.
@@ -90,6 +102,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GsdAdaptiveIonescu` (`find_intersections`) with vectorized NumPy implementations. These interval helpers now
   require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
   (https://github.com/mobilise-d/mobgap/pull/286)
+
+- Consolidate interval utilities in `mobgap.utils.intervals`.
+  Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
+
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
   walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
   results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
@@ -146,6 +162,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   zero-bout groups.
 - Fix `MobilisedAggregator` input validation to accept `duration_s`-only bout tables, which support walking-bout counts
   and total walking duration without requiring additional DMO columns.
+
+- Clear the previous aggregator and its results when rerunning a pipeline with aggregation disabled.
+  (https://github.com/mobilise-d/mobgap/pull/277)
+
 - Fix `Resample` to return an independent, unchanged copy when the input and target sampling rates are equal,
   as documented. Previously, a missing early return still ran FFT resampling, introducing floating-point roundoff,
   converting integer data to floats, rebuilding the index, and spreading NaNs across the signal. Equal-rate calls

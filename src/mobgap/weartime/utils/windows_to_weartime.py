@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 from numba import njit
 
-from mobgap.utils.array_handling import merge_intervals
-from mobgap.weartime.utils._intervals import remove_short_interior_intervals
+from mobgap.utils.intervals import (
+    merge_intervals,
+    remove_short_interior_intervals,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
