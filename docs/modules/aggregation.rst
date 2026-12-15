@@ -35,6 +35,8 @@ Clinical DMO selections
 +++++++++++++++++++++++
 
 .. automodule:: mobgap.aggregation.clinical_dmos
+    :no-inherited-members:
+    :no-special-members:
     :no-members:
 
 .. currentmodule:: mobgap.aggregation.clinical_dmos

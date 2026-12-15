@@ -131,7 +131,7 @@ ranges.sum(axis=1) == counts["wb_all"]
 
 # %%
 # Comparing walking speeds and preparing a report
-# ----------------------------------------------
+# -----------------------------------------------
 # We can compare the same measure across bins or combine two column
 # levels for a report that keeps the duration bins separate.
 from mobgap.utils.df_operations import flatten_multiindex
