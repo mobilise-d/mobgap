@@ -121,7 +121,9 @@ agg_with_zero_wb_day.aggregated_data_
 # and over 30 and up to 60 seconds. We've included them to give you a fuller
 # picture of how outcomes vary with bout duration. These additional groups
 # have not been validated for deriving clinically relevant outcomes.
-counts = agg_data[["wb_0_10__count", "wb_10_30__count", "wb_30_60__count", "wb_60__count"]]
+counts = agg_data[
+    ["wb_0_10__count", "wb_10_30__count", "wb_30_60__count", "wb_60__count"]
+]
 counts.T
 
 # %%

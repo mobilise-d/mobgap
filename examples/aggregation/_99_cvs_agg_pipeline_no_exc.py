@@ -96,7 +96,14 @@ daily_agg.aggregate(
 # duration effects but have not been validated for clinical outcomes.
 # Exclude them here to reproduce the original CVS aggregation.
 agg_values = daily_agg.aggregated_data_.drop(
-    columns=["wb_010_sum", "ws_010_avg", "strlen_010_avg", "wb_3060_sum", "ws_3060_avg", "strlen_3060_avg"]
+    columns=[
+        "wb_010_sum",
+        "ws_010_avg",
+        "strlen_010_avg",
+        "wb_3060_sum",
+        "ws_3060_avg",
+        "strlen_3060_avg",
+    ]
 )
 agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)

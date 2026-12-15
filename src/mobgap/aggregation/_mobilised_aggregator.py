@@ -36,6 +36,8 @@ class MobilisedAggregator(BaseAggregator):
     These additional groups can give a fuller picture of how outcomes vary with bout duration,
     but have not been validated for deriving clinically relevant outcomes.
 
+    If a duration group contains no bouts, its count is zero and its gait measures are missing.
+
     The following list gives the short and descriptive names for each measure.
 
     - All walking bout [parameters with "all"], available parameters:

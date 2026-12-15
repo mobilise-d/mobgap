@@ -124,6 +124,14 @@ class TestMobilisedAggregator:
         assert row["wb_30_60__walking_speed_mps__avg"] == 10
         assert row["wb_30_60__stride_length_m__avg"] == 5.5
 
+    def test_empty_duration_ranges_have_zero_counts_and_missing_means(self):
+        data = pd.DataFrame({"wb_id": [0], "duration_s": [20.0], "walking_speed_mps": [1.0], "stride_length_m": [1.2]})
+        row = MobilisedAggregator().aggregate(data).aggregated_data_.iloc[0]
+        for group in ("0_10", "30_60"):
+            assert row[f"wb_{group}__count"] == 0
+            assert pd.isna(row[f"wb_{group}__walking_speed_mps__avg"])
+            assert pd.isna(row[f"wb_{group}__stride_length_m__avg"])
+
     def test_reference_data_with_duration_mask(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
         dummy_dmo_data_mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
