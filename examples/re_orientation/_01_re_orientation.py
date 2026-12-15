@@ -79,6 +79,12 @@ example_data = LabExampleDataset(
 # If the orientation is known, create and apply the required manual rotation
 # before using mobgap and never add data-driven orientation correction on top.
 #
+# .. warning::
+#    If you also estimate wear time, correcting gait sequences alone
+#    leaves the wear-time signal uncorrected. All current MobGap detectors
+#    that estimate wear from the signal require correctly oriented data
+#    throughout the recording. See :ref:`wear_time_orientation`.
+#
 # If orientation errors are still possible, decide at which temporal scale they
 # can occur. If errors can only affect an entire recording or session, try to
 # recover the orientation from protocol information first. For example,

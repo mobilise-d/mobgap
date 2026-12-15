@@ -72,6 +72,13 @@ dataset = ...  # BaseGaitDataset with daily datapoints
 #   recorded samples as worn when the mounting protocol guarantees continuous wear.
 #
 # All use 07:00 to 22:00 local time as the default waking window.
+#
+# .. warning::
+#    Both workflows require correctly oriented data whenever you estimate
+#    wear from the signals. Automatic gait reorientation leaves the
+#    wear-time detector's input unchanged. If mounting may have changed,
+#    :ref:`check sensor orientation <wear_time_orientation>` before
+#    applying the daily wear-time filter.
 wtd_detector = WtdMegaritisXGBoost(
     **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
 )
@@ -84,7 +91,7 @@ MIN_VALID_DAYS_PER_WEEK = 3
 
 # %%
 # Partial days with known continuous wear
-# ----------------------------------------
+# ---------------------------------------
 # If the mounting protocol ensures that the sensor was worn whenever it was
 # recording, replace the XGBoost import and detector above with the following.
 # Leave the gait pipeline, thresholds and aggregation steps unchanged.

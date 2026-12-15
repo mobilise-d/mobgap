@@ -88,6 +88,8 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # )
 
 # %%
+# .. _ax6_wear_orientation:
+#
 # Decide how to measure wear time
 # -------------------------------
 # If the participant could remove the sensor, estimate wear from the signals.
