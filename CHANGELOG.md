@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   After filtering short sequences, it bridges gaps up to `max_gap_s` (default 3.5 seconds).
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
-  the signal-based `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
+  `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
+  `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
   wear-time scoring and evaluation helpers (`wtd_score`).
   (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
 - Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)

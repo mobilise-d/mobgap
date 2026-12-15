@@ -20,7 +20,7 @@ them freely inside :class:`~mobgap.weartime.pipeline.WtdEmulationPipeline`:
   (install with ``uv add 'mobgap[weartime-nn]'`` on Python 3.11 or 3.12)
   shipped with pretrained weights.
 
-Below, we run all four packaged detectors on the same recording and compare
+Below, we run the four signal and ML configurations on the same recording and compare
 their outputs side by side. To see how daily wear time fits into the full
 Mobilise-D gait pipeline and weekly aggregation, see
 :ref:`Combining wear-time detection with the full Mobilise-D pipeline <example_weartime_and_pipeline>`.
@@ -41,6 +41,31 @@ from mobgap.weartime import WtdMegaritisSignal
 from mobgap.weartime.cnn import WtdMegaritisCNN
 from mobgap.weartime.pipeline import WtdEmulationPipeline
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
+
+# %%
+# When the mounting protocol guarantees continuous wear
+# ------------------------------------------------------
+# Suppose you start recording after attaching the sensor and stop before
+# removing it, and the mounting ensures it stays on throughout. You can
+# explicitly select :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector`
+# in the :ref:`multi-day example <example_weartime_and_pipeline>`:
+#
+# .. code-block:: python
+#
+#    from mobgap.weartime import AssumeAlwaysWornWearTimeDetector
+#
+#    wtd_detector = AssumeAlwaysWornWearTimeDetector()
+#
+# This detector counts every recorded sample as worn. It cannot detect removal.
+# Split the recording by local day and keep the timezone-aware timestamps.
+# Like the other detectors, it counts only the overlap with 07:00–22:00 local
+# time toward waking wear time by default. You can therefore use the same gait
+# pipeline and daily filters even if recording starts or ends partway through
+# a day. For example, recording from 09:00 to 21:00 provides 12 waking hours
+# and meets the multi-day example's daily minimum.
+#
+# The recording below contains a known non-wear gap, so we use detectors
+# that estimate wear from the signal.
 
 # %%
 # Prepare a demo recording with a non-wear gap

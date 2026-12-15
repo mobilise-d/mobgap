@@ -24,13 +24,11 @@ you can combine them in two ways:
    later without rerunning gait extraction.
 
 Both workflows converge at the same daily-to-weekly aggregation step shown
-below. For a standalone comparison of all four packaged wear-time detectors, see
+below. For a standalone comparison of the signal and ML detectors, see
 :ref:`Wear-Time Detection <example_weartime_detection>`. If you already have
 external wear-time reports and want the CVS aggregation script, see
 :ref:`Aggregation <examples-aggregation>`.
 """
-
-from datetime import time
 
 import pandas as pd
 import tpcp
@@ -58,27 +56,39 @@ tpcp.set_config(runtime_safety_checks=False)
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 
-# Choose any wear-time detector; all share the same interface:
-# - WtdMegaritisSignal()
-# - WtdMegaritisXGBoost(
-#       **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
-#   )
-# - WtdMegaritisCNN(
-#       **WtdMegaritisCNN.PredefinedParameters.sustain_weartime_cnn
-#   )
-waking_hours = (time(7, 0), time(22, 0))
+# The gait pipeline runs without wear-time detection by default. Here we
+# explicitly choose a separate detector for the daily wear-time filter.
 wtd_detector = WtdMegaritisXGBoost(
-    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
-    waking_hours=waking_hours,
+    **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
 )
-# Or without ML extras:
-# wtd_detector = WtdMegaritisSignal(waking_hours=waking_hours)
 
 # Set ``retain_intermediate_results=False`` to keep memory bounded across days.
 gait_pipeline = MobilisedPipelineHealthy(retain_intermediate_results=False)
 
 MIN_WAKING_WEAR_H = 12.0
 MIN_VALID_DAYS_PER_WEEK = 3
+
+# %%
+# Partial days with known continuous wear
+# ----------------------------------------
+# If the mounting protocol ensures that the sensor was worn whenever it was
+# recording, replace the XGBoost import and detector above with the following.
+# Leave the gait pipeline, thresholds and aggregation steps unchanged.
+#
+# .. code-block:: python
+#
+#    from mobgap.weartime import AssumeAlwaysWornWearTimeDetector
+#
+#    wtd_detector = AssumeAlwaysWornWearTimeDetector()
+#
+# Each partial day contributes only its recorded time within the default
+# 07:00–22:00 local window to the waking wear-time filter. A first day recorded
+# from 10:00 to midnight contributes 12 waking hours and qualifies. A last day
+# recorded from midnight to 15:00 contributes 8 waking hours and is excluded.
+# The weekly summary still requires at least three qualifying days.
+#
+# Wear time determines which days contribute. The gait pipeline processes all
+# samples on each included day, without masking individual non-wear intervals.
 
 # %%
 # Step 1: Run wear-time detection and the gait pipeline per day
