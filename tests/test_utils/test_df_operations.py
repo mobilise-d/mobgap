@@ -356,3 +356,45 @@ def test_grouped_callable_preserves_pandas_scalar_and_nullable_integer_results()
     assert result["first_or_none", "y"].dtype == pd.Int64Dtype()
     assert int(result["first_or_none", "y"].iloc[0]) == 2**53 + 1
     assert pd.isna(result["first_or_none", "y"].iloc[1])
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_absent_group_extracts_single_quantile(empty):
+    from mobgap.utils.df_operations import apply_aggregations
+
+    data = pd.DataFrame({"day": [1], "x": [3.0]})
+    if empty:
+        data = data.iloc[:0]
+
+    def median(values):
+        return values.quantile([0.5])
+
+    out = apply_aggregations(data, [("x", median)], groupby="day", expected_groups=pd.Index([1, 2], name="day"))
+    assert pd.api.types.is_numeric_dtype(out["median", "x"])
+    assert pd.isna(out["median", "x"].loc[2])
+    if not empty:
+        assert out["median", "x"].loc[1] == 3
+
+
+def test_absent_groups_preserve_integer_precision_across_reductions():
+    from mobgap.utils.df_operations import CustomOperation, apply_aggregations
+
+    large = 2**53 + 1
+    data = pd.DataFrame({"day": [1], "x": [large], "y": pd.array([large], dtype="Int64")})
+
+    def first(values):
+        return float("nan") if values.empty else values.iloc[0]
+
+    def pair(values):
+        return (None, 0.5) if values.empty else (values.iloc[0], 1.5)
+
+    result = apply_aggregations(
+        data,
+        [("x", "max"), ("y", first), CustomOperation("x", pair, [("first", "x"), ("fraction", "x")])],
+        groupby="day",
+        expected_groups=pd.Index([1, 2], name="day"),
+    )
+    for column in [("max", "x"), ("first", "y"), ("first", "x")]:
+        assert int(result[column].loc[1]) == large
+        assert pd.isna(result[column].loc[2])
+    assert result["fraction", "x"].tolist() == [1.5, 0.5]

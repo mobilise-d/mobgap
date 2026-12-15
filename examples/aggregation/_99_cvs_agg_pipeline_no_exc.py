@@ -184,9 +184,10 @@ weekly_aggregated = (
     .groupby(["visit_type", "participant_id"])
     .mean(numeric_only=True)
     .assign(
-        n_days=daily_aggregated_filtered["walkdur_all_sum"]
-        .groupby(["visit_type", "participant_id"])
-        .count()
+        # Count every eligible day, even when its total walking time is unknown.
+        n_days=daily_aggregated_filtered.groupby(
+            ["visit_type", "participant_id"]
+        ).size()
     )
 )
 

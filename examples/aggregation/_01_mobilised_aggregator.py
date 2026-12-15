@@ -130,7 +130,7 @@ daily_for_comparison = original.pipe(to_legacy_mobilised_format)
 daily_for_comparison.T
 
 # %%
-# Compare with the weekly R results
+# Average daily outcomes by week
 # ---------------------------------
 # For the weekly summary, we average the daily values for each participant.
 # Our example only covers one day, so we can see the effect of rounding
@@ -149,10 +149,12 @@ weekly_agg = weekly_agg.round(3)
 weekly_agg
 
 # %%
-# Our weekly table reports stride lengths in metres and walking time in
-# minutes. The bundled R reference uses centimetres and hours. Align the
-# units and apply the same validity mask before comparing the values.
-# Quantiles can differ slightly between Python and R.
+# The bundled R reference reports daily results without the validity
+# mask used here. To reproduce it, aggregate the original bouts without
+# passing the mask and compare the daily values before weekly averaging.
+# Convert stride lengths from metres to centimetres, express walking time
+# in the same units and round to three decimal places. Quantiles can
+# differ slightly between Python and R.
 
 # %%
 # Handling days without walking bouts

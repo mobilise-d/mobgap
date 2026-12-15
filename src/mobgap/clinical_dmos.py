@@ -7,7 +7,7 @@ As in `Table 2 of the mobgap paper <https://doi.org/10.3390/s26134294>`__,
 it includes total turns and the number of bouts longer than 10 and up to 30 seconds.
 These two counts are absent from the 24 outcomes in
 `Table 3 of the aggregation recommendations <https://doi.org/10.1038/s41746-026-03222-z>`__.
-The weekly CVS export drops that bout count separately.
+The CVS export example drops that bout count (``wb_1030_sum``) before producing both daily and weekly tables.
 Inclusion in the study does not establish clinical validity for every population or use.
 """
 

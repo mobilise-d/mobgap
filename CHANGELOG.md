@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
   Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
-  Both assume a single recording. Pass `groupby` explicitly to summarize separate recordings or days.
+  Both assume a single recording. For separate recordings or days, specify the grouping columns and supply
+  the processed groups, e.g. `DmoAggregator(groupby="day").aggregate(bouts, expected_groups=days)`.
   Walking time is in seconds. Use
   `df.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study").pipe(to_legacy_mobilised_format)`
   for the complete original outcome set with short names and walking time in minutes.

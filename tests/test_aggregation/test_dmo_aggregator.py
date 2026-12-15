@@ -165,3 +165,21 @@ def test_object_numeric_with_missing_values():
     assert row["wb_all", "walking_speed_mps", "mean"] == 1
     assert row["wb_all", "cadence_spm", "count"] == 0
     assert pd.isna(row["wb_all", "cadence_spm", "mean"])
+
+
+def test_partial_table_respects_all_mask_dependencies(bouts):
+    mask = pd.DataFrame(True, index=bouts.index, columns=["duration_s", "cadence_spm", "stride_length_m"])
+    for i, col in enumerate(mask.columns):
+        mask.loc[i, col] = False
+    agg = DmoAggregator(duration_bins=[("all", None)])
+    result = agg.aggregate(bouts[["walking_speed_mps", "n_turns"]], wb_dmos_mask=mask).aggregated_data_
+    assert result["all", "walking_speed_mps", "mean"].item() == 4
+    assert result["all", "n_turns", "sum"].item() == bouts["n_turns"].iloc[1:].sum()
+
+
+def test_weighted_turning_skips_object_missing_values(bouts):
+    data = bouts.iloc[:2].copy()
+    data["turning_percentage"] = [25, pd.NA]
+    result = DmoAggregator().aggregate(data).aggregated_data_
+    assert result["wb_all", "turning_percentage", "weighted_mean"].item() == 25
+    assert pd.isna(result["wb_10", "turning_percentage", "weighted_mean"].item())

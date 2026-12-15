@@ -259,15 +259,10 @@ class CustomOperation(NamedTuple):
         If `None`, the entire DataFrame is used.
         Otherwise, it needs to be a valid loc indexer for the DataFrame (`df.loc[:, identifier]`).
     function
-        The function to apply.
-        They will get the selected data as first argument.
-        There expected return value depends on the context the CustomOperation is used in.
+        A single callable that receives the selected data.
     column_name
-        The name of the resulting column in the output dataframe.
-        If a list of columns names is provided, the results of the custom function will be spread over multiple columns.
-        For example, if the function returns a tuple of two values, the column names should be a tuple of two strings,
-        if you want the results to be stored in two separate columns.
-        If just a single string is provided, the results will be stored in a single column.
+        A string or tuple identifying one output column. To produce multiple columns,
+        return a tuple of results and supply a list of labels in the same order.
 
     """
 
@@ -488,14 +483,10 @@ def apply_aggregations(
             or a tuple of strings uniquely identifying the column to evaluate.
             `<aggregation>` is the function or the list of functions to apply.
 
-        2.  As a named tuple of type `CustomOperation` taking three arguments:
-            `identifier`, `function`, and `column_name`.
-            `identifier` is a valid loc identifier selecting one or more columns from the dataframe, `function` is the
-            (custom) aggregation function or list of functions to apply, and `column_name` is the name of the resulting
-            column in the output dataframe.
-            In case of a single-level output column, `column_name` is a string, whereas for multi-level output columns,
-            it is a tuple of strings.
-            This allows for more complex aggregations that require multiple columns as input.
+        2.  As a ``CustomOperation(identifier, function, column_name)``. The identifier
+            selects one or more columns. Supply one callable. For multiple outputs,
+            return a tuple and pass a list of output labels in the same order.
+            A tuple of strings identifies a single MultiIndex column.
     groupby
         Column or index level names to group by. Each operation receives only the rows of its group.
         With ``identifier=None``, a custom operation receives all columns, including any grouping columns.
@@ -657,13 +648,24 @@ def _combine_custom_operations(
     rows = [values(label, group) for label, (_, group) in zip(observed, grouped, strict=True)]
     rows.extend(values(label, grouped.obj.iloc[:0]) for label in missing)
     custom_index = observed.append(missing) if len(missing) else observed
-    custom = pd.DataFrame(rows, index=custom_index, columns=pd.Index(names)).reindex(result.index)
+    # Infer each output independently before pandas can promote integers with gaps to float.
+    columns = {i: _result_values(values) for i, values in enumerate(zip(*rows, strict=True))}
+    custom = pd.DataFrame(columns, index=custom_index, columns=range(len(names))).reindex(result.index)
+    custom.columns = pd.Index(names)
     if not len(result.columns):
         return custom
     return pd.concat([result, custom], axis=1)
 
 
+def _result_values(values: Sequence) -> Sequence:
+    if pd.api.types.infer_dtype(values, skipna=True) == "integer" and any(pd.isna(v) for v in values):
+        return pd.array(values)
+    return values
+
+
 def _reduce_column(grouped: pd.core.groupby.DataFrameGroupBy, key: Hashable, func: Union[Callable, str]) -> pd.Series:
+    if func == "sum":
+        return grouped[[key]].sum(min_count=1).iloc[:, 0]
     # pandas requires a list or dict selection for MultiIndex columns.
     if isinstance(key, tuple):
         return grouped.agg({key: [func]}).iloc[:, 0]
@@ -703,11 +705,11 @@ def _grouped_reductions(
                     result = _callable_reduction(grouped, key, func, observed, missing).reindex(target)
                 else:
                     result = _named_reduction(grouped, key, func, observed)
-                    if func == "sum":
-                        result = result.where(grouped[[key]].count().iloc[:, 0] > 0)
                     if func in {"count", "size", "nunique", "sum"}:
                         result = result.reindex(target, fill_value=0)
                     else:
+                        if len(missing) and pd.api.types.is_integer_dtype(result.dtype):
+                            result = result.convert_dtypes()
                         result = result.reindex(target)
                 columns.append((name, *key) if isinstance(key, tuple) else (name, key))
                 results.append(result)
@@ -737,8 +739,17 @@ def _callable_reduction(
     values = []
     for label in missing:
         with _group_context(observed.names, label):
-            values.append(func(grouped.obj[key].iloc[:0]))
-    extra = pd.Series(values, index=missing)
+            value = func(grouped.obj[key].iloc[:0])
+            if isinstance(value, (pd.Series, pd.Index, np.ndarray)) and value.size == 1:
+                value = value.item()
+            values.append(value)
+    if (
+        len(result)
+        and pd.api.types.is_integer_dtype(result.dtype)
+        and pd.api.types.infer_dtype(values, skipna=True) == "empty"
+    ):
+        return result.convert_dtypes().reindex(observed.append(missing))
+    extra = pd.Series(_result_values(values), index=missing)
     return pd.concat([result, extra]) if len(result) else extra
 
 

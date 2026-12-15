@@ -53,8 +53,8 @@ def cv(values: pd.Series) -> float:
 
 
 def _weighted_turning(data: pd.DataFrame) -> float:
-    percentage = data["turning_percentage"].astype(float)
-    duration = data["duration_s"].astype(float)
+    percentage = pd.to_numeric(data["turning_percentage"]).astype(float)
+    duration = pd.to_numeric(data["duration_s"]).astype(float)
     weights = duration.where(percentage.notna() & (duration > 0))
     total = weights.sum()
     return (percentage * weights).sum() / total if total else np.nan
@@ -135,12 +135,13 @@ def _filter_bouts(
     valid = _index_bouts(mask, keys).fillna(True).astype(bool)
     if not data.index.equals(valid.index):
         raise ValueError("`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping.")
-    valid = valid.reindex(columns=data.columns, fill_value=True)
-    if "walking_speed_mps" in valid:
+    # The mask can contain dependencies omitted from a partial measurement table.
+    if "walking_speed_mps" in data:
+        valid["walking_speed_mps"] = valid.get("walking_speed_mps", True)
         for dependency in ("cadence_spm", "stride_length_m"):
             if dependency in valid:
                 valid["walking_speed_mps"] &= valid[dependency]
-    filtered = data.where(valid)
+    filtered = data.where(valid.reindex(columns=data.columns, fill_value=True))
     duration_valid = valid.get("duration_s")
     if duration_valid is not None:
         filtered = filtered.where(duration_valid)
