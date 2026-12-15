@@ -8,17 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `mobgap.secondary_outcomes` as a research preview. Calculate movement magnitude, stride variability,
-  regularity, symmetry, spectral features, entropy, harmonic ratios and smoothness for individual walking bouts,
-  and angular velocity and smoothness for individual turns. Use `GenericAggregator` to summarize bout outcomes
-  by recording and duration group. (https://github.com/mobilise-d/mobgap/pull/277)
+- Add `mobgap.secondary_outcomes` as a research preview for calculating signal-based measures for individual
+  walking bouts and turns after a pipeline run. Use `GenericAggregator` to summarize walking-bout measures
+  by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
 
-- Add `RegionIterator` to collect Series results into tables that preserve region IDs and hierarchical column
-  labels. Use `mobgap.pipeline.aggregate_series` with `tpcp.misc.TypedIterator` to assemble results from
-  pre-cut regions. (https://github.com/mobilise-d/mobgap/pull/277, https://github.com/mobilise-d/mobgap/pull/295)
+- Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
+  (https://github.com/mobilise-d/mobgap/pull/277)
 
-- With per-gait-sequence reorientation enabled, `gs_list_` records the orientation and whether a correction
-  was applied. Use `apply_correction` to replay the correction without estimating it again.
+- With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
+  Use `apply_correction` to reuse a correction without estimating it again.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
@@ -35,11 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
 
-- Add `retain_intermediate_results=True` to `GenericMobilisedPipeline`, `MobilisedPipelineHealthy` and
-  `MobilisedPipelineImpaired`. Set it to `False` to release executed internal objects and the dataset reference
-  after a run while preserving the output tables. With retention enabled, `iter_preprocessed_gs()` yields the
-  body-frame signal for each detected gait sequence. Pass `intersections` to extract whole bouts or turns.
-  Each requested interval must fit within a single gait sequence.
+- Use `iter_preprocessed_gs()` to reuse the pipeline's body-frame signals, including any reorientation.
+  Pass `intersections` to extract bouts or turns. Each interval must fit within one gait sequence.
+  Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
+  dataset reference and intermediate results after the run while keeping the output tables.
   (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
@@ -107,7 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   require integer `start`/`end` sample indices and raise `TypeError` for non-integer bounds.
   (https://github.com/mobilise-d/mobgap/pull/286)
 
-- Consolidate interval matching, counting, conversion, filtering and reduction in `mobgap.utils.intervals`.
+- Consolidate interval utilities in `mobgap.utils.intervals`.
   Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
