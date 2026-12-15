@@ -179,3 +179,39 @@ class TestMultiGroupby:
         result = multi_groupby.apply(func, 1, b=2, c=3)
         expected = df + df_2.reindex(df.index) + 1 + 2 + 3
         assert_frame_equal(result, expected)
+
+
+def test_select_flatten():
+    from mobgap.utils.df_operations import flatten_multiindex, select
+
+    cols = pd.MultiIndex.from_tuples(
+        [("all", "", "count"), ("all", "speed", "mean"), ("long", "speed", "mean")], names=["bin", "measure", "stat"]
+    )
+    df = pd.DataFrame([[2, 1, 3]], columns=cols)
+    result = df.pipe(select, [cols[1], cols[0], ("absent", "", "count")]).pipe(
+        flatten_multiindex, levels=["measure", "stat"], name="outcome"
+    )
+    assert result.columns.names == ["bin", "outcome"]
+    assert result.columns.tolist() == [("all", "count"), ("all", "speed__mean")]
+    assert df.pipe(flatten_multiindex).columns.tolist() == ["all__count", "all__speed__mean", "long__speed__mean"]
+    assert df.T.pipe(flatten_multiindex, levels=[0, 2], axis=0, sep="-").index[1] == ("all-mean", "speed")
+    assert df.columns.equals(cols)
+
+
+def test_iter_bins_and_materialized_bins():
+    from mobgap.utils.df_operations import cut_into_overlapping_bins, iter_bins
+
+    df = pd.DataFrame({"t": [1, 10, 11, 30, None]})
+    bins = [("all", None), ("short", (None, 10)), ("middle", (10, 30)), ("long", (10, None)), ("empty", (30, None))]
+    groups = dict(iter_bins(df, "t", bins))
+    assert {key: group.index.tolist() for key, group in groups.items()} == {
+        "all": [0, 1, 2, 3, 4],
+        "short": [0, 1],
+        "middle": [2, 3],
+        "long": [2, 3],
+        "empty": [],
+    }
+    result = df.pipe(cut_into_overlapping_bins, "t", bins)
+    assert result["bin"].cat.categories.tolist() == list(groups)
+    assert_frame_equal(result, cut_into_overlapping_bins(df, "t", dict(bins)))
+    assert_frame_equal(result.drop(columns="bin"), pd.concat(groups.values()))

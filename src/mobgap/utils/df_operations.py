@@ -1,7 +1,7 @@
 """Advnaced operations on complicated pandas dataframes."""
 
 import warnings
-from collections.abc import Hashable, Iterator, Sequence
+from collections.abc import Hashable, Iterator, Mapping, Sequence
 from functools import wraps
 from typing import Any, Callable, Literal, NamedTuple, Union, Unpack
 
@@ -727,39 +727,89 @@ def _check_number_of_index_levels(agg_results: list[Union[pd.Series, pd.DataFram
         )
 
 
-def cut_into_overlapping_bins(
-    df: pd.DataFrame, column: str, interval_dict: dict[str, tuple[float, float]]
+def select(df: pd.DataFrame, columns: Sequence[Hashable]) -> pd.DataFrame:
+    """Keep matching column labels in input order, ignoring absent labels.
+
+    Pass complete tuples for MultiIndex columns. Use with ``df.pipe(select, columns)``.
+    """
+    return df.loc[:, df.columns.isin(columns)]
+
+
+def flatten_multiindex(
+    df: pd.DataFrame,
+    levels: Union[Sequence[Union[str, int]], None] = None,
+    *,
+    name: Union[str, None] = None,
+    sep: str = "__",
+    axis: Literal[0, 1, "index", "columns"] = "columns",
 ) -> pd.DataFrame:
+    """Join selected index levels into one level, omitting empty strings.
+
+    By default, join all column levels. Specify levels by name or position in the
+    desired join order. The new level occupies the first selected position and
+    takes the supplied ``name``. Other levels keep their order and names.
+    Use ``axis="index"`` for row labels. Return a new DataFrame.
     """
-    Cut a DataFrame column into potentially overlapping bins.
+    index = df.columns if axis in ("columns", 1) else df.index
+    if not isinstance(index, pd.MultiIndex):
+        raise TypeError("The selected axis must have a MultiIndex.")
+    positions = (
+        list(range(index.nlevels))
+        if levels is None
+        else [range(index.nlevels)[level] if isinstance(level, int) else index.names.index(level) for level in levels]
+    )
+    if not positions or len(positions) != len(set(positions)):
+        raise ValueError("Select at least one level and specify each level only once.")
+    joined = pd.Index([sep.join(str(row[i]) for i in positions if str(row[i]) != "") for row in index], name=name)
+    if len(positions) == index.nlevels:
+        return df.set_axis(joined, axis=axis)
+    arrays = [
+        joined if i == positions[0] else index.get_level_values(i)
+        for i in range(index.nlevels)
+        if i == positions[0] or i not in positions
+    ]
+    return df.set_axis(pd.MultiIndex.from_arrays(arrays), axis=axis)
 
-    .. warning:: Overlapping areas of the intervals will be duplicated in the output DataFrame.
-       This could lead to large performance slowdowns.
 
-    Parameters
-    ----------
-    df : pandas.DataFrame
-        The DataFrame containing the data to bin
-    column : str
-        The name of the column to bin
-    interval_dict : dict
-        Dictionary where keys are bin labels and values are (min, max) tuples
-        defining the intervals, e.g. {'all': (-np.inf, np.inf), '10+': (10, np.inf)}
+BinBounds = Union[tuple[Union[float, None], Union[float, None]], None]
+Bins = Union[Mapping[str, BinBounds], Sequence[tuple[str, BinBounds]]]
 
-    Returns
-    -------
-    pandas.DataFrame
-        DataFrame with the same columns as the orignal df and an addtion 'bin' (categorical bin labels) columns,
-        with potentially duplicated rows for values that fall into multiple bins
+
+def iter_bins(df: pd.DataFrame, column: str, bins: Bins) -> Iterator[tuple[str, pd.DataFrame]]:
+    """Yield each bin name and its rows in declaration order, including empty bins.
+
+    Supply a mapping or a sequence of unique names paired with (lower, upper]
+    bounds. Use None for an open boundary. A bare None selects the entire
+    frame, including missing values. Bounded intervals exclude missing values.
+    Rows can occur in multiple bins. Treat the returned frames as read-only.
     """
-    # Create a list to store rows for the new DataFrame
-    col_of_interest = df[column]
-    groups = {key: df[(col_of_interest > val[0]) & (col_of_interest <= val[1])] for key, val in interval_dict.items()}
+    intervals = dict(bins)
+    if not intervals or len(intervals) != len(bins):
+        raise ValueError("Provide at least one bin and use unique names.")
+    for label, bounds in intervals.items():
+        if bounds is None:
+            yield label, df
+            continue
+        low, high = bounds
+        values = df[column]
+        mask = values.notna() if low is None else values > low
+        if high is not None:
+            mask &= values <= high
+        yield label, df.loc[mask]
 
+
+def cut_into_overlapping_bins(df: pd.DataFrame, column: str, interval_dict: Bins) -> pd.DataFrame:
+    """Combine the groups from :func:`iter_bins` with an ordered categorical ``bin`` column.
+
+    Pass a mapping or ordered pairs of bin names and bounds. Each row appears once
+    per matching interval, which is useful for plotting. Use :func:`iter_bins` to
+    process the bins separately and avoid materializing overlapping rows together.
+    """
+    groups = dict(iter_bins(df, column, interval_dict))
     return (
         pd.concat(groups, names=["bin", *df.index.names])
         .reset_index("bin")
-        .astype({"bin": pd.CategoricalDtype(list(interval_dict.keys()), ordered=True)})
+        .astype({"bin": pd.CategoricalDtype(list(groups), ordered=True)})
     )
 
 
@@ -798,5 +848,8 @@ __all__ = [
     "apply_transformations",
     "create_multi_groupby",
     "cut_into_overlapping_bins",
+    "flatten_multiindex",
+    "iter_bins",
     "multilevel_groupby_apply_merge",
+    "select",
 ]

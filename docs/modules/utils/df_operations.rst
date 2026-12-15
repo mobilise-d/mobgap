@@ -31,6 +31,10 @@ Generalized Aggregations and Transforms
 
     apply_transformations
     apply_aggregations
+    flatten_multiindex
+    iter_bins
+    cut_into_overlapping_bins
+    select
     multilevel_groupby_apply_merge
 
 .. autosummary::
