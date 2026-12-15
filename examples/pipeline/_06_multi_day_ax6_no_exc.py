@@ -27,8 +27,10 @@ identify waking hours.
 
 .. note::
    To run this example, install MobGap with ``pip install 'mobgap[weartime]'``
-   and supply a CWA file with accelerometer and gyroscope data. We don't
-   bundle a week of data, so the documentation build skips this example.
+   and supply a CWA file with accelerometer and gyroscope data. The SUSTAIN
+   wear-time model used below requires 100 Hz. The AX6 loader preserves the
+   recording's sampling rate. We don't bundle a week of data, so the
+   documentation build skips this example.
 
 Split the recording at local midnight
 -------------------------------------
@@ -83,9 +85,18 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # Decide how to measure wear time
 # -------------------------------
 # If the participant could remove the sensor, estimate wear from the signals.
-# We'll use the pretrained SUSTAIN XGBoost model. If the sensor was fixed in
-# place and you know it was worn throughout the recording, uncomment the
-# alternative below. It counts only recorded time, including on partial days.
+# The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
+# the body axes throughout the day. ``to_body_frame`` labels the axes assuming
+# correct mounting. The gait pipeline's optional correction only applies
+# within gait sequences and does not change the wear detector's input.
+#
+# If the mounting was incorrect, correct the affected intervals in the
+# full-day signal before estimating wear, or use independent wear-time
+# measurements to populate the daily wear totals in ``process_day``.
+#
+# If the sensor was fixed in place and you know it was worn throughout
+# the recording, uncomment the alternative below. It counts only recorded
+# time, including on partial days.
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 detector = WtdMegaritisXGBoost(
