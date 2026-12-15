@@ -83,6 +83,7 @@ summary
 # more than once. Use the first timer for the total and this breakdown
 # to decide which step to investigate.
 #
-# Keep the :ref:`runtime_safety_checks` setting the same when comparing
+# The gallery disables :ref:`runtime_safety_checks`. A fresh tpcp session
+# enables them by default. Keep this setting the same when comparing
 # runs. For an example that times several days, see
 # :ref:`sphx_glr_auto_examples_pipeline__06_multi_day_ax6_no_exc.py`.
