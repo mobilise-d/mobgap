@@ -56,8 +56,22 @@ tpcp.set_config(runtime_safety_checks=False)
 # Replace ``dataset = ...`` with your own dataset instance.
 dataset = ...  # BaseGaitDataset with daily datapoints
 
-# The gait pipeline runs without wear-time detection by default. Here we
-# explicitly choose a separate detector for the daily wear-time filter.
+# %%
+# Choosing a wear-time detector
+# -----------------------------
+# The gait pipeline runs without wear-time detection by default. Choose a
+# detector separately to supply the daily wear-time filter.
+#
+# - :class:`~mobgap.weartime.WtdMegaritisSignal` estimates wear from acceleration
+#   and gyroscope signals without extra ML dependencies.
+# - :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost` uses a pretrained
+#   classifier with the ``sustain_weartime`` preset used below.
+# - :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` offers two pretrained models
+#   through the ``sustain_weartime_cnn`` and ``sustain_weartime_cnn_lstm`` presets.
+# - :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector` counts all
+#   recorded samples as worn when the mounting protocol guarantees continuous wear.
+#
+# All use 07:00 to 22:00 local time as the default waking window.
 wtd_detector = WtdMegaritisXGBoost(
     **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
 )
