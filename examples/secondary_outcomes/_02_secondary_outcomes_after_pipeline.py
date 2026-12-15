@@ -17,10 +17,7 @@ calculate SDMOs for each final walking bout (WB), join them to the primary
 outcomes and summarize them across WBs. We'll handle individual turns
 separately.
 
-If you just want the default set of WB parameters, copy the code blocks from
-**Selecting the final walking bouts** through **Calculating outcomes for each
-walking bout** into your results generation script, right after
-``pipeline.safe_run(...)``. You can stop once you have ``per_wb_sdmos``.
+For the default WB measures, you can reuse the first loop in your own script.
 For details on individual measures, see the
 :ref:`previous example <sphx_glr_auto_examples_secondary_outcomes__01_secondary_outcome_calculators.py>`.
 

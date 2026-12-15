@@ -19,15 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Use `apply_correction` to reuse a correction without estimating it again.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
+- ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds
+  and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
+  these exploratory groups cover each bout once. (https://github.com/mobilise-d/mobgap/pull/298)
+
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
   positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
   (`turning_percentage`). The aggregator sums both counts and reports the percentage of total walking time
   spent turning across all eligible bouts (`wb_all__turning_percentage`).
   (https://github.com/mobilise-d/mobgap/issues/275, https://github.com/mobilise-d/mobgap/pull/296)
-
-- ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds
-  and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
-  these exploratory groups cover each bout once. (https://github.com/mobilise-d/mobgap/pull/298)
 
 - Add `participant_metadata_override` to `GenericMobilisedDataset` for an alternate `infoForAlgo.mat` path or
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
