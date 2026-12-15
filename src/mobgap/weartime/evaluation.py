@@ -1,12 +1,12 @@
 """Evaluation and scoring helpers for wear-time detection pipelines."""
 
 import warnings
-from time import perf_counter
 from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 from scipy.stats import t
+from tpcp.misc import measure_time
 from tpcp.validate import FloatAggregator, Scorer, no_agg
 
 from mobgap.data.base import BaseGaitDataset
@@ -128,7 +128,7 @@ def wtd_per_datapoint_score(
     -------
     dict[str, Any]
         Classification metrics and sample counts, wear-time durations in minutes, and runtime in seconds.
-        Runtime covers the emulation pipeline when the detector does not supply its own timing. All
+        ``runtime_s`` measures ``pipeline.safe_run(datapoint)``, excluding scoring. All
         scalar rates and durations are NaN when no labeled samples remain. Waking durations are NaN when the
         recorded waking window contains only uncertain samples. ``detected`` and ``reference`` retain the original
         interval IDs; ``reference`` includes wear and uncertain regions with their categorical labels.
@@ -140,9 +140,8 @@ def wtd_per_datapoint_score(
         warnings.filterwarnings("ignore", message="Zero division", category=UserWarning)
         warnings.filterwarnings("ignore", message="`matches_df` does not contain `tn` matches", category=UserWarning)
 
-        start = perf_counter()
-        pipeline.safe_run(datapoint)
-        elapsed_s = perf_counter() - start
+        with measure_time() as timing:
+            pipeline.safe_run(datapoint)
 
         detected_weartime = _only_start_end(pipeline.weartime_list_)
         labeled_reference = datapoint.reference_weartime_
@@ -221,7 +220,7 @@ def wtd_per_datapoint_score(
             "reference_scored": no_agg(reference_scored),
             "reference_waking": no_agg(reference_waking_weartime),
             "sampling_rate_hz": no_agg(sampling_rate_hz),
-            "runtime_s": getattr(pipeline.algo_, "perf_", {}).get("runtime_s", elapsed_s),
+            "runtime_s": timing["runtime_s"],
         }
 
 

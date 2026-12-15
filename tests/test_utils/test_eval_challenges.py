@@ -1,4 +1,6 @@
 # We only run some simple tests. For the rest the example regression tests should be sufficient.
+import json
+
 import pytest
 from tpcp.optimize import DummyOptimize
 from tpcp.testing import TestAlgorithmMixin
@@ -6,7 +8,7 @@ from tpcp.testing import TestAlgorithmMixin
 from mobgap.data import LabExampleDataset
 from mobgap.gait_sequences import GsdIluz
 from mobgap.gait_sequences.pipeline import GsdEmulationPipeline
-from mobgap.utils.evaluation import Evaluation, EvaluationCV
+from mobgap.utils.evaluation import Evaluation, EvaluationCV, save_evaluation_results
 
 short_example_data = LabExampleDataset().get_subset(test="Test5", trial="Trial1")
 
@@ -37,3 +39,31 @@ class TestMetaEvaluation(TestAlgorithmMixin):
     @pytest.fixture
     def after_action_instance(self):
         return self.ALGORITHM_CLASS(short_example_data, scoring=dummy_scoring).run(GsdEmulationPipeline(GsdIluz()))
+
+
+@pytest.mark.parametrize("cross_validation", [False, True])
+def test_evaluation_timing_export(tmp_path, cross_validation):
+    pipeline = GsdEmulationPipeline(GsdIluz())
+    if cross_validation:
+        evaluation = EvaluationCV(short_example_data, scoring=dummy_scoring, cv_iterator=2).run(
+            DummyOptimize(pipeline, ignore_potential_user_error_warning=True)
+        )
+    else:
+        evaluation = Evaluation(short_example_data, scoring=dummy_scoring).run(pipeline)
+
+    path = tmp_path / "laboratory" / "iluz" / "timings.json"
+    save_evaluation_results("iluz", evaluation, condition="laboratory", base_path=tmp_path)
+    assert not path.exists()
+    save_evaluation_results(
+        "iluz", evaluation, condition="laboratory", base_path=tmp_path, include_non_stable_results=True
+    )
+    timing = json.loads(path.read_text())
+    assert timing.keys() == {
+        "runtime_s",
+        "start_datetime",
+        "end_datetime",
+        "start_datetime_utc_timestamp",
+        "end_datetime_utc_timestamp",
+    }
+    assert timing["runtime_s"] >= 0
+    assert not hasattr(evaluation, "perf_")

@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Detectors, pipelines and evaluation challenges no longer expose `perf_`. Use
+  `with tpcp.misc.measure_time() as timing:` around a call and read `timing["runtime_s"]` afterwards.
+  To inspect individual actions, use `tpcp.time_action_methods` as shown in
+  [Timing a Mobilise-D pipeline](https://mobgap.readthedocs.io/en/latest/auto_examples/pipeline/_07_timing_mobilised_pipeline.html).
+  Gait sequence, initial contact and wear-time scorers keep `runtime_s`. It measures the entire
+  `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks, so earlier
+  detector-only measurements are not directly comparable. `save_evaluation_results` still writes
+  `timings.json` with `include_non_stable_results=True`.
+  (https://github.com/mobilise-d/mobgap/pull/299)
+
 - Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
   Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
@@ -97,13 +107,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking change for users of `perf_`.** Gait sequence detectors, the initial contact emulation pipeline
-  and the Mobilise-D pipelines no longer time each action automatically. To time a call, record
-  `start = time.perf_counter()` before it and calculate `time.perf_counter() - start` afterwards.
-  Evaluation objects still report `perf_`. The gait sequence and initial contact scorers report
-  `runtime_s` for the emulation pipeline, including input preparation. Gait sequence detectors that supply
-  their own runtime retain that value. (https://github.com/mobilise-d/mobgap/pull/299)
-
 - **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
   `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
   `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
@@ -120,10 +123,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MobilisedPipelineUniversal().set_params(pipelines__healthy__gait_sequence_detection__max_gap_s=0)`.
   (https://github.com/mobilise-d/mobgap/pull/294, https://github.com/mobilise-d/mobgap_validation/pull/14)
 
-- Require `tpcp>=3.7.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
+- Require `tpcp>=3.9.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,
   revalidation scripts, and large-scale workflow examples, and document recommended `runtime_safety_checks` usage in
-  the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290)
+  the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290, https://github.com/mobilise-d/mobgap/pull/299)
 - **Breaking:** `BaseAggregator.aggregate` and `DmoAggregator.aggregate` now define a keyword-only
   `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
   `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set

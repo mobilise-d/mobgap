@@ -80,7 +80,6 @@ class DummyWtd(BaseWeartimeDetector):
         self.sampling_rate_hz = sampling_rate_hz
         self.detect_kwargs = kwargs
         self.weartime_list_ = _unify_weartime_df(self.weartime_list.copy())
-        self.perf_ = {"runtime_s": 1.25}
         return self
 
     @property
@@ -331,7 +330,6 @@ def test_wtd_score_counts_half_open_samples_and_minute_durations():
     assert scores["waking_reference_weartime_min"] == pytest.approx(59 / 60)
     assert scores["waking_detected_weartime_min"] == pytest.approx(0.5)
     assert scores["waking_weartime_error_min"] == pytest.approx(0.5 - 59 / 60)
-    assert scores["runtime_s"] == 1.25
     assert_frame_equal(scores["detected"].get_value(), _intervals([(60, 119)]))
     assert_frame_equal(scores["reference"].get_value(), datapoint.reference_weartime_)
 

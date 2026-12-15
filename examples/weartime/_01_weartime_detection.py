@@ -32,8 +32,6 @@ Mobilise-D gait pipeline and weekly aggregation, see
     and consider retraining (linked at the bottom of this example).
 """
 
-from time import perf_counter
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -154,15 +152,19 @@ detectors = {
 #     recording. See :ref:`Performance and Runtime Safety Checks <runtime_safety_checks>`
 #     for details.
 #
-# We time each pipeline run so the comparison includes data preparation.
+# Each pipeline calls its detector once. Time just that ``detect`` call
+# to exclude the pipeline's input preparation. The two neural models
+# share a detector class, so we collect calls separately for each model.
+# See :ref:`timing_mobilised_pipeline` for timing the entire pipeline.
 results = {}
 runtimes = {}
 with tpcp.config_context(runtime_safety_checks=False):
     for name, detector in detectors.items():
         pipe = WtdEmulationPipeline(detector)
-        start = perf_counter()
-        results[name] = pipe.run(recording)
-        runtimes[name] = perf_counter() - start
+        with tpcp.time_action_methods(type(detector)) as calls:
+            results[name] = pipe.run(recording)
+        (detection,) = calls
+        runtimes[name] = detection["runtime_s"]
 
 summary = pd.DataFrame(
     {
