@@ -126,10 +126,18 @@ per_wb_parameters
 # %%
 # Summarizing walking bouts
 # -------------------------
-# The pipeline has already aggregated the primary outcomes. To summarise the
-# secondary outcomes, we select their columns and the WB duration from our
-# combined table. :class:`~mobgap.aggregation.GenericAggregator` uses the
-# duration to group the bouts and gives each contributing bout equal weight.
+# There is no established way of summarizing secondary outcomes across WBs.
+# Feel free to experiment with different summaries for your research question.
+#
+# As a starting point, we provide :class:`~mobgap.aggregation.GenericAggregator`.
+# It uses the same WB duration groups as the Mobilise-D aggregation of primary
+# outcomes and adds a group for WBs longer than 30 and up to 60 seconds.
+# For each group, it calculates the mean, median, standard deviation and the
+# 10th and 90th percentiles of each measure. Each WB contributes equally.
+#
+# The pipeline has already aggregated the primary outcomes, so we only pass
+# the secondary outcomes and the WB duration. Let's look at all the summaries
+# we get for the RMS of vertical acceleration.
 from mobgap.aggregation import GenericAggregator
 
 aggregated_sdmos = (
@@ -137,12 +145,14 @@ aggregated_sdmos = (
     .aggregate(per_wb_parameters[["duration_s", *sdmos.columns]])
     .aggregated_data_
 )
-aggregated_sdmos.filter(like="rms_acc_is__median").T
+aggregated_sdmos.filter(like="__rms_acc_is__").T
 
 # %%
-# Read ``all__rms_acc_is__median`` as the median vertical acceleration RMS
-# across all bouts. Compare the other rows with the durations above. If no
-# bout qualifies for a duration group, its median is missing.
+# The first part of each name tells us which WBs contributed to the summary.
+# For example, ``all__rms_acc_is__mean`` includes all WBs, while
+# ``wb_30__rms_acc_is__mean`` only includes WBs longer than 30 seconds.
+# If a group contains a single WB, we can calculate its mean, but the sample
+# standard deviation is undefined.
 #
 # For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
 # so recordings with no detected bouts can still be represented. The validity

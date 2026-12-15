@@ -32,8 +32,8 @@ class GenericAggregator(BaseAggregator):
     """Aggregate configurable walking-bout outcome columns across duration groups.
 
     This aggregator automatically detects all columns in the input DataFrame, except the duration, walking-bout ID,
-    and grouping columns. It computes the median, standard deviation, and 10th and 90th percentiles for each default
-    duration group: all WBs, WBs greater than 10, 30, or 60 seconds, and the bounded 10-30 and 30-60 second groups.
+    and grouping columns. It computes the mean, median, standard deviation, and 10th and 90th percentiles for each
+    default duration group: all WBs, WBs longer than 10, 30, or 60 seconds, and the 10-30 and 30-60 second groups.
 
     Each contributing WB has equal weight. The default statistics omit NaN and infinite values per measure.
     Custom metrics receive NaN in place of either infinity. SD is sample SD (ddof=1).
@@ -114,6 +114,7 @@ class GenericAggregator(BaseAggregator):
                     "wb_60": (60, np.inf),
                 },
                 "metrics": {
+                    "mean": "mean",
                     "median": "median",
                     "std": "std",
                     "p10": _custom_quantile_10,
