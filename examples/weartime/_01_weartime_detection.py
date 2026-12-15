@@ -57,11 +57,12 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # even if you run it after the gait pipeline.
 #
 # If you suspect a mounting error, run :ref:`reorientation_method_dm`
-# separately on detected gait sequences. Inspect the results alongside
-# the raw signals. If you can establish the rotation, manually correct
-# the entire affected interval before running both pipelines. Otherwise,
-# use independent wear-time measurements. The
-# :ref:`AX6 example <ax6_wear_orientation>` walks through these steps.
+# separately on detected gait sequences with ``correction_mode="full"``
+# to check for front-to-back flips even when the sensor is upright.
+# Inspect the results alongside the raw signals. If you can establish
+# the rotation, manually correct the entire affected interval before
+# running both pipelines. Otherwise, use independent wear-time measurements.
+# The :ref:`AX6 example <ax6_wear_orientation>` walks through these steps.
 #
 # When the mounting protocol guarantees continuous wear
 # -----------------------------------------------------
