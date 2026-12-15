@@ -2,8 +2,7 @@ import contextlib
 import time
 from collections.abc import Generator, Iterable
 from datetime import datetime
-from functools import wraps
-from typing import Any, Callable, TypedDict, TypeVar
+from typing import Any, TypedDict
 
 from mobgap._docutils import make_filldoc
 
@@ -56,26 +55,6 @@ def measure_time() -> Generator[MeasureTimeResults, None, None]:
     timer.start()
     yield timer.results
     timer.stop()
-
-
-C = TypeVar("C", bound=Callable)
-
-
-def timed_action_method(meth: C) -> C:
-    """Measure the execution time of an action method.
-
-    Note: This is not meant for high precision timing.
-    Results are stored on the instance in the `perf_` attribute.
-    """
-
-    @wraps(meth)
-    def timed_method(self, *args, **kwargs):  # noqa: ANN202, ANN001, ANN002, ANN003
-        with measure_time() as timer:
-            result = meth(self, *args, **kwargs)
-        self.perf_ = timer
-        return result
-
-    return timed_method
 
 
 timer_doc_filler = make_filldoc(

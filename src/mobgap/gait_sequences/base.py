@@ -8,7 +8,6 @@ import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
-from mobgap._utils_internal.misc import MeasureTimeResults, timer_doc_filler
 from mobgap.utils.array_handling import merge_intervals
 from mobgap.utils.conversions import as_samples
 
@@ -73,8 +72,7 @@ base_gsd_docfiller = make_filldoc(
     self
         The instance of the class with the internal parameters optimized.
         """,
-    }
-    | timer_doc_filler._dict,
+    },
     doc_summary="Decorator to fill common parts of the docstring for subclasses of :class:`BaseGsdDetector`.",
 )
 
@@ -119,8 +117,6 @@ class BaseGsDetector(Algorithm):
 
     # results
     gs_list_: pd.DataFrame
-
-    perf_: MeasureTimeResults
 
     @staticmethod
     def _merge_gait_sequences(sequences: np.ndarray, *, max_gap_s: float, sampling_rate_hz: float) -> np.ndarray:

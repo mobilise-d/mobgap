@@ -9,7 +9,6 @@ from tpcp import cf
 from tpcp.misc import classproperty, set_defaults
 
 from mobgap._docutils import make_filldoc
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import GRAV_MS2
 from mobgap.data_transform import FirFilter
 from mobgap.data_transform.base import BaseFilter
@@ -114,7 +113,6 @@ class GsdIluz(BaseGsDetector):
     Attributes
     ----------
     %(gs_list_)s
-    %(perf_)s
 
     Notes
     -----
@@ -266,7 +264,6 @@ class GsdIluz(BaseGsDetector):
         self.max_gap_s = max_gap_s
         self.use_original_peak_detection = use_original_peak_detection
 
-    @timed_action_method
     @base_gsd_docfiller
     def detect(
         self,
@@ -502,7 +499,6 @@ class GsdIluzAdaptiveGravity(GsdIluz):
     iluz_data_
         The prepared two-column data passed into the shared ILUZ core. ``acc_is`` is the Madgwick-derived vertical
         acceleration and ``acc_pa`` is the selected raw PA acceleration.
-    %(perf_)s
     """
 
     expected_pa_axis: Literal["x", "y", "z", "is", "ml", "pa"]
@@ -550,7 +546,6 @@ class GsdIluzAdaptiveGravity(GsdIluz):
         self.pa_peak_aggregation = pa_peak_aggregation
         self.orientation_estimation = orientation_estimation
 
-    @timed_action_method
     def detect(
         self,
         data: pd.DataFrame,

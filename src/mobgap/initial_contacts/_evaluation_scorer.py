@@ -1,4 +1,5 @@
 import warnings
+from time import perf_counter
 
 import pandas as pd
 from tpcp.validate import Scorer, no_agg
@@ -61,7 +62,9 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
         warnings.filterwarnings("ignore", message="multiple ICs", category=UserWarning)
 
         # Run the algorithm on the datapoint
+        start = perf_counter()
         pipeline.safe_run(datapoint)
+        runtime_s = perf_counter() - start
         detected_ic_list = pipeline.ic_list_
         reference_ic_list = datapoint.reference_parameters_.ic_list
         sampling_rate_hz = datapoint.sampling_rate_hz
@@ -89,9 +92,6 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
                     "wb_id": [],
                 }
             ).set_index(["wb_id"])
-
-        # calculate run time on pipeline level
-        runtime_s = pipeline.perf_["runtime_s"]
 
         # match initial contacts, get true positives
         tp_ics = get_matching_ics(
@@ -234,8 +234,7 @@ Metrics per datapoint (single results):
 - All outputs of :func:`~mobgap.initial_contacts.evaluation.calculate_matched_icd_performance_metrics` and
   :func:`~mobgap.initial_contacts.evaluation.calculate_true_positive_icd_error` averaged per
   datapoint. These are stored as ``single__{metric_name}``
-- ``single__runtime_s``: The runtime of the algorithm in seconds. If multiple WBs were processed, is the runtime it
-  took to process all WBs.
+- ``single__runtime_s``: The emulation pipeline runtime in seconds for all WBs in the datapoint.
 
 Aggregated metrics (aggregated results):
 

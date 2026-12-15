@@ -1,6 +1,6 @@
 import warnings
+from time import perf_counter
 
-import numpy as np
 import pandas as pd
 from tpcp.validate import Scorer, no_agg
 
@@ -61,7 +61,9 @@ def gsd_per_datapoint_score(pipeline: GsdEmulationPipeline, datapoint: BaseGaitD
         warnings.filterwarnings("ignore", message="multiple ICs", category=UserWarning)
 
         # Run the algorithm on the datapoint
+        start = perf_counter()
         pipeline.safe_run(datapoint)
+        runtime_s = perf_counter() - start
         detected_gs_list = pipeline.gs_list_
         reference_gs_list = datapoint.reference_parameters_.wb_list[["start", "end"]]
         n_overall_samples = len(datapoint.data_ss)
@@ -85,7 +87,7 @@ def gsd_per_datapoint_score(pipeline: GsdEmulationPipeline, datapoint: BaseGaitD
             "detected": no_agg(detected_gs_list),
             "reference": no_agg(reference_gs_list),
             "sampling_rate_hz": no_agg(sampling_rate_hz),
-            "runtime_s": getattr(pipeline.algo_, "perf_", {}).get("runtime_s", np.nan),
+            "runtime_s": getattr(pipeline.algo_, "perf_", {}).get("runtime_s", runtime_s),
         }
 
     return performance_metrics
@@ -205,7 +207,7 @@ Metrics per datapoint (single results):
 - All outputs of :func:`~mobgap.gait_sequences.evaluation.calculate_unmatched_gsd_performance_metrics` and
   :func:`~mobgap.gait_sequences.evaluation.calculate_matched_gsd_performance_metrics` averaged per
   datapoint. These are stored as ``single__{metric_name}``
-- ``single__runtime_s``: The runtime of the algorithm in seconds.
+- ``single__runtime_s``: The emulation pipeline runtime in seconds, unless the detector supplies its own runtime.
 
 Aggregated metrics (aggregated results):
 

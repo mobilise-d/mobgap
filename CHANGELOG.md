@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking change for users of `perf_`.** Gait sequence detectors, the initial contact emulation pipeline
+  and the Mobilise-D pipelines no longer time each action automatically. To time a call, record
+  `start = time.perf_counter()` before it and calculate `time.perf_counter() - start` afterwards.
+  Evaluation objects still report `perf_`. The gait sequence and initial contact scorers report
+  `runtime_s` for the emulation pipeline, including input preparation. Gait sequence detectors that supply
+  their own runtime retain that value. (https://github.com/mobilise-d/mobgap/pull/299)
+
 - **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
   `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
   `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
