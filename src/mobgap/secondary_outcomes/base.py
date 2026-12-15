@@ -80,10 +80,9 @@ class BaseSecondaryOutcomeCalculator(Algorithm):
 
     Notes
     -----
-    Signal preparation and window selection belong to the caller. When replaying per-GS reorientation for a WB,
-    check containment before applying a recorded correction; WBs need not be fully contained in a GS. Nominal frame
-    conversion alone cannot correct a misoriented sensor.
-    See :func:`mobgap.re_orientation.get_orientation_for_sequences`.
+    Signal preparation and window selection belong to the caller. When using the Mobilise-D pipeline,
+    use :meth:`~mobgap.pipeline.GenericMobilisedPipeline.iter_preprocessed_gs` to retrieve the signal
+    for each walking bout with the same reorientation applied during the pipeline run.
 
     You can use the :func:`~mobgap.secondary_outcomes.base.base_secondary_outcome_docfiller` decorator
     to fill common parts of the docstring for your subclass.

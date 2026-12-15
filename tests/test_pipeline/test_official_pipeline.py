@@ -33,7 +33,7 @@ class _EmptyGsDetector(BaseGsDetector):
         return self
 
 
-class _ReplayCorrection(IntEnum):
+class _OrientationCorrection(IntEnum):
     ALIGNED = 1
     FLIPPED = -1
 
@@ -50,24 +50,12 @@ class _SensorToBodyFrameReorientation(BaseReorientationCorrector[None]):
     def detect_correct(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_kwargs: Any) -> Self:
         del sampling_rate_hz
         self.input_columns_ = tuple(data.columns)
-        self.corrected_data_ = self.apply_correction(data, None)
+        from mobgap.utils.conversions import to_body_frame
+
+        self.corrected_data_ = to_body_frame(data)
         self.correction_ = None
         self.correction_applied_ = False
         return self
-
-    @staticmethod
-    def apply_correction(data: pd.DataFrame, correction: None) -> pd.DataFrame:
-        return pd.DataFrame(
-            {
-                "acc_is": data["acc_x"],
-                "acc_ml": data["acc_y"],
-                "acc_pa": data["acc_z"],
-                "gyr_is": data["gyr_x"],
-                "gyr_ml": data["gyr_y"],
-                "gyr_pa": data["gyr_z"],
-            },
-            index=data.index,
-        )
 
 
 class _EmptyIcDetector(BaseIcDetector):
@@ -284,7 +272,7 @@ class TestFullPipelineEdgeCases:
         assert pipeline.raw_per_sec_parameters_["stride_length_m"].iloc[0] == pytest.approx(9.81)
 
     @pytest.mark.parametrize("retain", [True, False])
-    def test_gs_list_exposes_replayable_correction_without_retaining_intermediates(self, retain):
+    def test_gs_list_exposes_correction_regardless_of_intermediate_retention(self, retain):
         from scipy.spatial.transform import Rotation
 
         from mobgap.utils.conversions import to_body_frame
@@ -307,8 +295,8 @@ class TestFullPipelineEdgeCases:
 
         assert pipeline.gs_list_.loc[0, "correction_applied"]
         correction = pipeline.gs_list_.loc[0, "orientation"]
-        replayed = pipeline.per_gs_reorientation.apply_correction(rotated, correction)
-        pd.testing.assert_frame_equal(replayed, to_body_frame(nominal.data_ss))
+        assert correction[0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
+        assert correction[1].approx_equal(Rotation.identity())
         pd.testing.assert_frame_equal(
             pipeline.gs_list_[["start", "end"]],
             pd.DataFrame({"start": [0], "end": [300]}).rename_axis("gs_id"),
@@ -325,7 +313,6 @@ class TestFullPipelineEdgeCases:
     def test_gs_corrections_keep_original_identifiers_and_recording_intervals(self, column_ids, retain):
         from scipy.spatial.transform import Rotation
 
-        from mobgap.re_orientation import get_orientation_for_sequences
         from mobgap.utils.conversions import to_body_frame
         from mobgap.utils.rotations import flip_dataset
 
@@ -375,12 +362,8 @@ class TestFullPipelineEdgeCases:
         expected_index = pd.Index([7, 42], name="detector_row") if column_ids else pd.Index([42, 7], name="gs_id")
         pd.testing.assert_index_equal(pipeline.gs_list_.index, expected_index)
         assert pipeline.gs_list_.correction_applied.tolist() == [False, True]
-        sequences = pd.DataFrame({"start": [160], "end": [200]}, index=pd.Index(["query"]))
-        correction = get_orientation_for_sequences(sequences, pipeline.gs_list_, default=None).loc["query"]
-        pd.testing.assert_frame_equal(
-            pipeline.per_gs_reorientation.apply_correction(data.iloc[160:200], correction),
-            to_body_frame(nominal.data_ss.iloc[160:200]),
-        )
+        assert pipeline.gs_list_.orientation.iloc[0][0].approx_equal(Rotation.identity())
+        assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
         # A later run with correction disabled returns the unextended detector table.
         pipeline.set_params(per_gs_reorientation=None).run(dataset)
         assert pipeline.gs_list_.columns.tolist() == (["gs_id", "start", "end"] if column_ids else ["start", "end"])
@@ -391,7 +374,9 @@ class TestFullPipelineEdgeCases:
         from mobgap.utils.conversions import to_body_frame
 
         corrections = (
-            [_ReplayCorrection.ALIGNED, _ReplayCorrection.FLIPPED] if scalar_kind == "enum" else [-1, 2**63 + 1]
+            [_OrientationCorrection.ALIGNED, _OrientationCorrection.FLIPPED]
+            if scalar_kind == "enum"
+            else [-1, 2**63 + 1]
         )
 
         class TwoGsDetector(BaseGsDetector):
@@ -403,15 +388,10 @@ class TestFullPipelineEdgeCases:
             def detect_correct(self, data, *, sampling_rate_hz, **kwargs):
                 self.correction_ = corrections[int(data.index[0] >= 150)]
                 self.correction_applied_ = data.index[0] >= 150
-                self.corrected_data_ = self.apply_correction(data, self.correction_)
+                self.corrected_data_ = to_body_frame(data)
+                if self.correction_applied_:
+                    self.corrected_data_[["acc_ml", "acc_pa", "gyr_ml", "gyr_pa"]] *= -1
                 return self
-
-            @staticmethod
-            def apply_correction(data, correction):
-                sign = correction.value if scalar_kind == "enum" else {-1: 1, 2**63 + 1: -1}[correction]
-                result = to_body_frame(data)
-                result[["acc_ml", "acc_pa", "gyr_ml", "gyr_pa"]] *= sign
-                return result
 
         dataset = _sensor_frame_test_dataset()
         pipeline = _minimal_pipeline(
@@ -425,12 +405,6 @@ class TestFullPipelineEdgeCases:
             assert correction == expected_correction
             if scalar_kind == "enum":
                 assert correction is expected_correction
-            start, end = [(0, 150), (150, 300)][gs_id]
-            data = dataset.data_ss.iloc[start:end]
-            expected = to_body_frame(data)
-            if gs_id == 1:
-                expected[["acc_ml", "acc_pa", "gyr_ml", "gyr_pa"]] *= -1
-            pd.testing.assert_frame_equal(pipeline.per_gs_reorientation.apply_correction(data, correction), expected)
 
     def test_empty_gs_list_retains_reorientation_schema(self):
         class NoGsDetector(BaseGsDetector):

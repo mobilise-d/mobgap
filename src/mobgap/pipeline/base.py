@@ -153,12 +153,10 @@ mobilised_pipeline_docfiller = make_filldoc(
     gs_list_
         The raw output of the gait sequence detection algorithm.
         This is a DataFrame with the start and end of each detected gait sequence.
-        When per-GS reorientation is enabled, it also contains ``orientation`` (the method-specific replayable
-        correction) and boolean ``correction_applied`` (whether a non-nominal correction was applied).
-        These columns remain available when intermediate retention is disabled and can be passed directly to
-        :func:`~mobgap.re_orientation.get_orientation_for_sequences`. They do not retain signal data.
-        A recorded fallback correction does not prove that orientation was resolved. The detector's own output
-        is not modified; with reorientation disabled, this table keeps the detector's original schema.
+        When per-GS reorientation is enabled, ``orientation`` stores the method-specific correction and
+        ``correction_applied`` indicates whether a non-nominal correction was applied.
+        Both columns remain available when intermediate retention is disabled. A recorded correction can also
+        be a fallback if the sensor orientation could not be resolved. The detector's own output is unchanged.
     raw_ic_list_
         The raw output of the IC detection and the laterality classification.
         This is a DataFrame with the detected ICs and the corresponding L/R label.

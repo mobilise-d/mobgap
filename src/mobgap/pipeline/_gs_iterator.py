@@ -143,7 +143,7 @@ class FullPipelinePerGsResult:
     When using the :class:`~mobgap.pipeline.GsIterator` with the default configuration, an instance of this dataclass
     will be created for each gait-sequence.
 
-    Each signal result and the replayable reorientation row is expected to be a dataframe.
+    Signal results and the reorientation metadata are stored as dataframes.
     ``reorientation_result`` retains method-specific diagnostics separately.
 
     Attributes

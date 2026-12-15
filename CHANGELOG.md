@@ -16,7 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/pull/277)
 
 - With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
-  Use `apply_correction` to reuse a correction without estimating it again.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
 - ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds

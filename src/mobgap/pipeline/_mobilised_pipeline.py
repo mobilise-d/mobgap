@@ -442,7 +442,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         return parents
 
     def _get_gs_list_with_reorientation(self, corrections: pd.DataFrame) -> pd.DataFrame:
-        """Attach replayable per-GS corrections without retaining algorithms or signal data."""
+        """Attach per-GS corrections without retaining algorithms or signal data."""
         gs_list = self.gait_sequence_detection_.gs_list_
         if self.per_gs_reorientation is None:
             return gs_list

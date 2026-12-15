@@ -22,7 +22,7 @@ corrected_data_
 """,
         "correction_outputs": """
 correction_
-    The method-specific value that replays this run's correction through ``apply_correction``.
+    The method-specific correction applied to the sensor data, e.g. a pair of rotations.
     It must not retain the input or corrected signal data. Fallback corrections are included.
 correction_applied_
     Whether this run applied a non-nominal orientation correction. False still permits the nominal
@@ -65,11 +65,7 @@ class BaseReorientationCorrector(Algorithm, Generic[CorrectionT]):
     - z → posterior-anterior, pointing forward
 
     The method should return the instance with the ``corrected_data_`` attribute set to body-frame data.
-    Each method defines its own correction value type through ``CorrectionT`` and must
-    implement the static ``apply_correction(data, correction)`` operation. This operation
-    replays the method's correction on sensor-frame data without estimating orientation
-    or needing an executed algorithm instance. Correction values can describe fallback
-    behavior, so applying one does not prove that orientation was resolved.
+    The ``correction_`` and ``correction_applied_`` attributes describe the correction for this run.
 
     Other Parameters
     ----------------
@@ -108,27 +104,6 @@ class BaseReorientationCorrector(Algorithm, Generic[CorrectionT]):
     corrected_data_: pd.DataFrame
     correction_: CorrectionT
     correction_applied_: bool
-
-    @staticmethod
-    def apply_correction(data: pd.DataFrame, correction: CorrectionT) -> pd.DataFrame:
-        """Apply a method-specific correction without estimating orientation.
-
-        Parameters
-        ----------
-        data
-            Sensor-frame IMU data with the columns supported by the concrete method.
-        correction
-            A correction value provided by this method, in its own representation.
-            Other methods may define different correction types.
-
-        Returns
-        -------
-        pandas.DataFrame
-            Corrected body-frame data with the same index as ``data``. The input
-            must not be modified. Applying a fallback correction does not imply
-            that orientation was resolved.
-        """
-        raise NotImplementedError
 
     @base_reorientation_docfiller
     def detect_correct(self, data: pd.DataFrame, *, sampling_rate_hz: float, **kwargs: Unpack[dict[str, Any]]) -> Self:
