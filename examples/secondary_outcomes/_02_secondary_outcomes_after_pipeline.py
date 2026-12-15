@@ -139,7 +139,7 @@ per_wb_parameters
 # There is no established way of summarizing secondary outcomes across WBs.
 # Feel free to experiment with different summaries for your research question.
 #
-# As a starting point, we provide :class:`~mobgap.aggregation.GenericAggregator`.
+# As a starting point, we provide :class:`~mobgap.aggregation.DmoAggregator`.
 # We use the WB duration groups from the original Mobilise-D studies and
 # include two more groups to give you a fuller picture of how outcomes vary
 # with bout duration. The original studies did not use the groups up to
@@ -152,48 +152,47 @@ per_wb_parameters
 # The pipeline has already aggregated the primary outcomes, so we only pass
 # the secondary outcomes and the WB duration. Let's look at all the summaries
 # we get for the RMS of vertical acceleration.
-from mobgap.aggregation import GenericAggregator
+from mobgap.aggregation import DmoAggregator
 
 wb_sdmos = per_wb_parameters[["duration_s", *sdmos.columns]]
-aggregated_sdmos = GenericAggregator().aggregate(wb_sdmos).aggregated_data_
-aggregated_sdmos.filter(like="__rms_acc_is__").T
+defaults = DmoAggregator.PredefinedParameters.secondary_single_recording
+aggregated_sdmos = (
+    DmoAggregator(**defaults).aggregate(wb_sdmos).aggregated_data_
+)
+aggregated_sdmos.xs("rms_acc_is", axis=1, level="measure").T
 
 # %%
-# The first part of each name tells us which WBs contributed to the summary.
-# For example, ``all__rms_acc_is__mean`` includes all WBs, while
-# ``wb_30__rms_acc_is__mean`` only includes WBs longer than 30 seconds.
-# If a group contains a single WB, we can calculate its mean, but the sample
-# standard deviation is undefined.
-#
-# For grouped analyses, pass ``groupby`` and ``expected_groups`` to the aggregator
-# so recordings with no detected bouts can still be represented. The validity
-# thresholds for primary outcomes are not applied automatically.
+# Each column identifies a duration bin, a measure and an aggregation.
+# For example, we can compare the median across all bouts with the median
+# for bouts longer than 30 seconds. Each measure has its own count of valid
+# observations. The separate bout count includes every bout with a known duration.
+aggregated_sdmos.loc[
+    :, [("wb_all", "rms_acc_is", "median"), ("wb_30", "rms_acc_is", "median")]
+]
 
 # %%
-# Of course, you can aggregate the DataFrame any way you like. If you only
-# want to tweak the defaults, you can extend the predefined parameters.
-#
-# For example, let's count how many WBs contributed a value to each summary.
-# We use pandas' ``count`` as it skips missing values. While we're at it,
-# let's also calculate all summaries for WBs longer than two minutes.
-import numpy as np
+# To add a bin for bouts longer than two minutes, extend the ordered list.
+# A missing upper bound leaves the interval open. We can also add a summary
+# for just one of the secondary outcomes.
+from mobgap.aggregation import get_default_sdmo_aggregations
 
-defaults = GenericAggregator.PredefinedParameters.single_recording
-custom_aggregator = GenericAggregator(
-    metrics={**defaults["metrics"], "n_not_nan": "count"},
-    duration_filters={**defaults["duration_filters"], "wb_120": (120, np.inf)},
+
+def summaries(columns):
+    return [*get_default_sdmo_aggregations(columns), ("rms_acc_is", "max")]
+
+
+custom_aggregator = DmoAggregator(**defaults).set_params(
+    aggregations=summaries,
+    duration_bins=[*defaults["duration_bins"], ("wb_120", (120, None))],
 )
 custom_sdmos = custom_aggregator.aggregate(wb_sdmos).aggregated_data_
-custom_sdmos.filter(like="__rms_acc_is__n_not_nan").T
+custom_sdmos.xs("max", level="aggregation", axis=1).T
 
 # %%
-# To count each WB once, use ``wb_0_10``, ``wb_10_30``, ``wb_30_60`` and
-# ``wb_60``. Their counts add up to the count for ``all``. A WB of exactly
-# 10, 30 or 60 seconds belongs to the shorter of the two neighboring groups.
-#
-# A count of zero means that no WB contributed a valid value. Either no WB
-# fell into this duration group or the measure was missing for every WB in
-# the group. In both cases the mean and the other default summaries are missing.
+# For grouped analyses, supply ``groupby`` and ``expected_groups`` to include
+# recordings with no detected bouts. To count each bout once, use the four
+# nonoverlapping ranges up to 10 seconds, 10 to 30, 30 to 60 and over 60.
+# A bout of exactly 10, 30 or 60 seconds belongs to the shorter range.
 
 # %%
 # Calculating outcomes for individual turns

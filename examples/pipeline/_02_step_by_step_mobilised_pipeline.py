@@ -438,13 +438,13 @@ per_wb_params_mask.T
 # step after processing all recordings.
 #
 # Here, we perform it per recording and calculate a single values from all the WBs.
-# When aggregating across multiple recordings or days using ``groupby`` instead of ``single_recording``,
+# When aggregating across multiple recordings or days using ``groupby`` instead of ``primary_single_recording``,
 # ``expected_groups`` is required (see :ref:`mobilised_aggregator_example`) so processed groups with zero detected
 # walking bouts are preserved in the aggregated output.
-from mobgap.aggregation import MobilisedAggregator
+from mobgap.aggregation import DmoAggregator
 
-agg = MobilisedAggregator(
-    **MobilisedAggregator.PredefinedParameters.single_recording
+agg = DmoAggregator(
+    **DmoAggregator.PredefinedParameters.primary_single_recording
 )
 agg_results = agg.aggregate(
     per_wb_params, wb_dmos_mask=per_wb_params_mask

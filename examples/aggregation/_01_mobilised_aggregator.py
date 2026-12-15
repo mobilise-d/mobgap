@@ -2,24 +2,24 @@
 
 .. _mobilised_aggregator_example:
 
-Mobilised Aggregator
-====================
+DMO Aggregation
+===============
 
-This example shows how to use the :class:`.MobilisedAggregator` class to aggregate DMOs over multiple walking bouts.
+This example shows how to use the :class:`.DmoAggregator` class to aggregate DMOs over multiple walking bouts.
 """
 
 # %%
 # Loading some example data
 # -------------------------
 # .. note :: This data is randomly generated and not physiologically meaningful. However, it has the same structure as
-#    any other typical input dataset for the :class:`.MobilisedAggregator`.
+#    any other typical input dataset for the :class:`.DmoAggregator`.
 #
 # The input data for the aggregator is a :class:`pandas.DataFrame` with one row for every walking bout.
 # The columns contain the DMO parameters estimated for each walking bout, such as duration, stride length, etc.
 
 import pandas as pd
 from mobgap import PROJECT_ROOT
-from mobgap.aggregation import MobilisedAggregator
+from mobgap.aggregation import DmoAggregator
 
 DATA_PATH = PROJECT_ROOT / "example_data/original_results/mobilised_aggregator"
 
@@ -58,7 +58,7 @@ data_mask = apply_thresholds(
 # %%
 # Performing the aggregation
 # --------------------------
-# The :class:`.MobilisedAggregator` is now used to aggregate the input data over several walking bouts, e.g., over all
+# The :class:`.DmoAggregator` is now used to aggregate the input data over several walking bouts, e.g., over all
 # walking bouts from one participant, or over all walking bouts per participant and day, week, or other criteria.
 # The data is grouped using additional columns in the input data, which are not used for the aggregation itself.
 # In this example, the data is grouped by visit (``visit_type``), participant (``participant_id``), and day
@@ -71,12 +71,7 @@ expected_groups = pd.MultiIndex.from_tuples(
     [("T1", 12345, "2023-01-01")],
     names=["visit_type", "participant_id", "measurement_date"],
 )
-agg = MobilisedAggregator(
-    **dict(
-        MobilisedAggregator.PredefinedParameters.cvs_dmo_data,
-        use_original_names=False,
-    )
-)
+agg = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
 agg.aggregate(data, wb_dmos_mask=data_mask, expected_groups=expected_groups)
 
 # %%
@@ -112,12 +107,8 @@ agg_with_zero_wb_day.aggregated_data_
 # %%
 # Comparing duration groups
 # -------------------------
-# The aggregator reports different measures depending on WB duration.
-# For example, we count even very short bouts when describing how much
-# someone walks. For walking speed, the `Mobilise-D technical validation
-# <https://doi.org/10.1038/s41598-024-51766-5>`__ found smaller estimation
-# errors for longer bouts.
-#
+# We can calculate the same summary for every bin. The duration groups
+# in the original Mobilise-D analysis overlap.
 # If you want to compare your results with the `original Mobilise-D analysis
 # <https://doi.org/10.1007/s41999-025-01391-w>`__, use the following groups.
 #
@@ -134,26 +125,37 @@ agg_with_zero_wb_day.aggregated_data_
 # have not been validated for deriving clinically relevant outcomes.
 #
 # Let's select four groups so that each WB contributes to exactly one count.
-counts = agg_data[
-    ["wb_0_10__count", "wb_10_30__count", "wb_30_60__count", "wb_60__count"]
-]
-counts.T
+counts = agg_data.xs(("", "count"), level=["measure", "aggregation"], axis=1)
+ranges = counts[["wb_0_10", "wb_10_30", "wb_30_60", "wb_60"]]
+ranges.sum(axis=1) == counts["wb_all"]
 
 # %%
-# The counts add up to the total number of WBs. Including the groups for
-# WBs longer than 10 or 30 seconds as well would count some bouts twice.
-counts.sum(axis=1) == agg_data["wb_all__count"]
+# Comparing walking speeds and preparing a report
+# ----------------------------------------------
+# We can compare the same measure across bins or combine two column
+# levels for a report that keeps the duration bins separate.
+from mobgap.utils.df_operations import flatten_multiindex
+
+agg_data.xs(
+    ("walking_speed_mps", "mean"), level=["measure", "aggregation"], axis=1
+)
+agg_data.pipe(
+    flatten_multiindex, levels=["measure", "aggregation"], name="outcome"
+)
 
 # %%
 # Comparison with the R aggregation script
 # ----------------------------------------
-# To compare our results with the original Mobilise-D R script, we first
-# leave out the two additional duration groups. We keep the full daily
-# results in ``agg_data`` for our own analyses.
-extra_groups = ("wb_0_10__", "wb_30_60__")
-daily_for_comparison = agg_data.loc[
-    :, ~agg_data.columns.str.startswith(extra_groups)
-]
+# Select the original outcomes before flattening. Selection keeps available
+# measures. Conversion to the original short names requires the complete set
+# and converts walking time from seconds to minutes.
+from mobgap.aggregation.clinical_dmos import (
+    select_dmo_outcomes,
+    to_legacy_mobilised_format,
+)
+
+original = agg_data.pipe(select_dmo_outcomes, "mobilised_original")
+daily_for_comparison = original.pipe(to_legacy_mobilised_format)
 
 # %%
 # For the weekly summary, we average the daily values for each participant.
@@ -165,7 +167,9 @@ weekly_agg = (
     .mean(numeric_only=True)
     .reset_index()
 )
-count_columns = weekly_agg.columns.str.endswith(("__count", "__sum"))
+count_columns = weekly_agg.columns.str.endswith("_sum") & (
+    weekly_agg.columns != "walkdur_all_sum"
+)
 weekly_agg.loc[:, count_columns] = weekly_agg.loc[:, count_columns].round()
 weekly_agg = weekly_agg.round(3)
 weekly_agg

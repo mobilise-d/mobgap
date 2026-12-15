@@ -9,7 +9,7 @@ from tpcp import cf
 from tpcp.misc import iter_with_warning_error_context, set_defaults
 
 from mobgap._utils_internal.misc import timed_action_method
-from mobgap.aggregation import MobilisedAggregator, apply_thresholds, get_mobilised_dmo_thresholds
+from mobgap.aggregation import DmoAggregator, apply_thresholds, get_mobilised_dmo_thresholds
 from mobgap.aggregation.base import BaseAggregator
 from mobgap.cadence import CadFromIcDetector
 from mobgap.cadence.base import BaseCadCalculator
@@ -133,7 +133,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 "stride_selection": StrideSelection(),
                 "wba": WbAssembly(),
                 "dmo_thresholds": get_mobilised_dmo_thresholds(),
-                "dmo_aggregation": MobilisedAggregator(groupby=None),
+                "dmo_aggregation": DmoAggregator(groupby=None),
                 "recommended_cohorts": ("HA", "COPD", "CHF"),
             }
         )
@@ -153,7 +153,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 "stride_selection": StrideSelection(),
                 "wba": WbAssembly(),
                 "dmo_thresholds": get_mobilised_dmo_thresholds(),
-                "dmo_aggregation": MobilisedAggregator(groupby=None),
+                "dmo_aggregation": DmoAggregator(groupby=None),
                 "recommended_cohorts": ("PD", "MS", "PFF"),
             }
         )

@@ -166,7 +166,7 @@ per_wb_paras
 # And the aggregated parameters.
 # Note, that many values are NaN, because only a single WB was detected per trial.
 # So we can not calculate the standard deviation or other statistics.
-# To learn more about what the different aggregated values mean, check :class:`~mobgap.aggregation.MobilisedAggregator`.
+# To learn more about what the different aggregated values mean, check :class:`~mobgap.aggregation.DmoAggregator`.
 aggregated_paras
 
 

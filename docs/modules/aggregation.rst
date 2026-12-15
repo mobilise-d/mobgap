@@ -14,8 +14,7 @@ Aggregator Classes
    :toctree: generated/aggregation
    :template: class.rst
 
-    MobilisedAggregator
-    GenericAggregator
+    DmoAggregator
 
 Functions
 +++++++++
@@ -26,8 +25,29 @@ Functions
    :toctree: generated/aggregation
    :template: function.rst
 
+    get_default_dmo_aggregations
+    get_default_sdmo_aggregations
     apply_thresholds
     get_mobilised_dmo_thresholds
+
+
+Clinical DMO selections
++++++++++++++++++++++++
+
+.. automodule:: mobgap.aggregation.clinical_dmos
+    :no-members:
+
+.. currentmodule:: mobgap.aggregation.clinical_dmos
+
+.. autodata:: DMO_OUTCOME_SETS
+   :no-value:
+
+.. autosummary::
+   :toctree: generated/aggregation
+   :template: function.rst
+
+    select_dmo_outcomes
+    to_legacy_mobilised_format
 
 
 Base Classes

@@ -77,12 +77,12 @@ if not duplicated_dmos.empty:
 #    The initial loading of the weartime data will take some time.
 #    After it is loaded once, a new file ``daily_weartime_pre_computed.csv`` will be created in the weartime
 #    folder and used as cache for subsequent loads.
-from mobgap.aggregation import MobilisedAggregator
+from mobgap.aggregation import DmoAggregator
 
 daily_weartime = ds.weartime_daily
 
-daily_agg = MobilisedAggregator(
-    **MobilisedAggregator.PredefinedParameters.cvs_dmo_data
+daily_agg = DmoAggregator(
+    **DmoAggregator.PredefinedParameters.primary_multi_day
 )
 daily_agg.aggregate(
     data,
@@ -95,16 +95,14 @@ daily_agg.aggregate(
 # 10 seconds and over 30 and up to 60 seconds. These groups can help explore
 # duration effects but have not been validated for clinical outcomes.
 # Exclude them here to reproduce the original CVS aggregation.
-agg_values = daily_agg.aggregated_data_.drop(
-    columns=[
-        "wb_010_sum",
-        "ws_010_avg",
-        "strlen_010_avg",
-        "wb_3060_sum",
-        "ws_3060_avg",
-        "strlen_3060_avg",
-    ]
+from mobgap.aggregation.clinical_dmos import (
+    select_dmo_outcomes,
+    to_legacy_mobilised_format,
 )
+
+agg_values = daily_agg.aggregated_data_.pipe(
+    select_dmo_outcomes, "mobilised_original"
+).pipe(to_legacy_mobilised_format)
 agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)
 
