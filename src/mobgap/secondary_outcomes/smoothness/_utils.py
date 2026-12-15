@@ -3,7 +3,6 @@
 from typing import Literal
 
 import numpy as np
-import pandas as pd
 
 
 def _integrated_squared_derivative(signal: np.ndarray, sampling_rate_hz: float, derivative_order: int) -> np.ndarray:
@@ -18,27 +17,21 @@ def _integrated_squared_derivative(signal: np.ndarray, sampling_rate_hz: float, 
 
 
 def _log_dimensionless_jerk(
-    data: pd.DataFrame,
+    signal: np.ndarray,
     sampling_rate_hz: float,
     *,
-    sensor: Literal["acc", "gyr"],
-) -> tuple[dict[str, float], float]:
-    """Compute LDLJ per column and over the vector of all supplied columns."""
-    names = list(data.columns)
-    if len(data) < 3:
-        return dict.fromkeys(names, np.nan), np.nan
+    derivative_order: Literal[1, 2],
+    zero_mean_normalisation: bool,
+) -> tuple[np.ndarray, float]:
+    """Return one LDLJ score per column of a (samples, components) array and one for the full vector."""
+    if len(signal) < 3:
+        return np.full(signal.shape[1], np.nan), np.nan
 
-    signal = data.to_numpy(dtype=float, na_value=np.nan)
     signal = np.where(np.isfinite(signal), signal, np.nan)
     # Melendez-Calderon et al.'s reference code uses np.diff, a rectangular sum and N / fs.
     # We keep gradients on the sample grid and integrate over the N - 1 intervals between samples.
     duration = (len(signal) - 1) / sampling_rate_hz
-    if sensor == "acc":
-        derivative_order = 1
-        peak_signal = signal - signal.mean(axis=0)
-    else:
-        derivative_order = 2
-        peak_signal = signal
+    peak_signal = signal - signal.mean(axis=0) if zero_mean_normalisation else signal
     peak = np.max(np.abs(peak_signal), axis=0)
     integral = _integrated_squared_derivative(signal, sampling_rate_hz, derivative_order)
     # Differentiate each component before combining them. A rotating vector can have constant magnitude.
@@ -49,4 +42,4 @@ def _log_dimensionless_jerk(
     valid = np.isfinite(arg) & (arg > 1e-12)
     result = np.full_like(arg, np.nan)
     result[valid] = -np.log(arg[valid])
-    return dict(zip(names, result[:-1], strict=True)), result[-1]
+    return result[:-1], result[-1]

@@ -8,6 +8,19 @@ from mobgap.secondary_outcomes import (
     LogDimensionlessJerk,
 )
 
+from mobgap.secondary_outcomes.smoothness._utils import _log_dimensionless_jerk
+
+
+@pytest.mark.parametrize("order,integral,centered_peak", [(1, 1.0, 0.5), (2, 3.35, 0.65)])
+@pytest.mark.parametrize("center", [True, False])
+def test_ldlj_peak_normalisation_is_independent_of_derivative_order(order, integral, centered_peak, center):
+    signal = (np.arange(11) / 10)[:, None] ** order
+    values, norm = _log_dimensionless_jerk(signal, 10, derivative_order=order, zero_mean_normalisation=center)
+    peak = centered_peak if center else 1.0
+    expected = -np.log(integral / peak**2)
+    np.testing.assert_allclose(values, [expected], atol=1e-12)
+    assert norm == pytest.approx(expected)
+
 
 class TestMetaLogDimensionlessJerk(TestAlgorithmMixin):
     __test__ = True

@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from typing import Any, Optional, Self, Unpack
 
+import numpy as np
 import pandas as pd
 
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS
@@ -115,12 +116,20 @@ class LogDimensionlessJerk(BaseSecondaryOutcomeCalculator):
             raise ValueError("Select at least one column in acc_columns or gyr_columns.")
 
         out = {}
-        for columns, sensor in ((self.acc_columns, "acc"), (self.gyr_columns, "gyr")):
+        for columns, sensor, order, center in (
+            (self.acc_columns, "acc", 1, True),
+            (self.gyr_columns, "gyr", 2, False),
+        ):
             available = [column for column in dict.fromkeys(columns or []) if column in data.columns]
             if not available:
                 continue
-            values, norm = _log_dimensionless_jerk(data[available], sampling_rate_hz, sensor=sensor)
-            out.update({f"jerk_{column}": value for column, value in values.items()})
+            values, norm = _log_dimensionless_jerk(
+                data[available].to_numpy(dtype=float, na_value=np.nan),
+                sampling_rate_hz,
+                derivative_order=order,
+                zero_mean_normalisation=center,
+            )
+            out.update({f"jerk_{column}": value for column, value in zip(available, values, strict=True)})
             out[f"jerk_{sensor}_norm"] = norm
 
         if out:
