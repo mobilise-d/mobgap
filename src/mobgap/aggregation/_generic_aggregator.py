@@ -10,14 +10,14 @@ import pandas as pd
 from tpcp import cf
 from tpcp.misc import set_defaults
 
+from mobgap.aggregation._wb_aggregation import (
+    DEFAULT_DURATION_FILTERS,
+    apply_bout_mask,
+    duration_query,
+    quantile_90,
+    validate_bout_index,
+)
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
-
-
-def _custom_quantile_90(x: pd.Series) -> float:
-    """Calculate the 90th percentile of the passed data."""
-    if x.isna().all():
-        return np.nan
-    return np.nanpercentile(x, 90)
 
 
 def _custom_quantile_10(x: pd.Series) -> float:
@@ -115,21 +115,13 @@ class GenericAggregator(BaseAggregator):
             {
                 "groupby": ["visit_type", "participant_id", "measurement_date"],
                 "unique_wb_id_column": "wb_id",
-                "duration_filters": {
-                    "all": (0, np.inf),
-                    "wb_0_10": (-np.inf, 10),
-                    "wb_10_30": (10, 30),
-                    "wb_10": (10, np.inf),
-                    "wb_30": (30, np.inf),
-                    "wb_30_60": (30, 60),
-                    "wb_60": (60, np.inf),
-                },
+                "duration_filters": dict(DEFAULT_DURATION_FILTERS),
                 "metrics": {
                     "mean": "mean",
                     "median": "median",
                     "std": "std",
                     "p10": _custom_quantile_10,
-                    "p90": _custom_quantile_90,
+                    "p90": quantile_90,
                 },
             }
         )
@@ -198,13 +190,7 @@ class GenericAggregator(BaseAggregator):
                 raise ValueError(f"Not all groupby columns {groupby} found in the passed dataframe.")
 
             data_correct_index = self._index_bouts(wb_dmos, index_cols)
-            if not data_correct_index.index.is_unique:
-                raise ValueError(
-                    f"The passed data contains multiple entries for the same groupby columns {groupby}. "
-                    "Make sure that the passed data in `unique_wb_id_column` is unique for every groupby "
-                    "column combination."
-                )
-
+            validate_bout_index(data_correct_index, groupby)
             self.filtered_wb_dmos_ = self._apply_mask(data_correct_index, wb_dmos_mask, index_cols).replace(
                 [np.inf, -np.inf], np.nan
             )
@@ -266,18 +252,10 @@ class GenericAggregator(BaseAggregator):
             return data.copy()
 
         indexed_mask = self._index_bouts(mask.fillna(True), index_cols).astype(bool)
-        if not data.index.equals(indexed_mask.index):
-            raise ValueError(
-                "The data mask seems to be missing some data indices. "
-                "`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping."
-            )
         if not data.columns.equals(indexed_mask.columns):
             raise ValueError("`wb_dmos_mask` must have exactly the same columns as `wb_dmos` after grouping.")
 
-        filtered = data.where(indexed_mask)
-        if "duration_s" in data.columns:
-            filtered.loc[~indexed_mask["duration_s"], :] = np.nan
-        return filtered
+        return apply_bout_mask(data, indexed_mask)
 
     def _select_filters_and_aggregations(self, value_cols: list[str]) -> list[tuple[str, dict]]:
         duration_col = "duration_s"
@@ -296,18 +274,10 @@ class GenericAggregator(BaseAggregator):
             duration_filters = {"all": self.duration_filters["all"]}
 
         filters_and_aggs = []
-        for group_name, (low, high) in duration_filters.items():
-            if low == 0 and np.isinf(high):
-                query = None
-            elif np.isneginf(low):
-                query = f"{duration_col} <= {high}"
-            elif np.isinf(high):
-                query = f"{duration_col} > {low}"
-            else:
-                query = f"{duration_col} > {low} & {duration_col} <= {high}"
+        for group_name, bounds in duration_filters.items():
             agg_dict = {}
             for col in value_cols:
                 for metric_name, func in self.metrics.items():
                     agg_dict[f"{group_name}__{col}__{metric_name}"] = (col, func)
-            filters_and_aggs.append((query, agg_dict))
+            filters_and_aggs.append((duration_query(bounds), agg_dict))
         return filters_and_aggs

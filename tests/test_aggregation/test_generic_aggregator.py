@@ -4,7 +4,7 @@ import pytest
 from pandas._testing import assert_frame_equal
 from tpcp.testing import TestAlgorithmMixin
 
-from mobgap.aggregation import GenericAggregator
+from mobgap.aggregation import GenericAggregator, MobilisedAggregator
 
 
 @pytest.fixture
@@ -158,12 +158,19 @@ class TestGenericAggregator:
         assert result.aggregated_data_.loc["all_wbs", "all__x__mean"] == 2.0
         assert all("wb_id" not in column for column in result.aggregated_data_.columns)
 
-    def test_default_duration_ranges_cover_every_bout_once(self):
-        data = pd.DataFrame({"wb_id": range(7), "duration_s": [5, 10, 11, 30, 31, 60, 61], "x": range(7)})
-        row = GenericAggregator(metrics={"n": "count"}).aggregate(data).aggregated_data_.iloc[0]
-        counts = [row[f"wb_{group}__x__n"] for group in ("0_10", "10_30", "30_60", "60")]
-        assert counts == [2, 2, 2, 1]
-        assert sum(counts) == row["all__x__n"]
+    def test_default_duration_groups_match_mobilised_for_each_bout(self):
+        # One bout per recording lets us compare membership, even when two groups have the same count.
+        recordings = pd.Index(range(7), name="recording")
+        data = pd.DataFrame({"wb_id": 0, "duration_s": [5, 10, 11, 30, 31, 60, 61], "x": 1}, index=recordings)
+        generic = GenericAggregator(groupby=["recording"], metrics={"n": "count"})
+        primary = MobilisedAggregator(groupby=["recording"])
+        counts = generic.aggregate(data, expected_groups=recordings).aggregated_data_
+        reference = primary.aggregate(data, expected_groups=recordings).aggregated_data_
+        for group in ("all", "wb_0_10", "wb_10_30", "wb_10", "wb_30", "wb_30_60", "wb_60"):
+            primary_group = "wb_all" if group == "all" else group
+            assert counts[f"{group}__x__n"].eq(reference[f"{primary_group}__count"]).all()
+        ranges = [f"wb_{group}__x__n" for group in ("0_10", "10_30", "30_60", "60")]
+        assert counts[ranges].sum(axis=1).eq(1).all()
 
     def test_empty_groups_use_the_reduction_to_identify_counts(self):
         data = pd.DataFrame({"id": [1], "wb_id": [0], "duration_s": [10.0], "x": [np.nan]})

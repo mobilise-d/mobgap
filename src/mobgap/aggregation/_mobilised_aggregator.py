@@ -3,19 +3,18 @@ import warnings
 from types import MappingProxyType
 from typing import Final, Self, Unpack
 
-import numpy as np
 import pandas as pd
 from tpcp import cf
 from tpcp.misc import iter_with_warning_error_context, set_defaults
 
+from mobgap.aggregation._wb_aggregation import (
+    DEFAULT_DURATION_FILTERS,
+    apply_bout_mask,
+    duration_query,
+    quantile_90,
+    validate_bout_index,
+)
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
-
-
-def _custom_quantile(x: pd.Series) -> float:
-    """Calculate the 90th percentile of the passed data."""
-    if x.isna().all():
-        return np.nan
-    return np.nanpercentile(x, 90)
 
 
 def _coefficient_of_variation(x: pd.Series) -> float:
@@ -265,7 +264,7 @@ class MobilisedAggregator(BaseAggregator):
         "turns_all_sum": ("n_turns", "sum"),
         "overlapping_turns_all_sum": ("n_overlapping_turns", "sum"),
         "wbdur_all_avg": ("duration_s", "median"),
-        "wbdur_all_p90": ("duration_s", _custom_quantile),
+        "wbdur_all_p90": ("duration_s", quantile_90),
         "wbdur_all_var": ("duration_s", _coefficient_of_variation),
         "cadence_all_avg": ("cadence_spm", "mean"),
         "strdur_all_avg": ("stride_duration_s", "mean"),
@@ -293,7 +292,7 @@ class MobilisedAggregator(BaseAggregator):
 
     _TEN_WB_AGGS: typing.ClassVar = {
         "wb_10_sum": ("duration_s", "count"),
-        "ws_10_p90": ("walking_speed_mps", _custom_quantile),
+        "ws_10_p90": ("walking_speed_mps", quantile_90),
     }
 
     _THIRTY_WB_AGGS: typing.ClassVar = {
@@ -302,23 +301,24 @@ class MobilisedAggregator(BaseAggregator):
         "strlen_30_avg": ("stride_length_m", "mean"),
         "cadence_30_avg": ("cadence_spm", "mean"),
         "strdur_30_avg": ("stride_duration_s", "mean"),
-        "ws_30_p90": ("walking_speed_mps", _custom_quantile),
-        "cadence_30_p90": ("cadence_spm", _custom_quantile),
+        "ws_30_p90": ("walking_speed_mps", quantile_90),
+        "cadence_30_p90": ("cadence_spm", quantile_90),
         "ws_30_var": ("walking_speed_mps", _coefficient_of_variation),
         "strlen_30_var": ("stride_length_m", _coefficient_of_variation),
     }
 
     _SIXTY_WB_AGGS: typing.ClassVar = {"wb_60_sum": ("duration_s", "count")}
 
-    _FILTERS_AND_AGGS: typing.ClassVar = [
-        (None, _ALL_WB_AGGS),
-        ("duration_s > 10 & duration_s <= 30", _TEN_THIRTY_WB_AGGS),
-        ("duration_s > 10", _TEN_WB_AGGS),
-        ("duration_s > 30", _THIRTY_WB_AGGS),
-        ("duration_s > 60", _SIXTY_WB_AGGS),
-        ("duration_s <= 10", _UP_TO_TEN_WB_AGGS),
-        ("duration_s > 30 & duration_s <= 60", _THIRTY_SIXTY_WB_AGGS),
-    ]
+    # Keep the original result column order, with the two additional groups last.
+    _AGGREGATIONS_BY_DURATION: typing.ClassVar = {
+        "all": _ALL_WB_AGGS,
+        "wb_10_30": _TEN_THIRTY_WB_AGGS,
+        "wb_10": _TEN_WB_AGGS,
+        "wb_30": _THIRTY_WB_AGGS,
+        "wb_60": _SIXTY_WB_AGGS,
+        "wb_0_10": _UP_TO_TEN_WB_AGGS,
+        "wb_30_60": _THIRTY_SIXTY_WB_AGGS,
+    }
 
     _UNIT_CONVERSIONS: typing.ClassVar = {
         "walkdur_all_sum": 1 / 60,
@@ -378,7 +378,7 @@ class MobilisedAggregator(BaseAggregator):
         self.use_original_names = use_original_names
 
     @base_aggregator_docfiller
-    def aggregate(  # noqa: C901
+    def aggregate(
         self,
         wb_dmos: pd.DataFrame,
         *,
@@ -413,12 +413,7 @@ class MobilisedAggregator(BaseAggregator):
 
         data_correct_index = wb_dmos.reset_index().set_index([*(groupby or []), self.unique_wb_id_column]).sort_index()
 
-        if not data_correct_index.index.is_unique:
-            raise ValueError(
-                f"The passed data contains multiple entries for the same groupby columns {groupby}. "
-                "Make sure that the passed data in `unique_wb_id_column` is unique for every groupby column "
-                "combination."
-            )
+        validate_bout_index(data_correct_index, groupby)
 
         if wb_dmos_mask is not None:
             wb_dmos_mask = (
@@ -429,24 +424,8 @@ class MobilisedAggregator(BaseAggregator):
                 .sort_index()
             )
 
-            if not data_correct_index.index.equals(wb_dmos_mask.index):
-                raise ValueError(
-                    "The data mask seems to be missing some data indices. "
-                    "`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping."
-                )
-
-            wb_dmos_mask = wb_dmos_mask.reindex(data_correct_index.index)
-            # In case the wb_dmos_mask has columns that are not boolean, we set them to True implicitly
-            # Note, in columns with "Falsy" values (e.g. empty string) this might introduce some False values, but
-            # this shouldn't matter, as the potential additional columns will not be used in the aggregation anyway.
             wb_dmos_mask = wb_dmos_mask.astype(bool)
-
-            # We remove all individual elements from the data that are flagged as implausible in the data mask.
-            self.filtered_wb_dmos_ = data_correct_index.where(wb_dmos_mask)
-            # And then we need to consider some special cases:
-            if "duration_s" in data_correct_index.columns and "duration_s" in wb_dmos_mask.columns:
-                # If the duration is implausible, we need to remove the whole walking bout
-                self.filtered_wb_dmos_ = self.filtered_wb_dmos_.where(wb_dmos_mask["duration_s"])
+            self.filtered_wb_dmos_ = apply_bout_mask(data_correct_index, wb_dmos_mask)
             if "walking_speed_mps" in data_correct_index.columns:
                 walking_speed_filter = pd.Series(True, index=data_correct_index.index)
                 # Walking speed is also implausible, if stride length or cadence are implausible
@@ -481,7 +460,8 @@ class MobilisedAggregator(BaseAggregator):
         the input data.
         """
         available_filters_and_aggs = []
-        for make_context, (filt, aggs) in iter_with_warning_error_context(self._FILTERS_AND_AGGS):
+        for make_context, (group, aggs) in iter_with_warning_error_context(self._AGGREGATIONS_BY_DURATION.items()):
+            filt = duration_query(DEFAULT_DURATION_FILTERS[group])
             with make_context("dmo_aggregation_filter", {"filter": filt}):
                 if all([filt is not None, "duration_s" not in data_columns]):
                     warnings.warn(
