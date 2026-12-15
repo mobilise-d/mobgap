@@ -230,3 +230,29 @@ def test_expected_groups_preserve_observed_and_distinguish_unknown_totals():
     assert pd.isna(result["sum", "x"].loc[1])
     assert result["sum", "x"].loc[[2, 3]].tolist() == [0, 0]
     assert pd.isna(result["mean", "x"].loc[3])
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_expected_groups_pass_empty_inputs_to_custom_functions(empty):
+    from mobgap.utils.df_operations import CustomOperation, apply_aggregations
+
+    data = pd.DataFrame({"day": [3, 1, 3], "value": [7, 4, 5]})
+    if empty:
+        data = data.iloc[:0]
+
+    def first_or_missing(values):
+        return -1 if values.empty else values.iloc[0]
+
+    result = apply_aggregations(
+        data,
+        [
+            ("value", first_or_missing),
+            CustomOperation(None, lambda group: (len(group), group["value"].sum()), [("rows", ""), ("total", "value")]),
+        ],
+        groupby="day",
+        expected_groups=pd.Index([3, 2, 1], name="day"),
+    )
+    assert result.index.tolist() == [1, 2, 3]
+    assert result["first_or_missing", "value"].tolist() == ([-1, -1, -1] if empty else [4, -1, 7])
+    assert result["rows", ""].tolist() == ([0, 0, 0] if empty else [1, 0, 2])
+    assert result["total", "value"].tolist() == ([0, 0, 0] if empty else [4, 0, 12])
