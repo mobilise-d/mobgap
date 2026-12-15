@@ -22,7 +22,6 @@ from scipy.signal import welch
 from tpcp import cf
 from tpcp.caching import hybrid_cache
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.utils.intervals import (
     bool_array_to_start_end_array,
 )
@@ -191,7 +190,6 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
     %(total_weartime_samples_)s
     %(total_weartime_min_)s
     %(total_weartime_during_waking_min_)s
-    %(perf_)s
     diagnostics_ : dict
         Macro-window diagnostics and, when requested, per-sample votes.
 
@@ -277,7 +275,6 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         self.store_sample_votes = store_sample_votes
         self.memory = memory
 
-    @timed_action_method
     @base_weartime_docfiller
     def detect(
         self,

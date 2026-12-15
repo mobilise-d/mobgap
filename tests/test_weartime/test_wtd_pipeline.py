@@ -80,7 +80,6 @@ class DummyWtd(BaseWeartimeDetector):
         self.sampling_rate_hz = sampling_rate_hz
         self.detect_kwargs = kwargs
         self.weartime_list_ = _unify_weartime_df(self.weartime_list.copy())
-        self.perf_ = {"runtime_s": 1.25}
         return self
 
     @property
@@ -297,6 +296,16 @@ def test_pipeline_accepts_minimal_detector_with_default_waking_hours():
     assert pipeline.total_weartime_during_waking_min_ == 0.0
 
 
+def test_scoring_times_a_detector_without_timing_results(safe_run_timing):
+    datapoint = DummyDatapoint(
+        data=_sensor_frame_data(60), reference_weartime=_reference([(0, 60)]), sampling_rate_hz=1.0
+    )
+    pipeline = WtdEmulationPipeline(MinimalWtd())
+    scores = wtd_per_datapoint_score(pipeline, datapoint, zero_division=0)
+    assert np.isfinite(scores["runtime_s"])
+    assert scores["runtime_s"] >= safe_run_timing["runtime_s"] > 0
+
+
 def test_wtd_score_counts_half_open_samples_and_minute_durations():
     data = _sensor_frame_data(120)
     datapoint = DummyDatapoint(
@@ -321,7 +330,6 @@ def test_wtd_score_counts_half_open_samples_and_minute_durations():
     assert scores["waking_reference_weartime_min"] == pytest.approx(59 / 60)
     assert scores["waking_detected_weartime_min"] == pytest.approx(0.5)
     assert scores["waking_weartime_error_min"] == pytest.approx(0.5 - 59 / 60)
-    assert scores["runtime_s"] == 1.25
     assert_frame_equal(scores["detected"].get_value(), _intervals([(60, 119)]))
     assert_frame_equal(scores["reference"].get_value(), datapoint.reference_weartime_)
 

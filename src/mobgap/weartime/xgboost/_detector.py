@@ -35,7 +35,6 @@ from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.consts import BF_SENSOR_COLS
 from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
@@ -187,7 +186,6 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         Window-level wear probabilities.
     window_start_end_
         ``[start, end)`` sample boundaries for each classified window.
-    %(perf_)s
     """
 
     clf: _SklearnWearTimeClassifier
@@ -260,7 +258,6 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.waking_hours = waking_hours
 
     @make_action_safe
-    @timed_action_method
     @base_weartime_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_: Unpack[dict[str, Any]]) -> Self:
         """%(detect_short)s using an XGBoost classifier with overlapping feature windows."""

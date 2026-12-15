@@ -6,6 +6,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 from scipy.stats import t
+from tpcp.misc import measure_time
 from tpcp.validate import FloatAggregator, Scorer, no_agg
 
 from mobgap.data.base import BaseGaitDataset
@@ -126,8 +127,9 @@ def wtd_per_datapoint_score(
     Returns
     -------
     dict[str, Any]
-        Classification metrics and sample counts, wear-time durations in minutes, and runtime in seconds. All
-        scalar rates and durations are NaN when no labeled samples remain. Waking durations are NaN when the
+        Classification metrics and sample counts, wear-time durations in minutes, and runtime in seconds.
+        ``runtime_s`` measures ``pipeline.safe_run(datapoint)``, excluding scoring, even when no labeled samples remain.
+        In that case, classification rates and wear-time durations are NaN. Waking durations are NaN when the
         recorded waking window contains only uncertain samples. ``detected`` and ``reference`` retain the original
         interval IDs; ``reference`` includes wear and uncertain regions with their categorical labels.
         ``detected_scored`` and wear-only ``reference_scored`` contain the fragments used for scoring after
@@ -138,7 +140,8 @@ def wtd_per_datapoint_score(
         warnings.filterwarnings("ignore", message="Zero division", category=UserWarning)
         warnings.filterwarnings("ignore", message="`matches_df` does not contain `tn` matches", category=UserWarning)
 
-        pipeline.safe_run(datapoint)
+        with measure_time() as timing:
+            pipeline.safe_run(datapoint)
 
         detected_weartime = _only_start_end(pipeline.weartime_list_)
         labeled_reference = datapoint.reference_weartime_
@@ -217,7 +220,7 @@ def wtd_per_datapoint_score(
             "reference_scored": no_agg(reference_scored),
             "reference_waking": no_agg(reference_waking_weartime),
             "sampling_rate_hz": no_agg(sampling_rate_hz),
-            "runtime_s": getattr(pipeline.algo_, "perf_", {}).get("runtime_s", np.nan),
+            "runtime_s": timing["runtime_s"],
         }
 
 

@@ -6,11 +6,11 @@ from typing import Any, Generic, Literal, Optional, Self, TypeVar, Union
 import pandas as pd
 from sklearn.model_selection import BaseCrossValidator
 from tpcp import Algorithm, Pipeline
+from tpcp.misc import MeasureTimeResults, measure_time
 from tpcp.optimize import BaseOptimize
 from tpcp.validate import BaseDatasetSplitter, ScorerTypes, cross_validate, validate
 
 from mobgap._docutils import make_filldoc
-from mobgap._utils_internal.misc import MeasureTimeResults, measure_time, timer_doc_filler
 from mobgap.data.base import BaseGaitDatasetWithReference
 
 T = TypeVar("T", bound=Pipeline)
@@ -27,8 +27,7 @@ evaluation_challenges_docfiller = make_filldoc(
         of performance metrics.
         These performance metrics are then aggregated across all datapoints.
     """
-    }
-    | timer_doc_filler._dict,
+    },
 )
 
 
@@ -61,8 +60,10 @@ class Evaluation(Algorithm, Generic[T]):
     results_
         Dictionary with all results of the validation.
         The results are returned by :func:`~tpcp.validate.validate`.
-        You can control what information is provided via ``validate_paras``
-    %(perf_)s
+        You can control what information is provided via ``validate_paras``.
+    perf_
+        Start and end times and elapsed seconds (``runtime_s``) for :func:`~tpcp.validate.validate`.
+        Cached results retain the timing of the original run.
 
     """
 
@@ -242,8 +243,10 @@ class EvaluationCV(Algorithm, Generic[T]):
     results_
         Dictionary with all results of the cross-validation.
         The results are returned by :func:`~tpcp.validate.cross_validate`.
-        You can control what information is provided via ``cv_params``
-    %(perf_)s
+        You can control what information is provided via ``cv_params``.
+    perf_
+        Start and end times and elapsed seconds (``runtime_s``) for :func:`~tpcp.validate.cross_validate`.
+        Cached results retain the timing of the original run.
 
     """
 
@@ -462,9 +465,8 @@ def save_evaluation_results(
         If set to False (default), no raw results are stored.
         If set to True, all raw results are stored.
     include_non_stable_results
-        Whether to include non-stable results in the output.
-        This means results that might change from run to run even if the algorithm not changed.
-        This includes mainly the runtime.
+        If True, write the evaluation timing from ``eval_obj.perf_`` to
+        ``timings.json``. Per-datapoint and aggregated ``runtime_s`` scores are always omitted from the CSV files.
     """
     folder = base_path / condition / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -493,9 +495,7 @@ def save_evaluation_results(
 
     # Save timings
     if include_non_stable_results:
-        timing_result = eval_obj.perf_
-        with (folder / "timings.json").open("w", newline="\n") as f:
-            json.dump(timing_result, f, indent=2)
+        (folder / "timings.json").write_text(json.dumps(eval_obj.perf_, indent=2), encoding="utf-8", newline="\n")
 
 
 __all__ = ["Evaluation", "EvaluationCV", "save_evaluation_results"]

@@ -137,7 +137,7 @@ from mobgap.utils.evaluation import Evaluation
 eval_challenge = Evaluation(long_test, scoring=gsd_evaluation_scorer)
 
 # %%
-# We can now run the challenge.
+# Evaluation uses tpcp to time the full validation, including scoring.
 eval_challenge = eval_challenge.run(pipe)
 
 # %%
@@ -199,12 +199,9 @@ raw_results["detected"]
 raw_results["reference"]
 
 # %%
-# Further, there are some runtime information available (i.e. when the challenge was started, and how long it took).
-eval_challenge.perf_["start_datetime"], eval_challenge.perf_["end_datetime"]
-
-# %%
-eval_challenge.perf_["runtime_s"]
-
+# Compare the time for the whole evaluation with the pipeline runtime
+# for each recording. The scorer stops its timer before computing metrics.
+eval_challenge.perf_["runtime_s"], single_results["runtime_s"]
 
 # %%
 # Using :class:`~mobgap.utils.evaluation.Evaluation` is great, if you are only comparing (or planning to

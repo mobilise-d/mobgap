@@ -591,7 +591,8 @@ class TestIntermediateRetention:
             "dmo_aggregation_",
         ):
             assert not hasattr(compact, name)
-        assert compact.perf_["runtime_s"] > 0
+        assert not hasattr(compact, "perf_")
+        assert not hasattr(retained, "perf_")
 
     @pytest.mark.parametrize("retain", [True, False])
     def test_retention_controls_input_lifetime(self, retain):

@@ -1680,7 +1680,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.11.2" },
     { name = "seaborn", specifier = ">=0.12.0" },
     { name = "tensorflow", marker = "python_full_version < '3.13' and extra == 'weartime-nn'", specifier = ">=2.18,<2.19" },
-    { name = "tpcp", specifier = ">=3.7.0" },
+    { name = "tpcp", specifier = ">=3.9.0" },
     { name = "xgboost", marker = "extra == 'weartime'", specifier = ">=2.1.4,<3.0" },
 ]
 provides-extras = ["ax6", "weartime", "weartime-nn"]
@@ -3404,7 +3404,7 @@ wheels = [
 
 [[package]]
 name = "tpcp"
-version = "3.7.0"
+version = "3.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "joblib" },
@@ -3415,9 +3415,9 @@ dependencies = [
     { name = "tqdm" },
     { name = "xxhash" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/3c/26ccf64a10208abbd009c8211dce5f1f423f3892d6d272cd5f17f02f10fa/tpcp-3.7.0.tar.gz", hash = "sha256:f178f2d1cd84aec1eed74d083b9e21eba66624725dfcfe1c6d5786e2f8576563", size = 133058, upload-time = "2026-12-10T17:58:25.731Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/98/c8be80c4c290cb6d7a1e170936a831fc42c2f45a1a715515c5151d54916f/tpcp-3.9.0.tar.gz", hash = "sha256:11ef033dd17c721bf30942082e276e2b5f0d98fe6adac24dfeaa9f99964bdfa2", size = 137915, upload-time = "2026-12-15T13:23:17.103Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/55/30b9f08f430defa86fce23c233f218578d9ba51b3847cafe81c74ffeab54/tpcp-3.7.0-py3-none-any.whl", hash = "sha256:e6073847b7d17ecd525b2bff1ecd941a1bff39eedc5cb9acc5c8f09b5cf5c785", size = 148953, upload-time = "2026-12-10T17:58:24.64Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/4c/678084e9b9957dead35a0c55b243311de293066e94a29ef499249265c8a0/tpcp-3.9.0-py3-none-any.whl", hash = "sha256:52a122b42a22e31e3a7d908b07ca1a1619571bd1ee48283dc2dc5eb352678729", size = 154996, upload-time = "2026-12-15T13:23:16.131Z" },
 ]
 
 [[package]]

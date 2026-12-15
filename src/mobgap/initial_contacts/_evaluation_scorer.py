@@ -1,6 +1,7 @@
 import warnings
 
 import pandas as pd
+from tpcp.misc import measure_time
 from tpcp.validate import Scorer, no_agg
 
 from mobgap.data.base import BaseGaitDatasetWithReference
@@ -26,6 +27,7 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
       :func:`~mobgap.initial_contacts.evaluation.categorize_ic_list` (return as ``no_agg``)
     - ``detected``: The detected initial contacts (return as ``no_agg``)
     - ``reference``: The reference initial contacts (return as ``no_agg``)
+    - ``runtime_s``: Elapsed seconds for ``pipeline.safe_run(datapoint)``, excluding scoring.
     - ``sampling_rate_hz``: The sampling rate of the data (return as ``no_agg``)
 
     Parameters
@@ -61,7 +63,8 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
         warnings.filterwarnings("ignore", message="multiple ICs", category=UserWarning)
 
         # Run the algorithm on the datapoint
-        pipeline.safe_run(datapoint)
+        with measure_time() as timing:
+            pipeline.safe_run(datapoint)
         detected_ic_list = pipeline.ic_list_
         reference_ic_list = datapoint.reference_parameters_.ic_list
         sampling_rate_hz = datapoint.sampling_rate_hz
@@ -90,9 +93,6 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
                 }
             ).set_index(["wb_id"])
 
-        # calculate run time on pipeline level
-        runtime_s = pipeline.perf_["runtime_s"]
-
         # match initial contacts, get true positives
         tp_ics = get_matching_ics(
             metrics_detected=detected_ic_list,
@@ -115,7 +115,7 @@ def icd_per_datapoint_score(pipeline: IcdEmulationPipeline, datapoint: BaseGaitD
             "reference": no_agg(reference_ic_list),
             "tp_ics": no_agg(tp_ics),
             "sampling_rate_hz": no_agg(sampling_rate_hz),
-            "runtime_s": runtime_s,
+            "runtime_s": timing["runtime_s"],
         }
 
     return performance_metrics
@@ -234,8 +234,7 @@ Metrics per datapoint (single results):
 - All outputs of :func:`~mobgap.initial_contacts.evaluation.calculate_matched_icd_performance_metrics` and
   :func:`~mobgap.initial_contacts.evaluation.calculate_true_positive_icd_error` averaged per
   datapoint. These are stored as ``single__{metric_name}``
-- ``single__runtime_s``: The runtime of the algorithm in seconds. If multiple WBs were processed, is the runtime it
-  took to process all WBs.
+- ``single__runtime_s``: Elapsed seconds for ``pipeline.safe_run(datapoint)`` across all WBs, excluding scoring.
 
 Aggregated metrics (aggregated results):
 

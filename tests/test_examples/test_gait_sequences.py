@@ -10,6 +10,7 @@ def test_gsd_iluz(snapshot):
 
     snapshot.assert_match(long_trial_output.gs_list_, "long_trial_output")
     snapshot.assert_match(long_trial_output_modified.gs_list_, "long_trial_output_modified")
+    assert not hasattr(short_trial_output, "perf_")
     snapshot.assert_match(short_trial_output.gs_list_, "short_trial_output")
 
 
@@ -53,6 +54,7 @@ def test_gsd_challenges(snapshot):
         single_results_cv,
     )
 
+    assert single_results["runtime_s"].ge(0).all()
     snapshot.assert_match(agg_results_cv.drop(columns="runtime_s"), "agg_results_cv")
     snapshot.assert_match(
         single_results_cv.reset_index().infer_objects().drop(columns="runtime_s"), "exploded_results_cv"

@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
+  Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
+  and `tpcp.time_action_methods` records individual action calls.
+  The gait sequence, initial contact and wear-time scorers report `runtime_s` for the entire
+  `pipeline.safe_run(datapoint)` call, including data preparation and enabled safety checks.
+  See [Timing a Mobilise-D pipeline](https://mobgap.readthedocs.io/en/latest/auto_examples/pipeline/_07_timing_mobilised_pipeline.html).
+  (https://github.com/mobilise-d/mobgap/pull/299)
+
 - Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
   Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
@@ -113,10 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MobilisedPipelineUniversal().set_params(pipelines__healthy__gait_sequence_detection__max_gap_s=0)`.
   (https://github.com/mobilise-d/mobgap/pull/294, https://github.com/mobilise-d/mobgap_validation/pull/14)
 
-- Require `tpcp>=3.7.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
+- Require `tpcp>=3.9.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,
   revalidation scripts, and large-scale workflow examples, and document recommended `runtime_safety_checks` usage in
-  the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290)
+  the Evaluation Guide and Q&A. (https://github.com/mobilise-d/mobgap/pull/290, https://github.com/mobilise-d/mobgap/pull/299)
 - **Breaking:** `BaseAggregator.aggregate` and `DmoAggregator.aggregate` now define a keyword-only
   `expected_groups` parameter (a `pandas.Index` for a single `groupby` column or `pandas.MultiIndex` for multiple
   `groupby` columns, with level names matching `groupby` in order) and require it whenever `groupby` is set
@@ -170,10 +178,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accelerometer data can now run when those channels are absent, including on acceleration-only data. Sensor and body
   frame conversion also supports these partial inputs. (https://github.com/mobilise-d/mobgap/issues/172,
   https://github.com/mobilise-d/mobgap/issues/46)
-- The minimum supported `tpcp` version is now 3.4.0. Environments pinned to an older version must upgrade `tpcp`
-  before updating mobgap. This does not change mobgap's public APIs, but warnings and exceptions produced during tpcp
-  validation and optimization can now include structured fold, parameter, and datapoint context. Bounded hybrid
-  caches now evict before loading a replacement by default; a failed load does not restore the old entry.
+- Warnings and exceptions during tpcp validation and optimization can now include structured fold, parameter
+  and datapoint context. Bounded hybrid caches now evict before loading a replacement by default.
+  A failed load does not restore the old entry.
   Direct tpcp users should also consult its [3.0 migration notes](https://github.com/mad-lab-fau/tpcp/releases/tag/v3.0.0).
 - **Breaking:** `MisorientedDataset` now follows tpcp's dataset-wrapper convention: pass the source dataset as
   `wrapped_dataset` instead of `base_dataset`, and access it through the `wrapped_dataset` attribute.

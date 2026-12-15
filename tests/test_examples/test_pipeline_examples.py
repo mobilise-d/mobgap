@@ -118,3 +118,15 @@ def test_dmo_evaluation_on_wb_level(snapshot):
 
 def _tuple_to_str(t):
     return str(t) if isinstance(t, tuple) else t
+
+
+def test_mobilised_pipeline_timing():
+    from examples.pipeline._07_timing_mobilised_pipeline import contacts, elapsed, gait, measured, summary, timings
+
+    assert elapsed["runtime_s"] >= 0
+    assert timings["success"].all()
+    assert timings["runtime_s"].ge(0).all()
+    assert summary.loc[("GsdIluz", "detect"), "count"] == 1
+    assert len(contacts) == len(measured.gs_list_) > 0
+    assert contacts["context"].str.contains("gs_id=").all()
+    assert_frame_equal(measured.aggregated_parameters_, gait.aggregated_parameters_)

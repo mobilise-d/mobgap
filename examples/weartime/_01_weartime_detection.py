@@ -44,7 +44,7 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 # %%
 # When the mounting protocol guarantees continuous wear
-# ------------------------------------------------------
+# -----------------------------------------------------
 # Suppose you start recording after attaching the sensor and stop before
 # removing it, and the mounting ensures it stays on throughout. You can
 # explicitly select :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector`
@@ -139,10 +139,9 @@ detectors = {
 # Run all detectors with the same pipeline
 # ----------------------------------------
 # ``WtdEmulationPipeline`` converts sensor-frame data to the body frame and
-# passes the sampling rate and timestamps to the detector. In the summary table
-# below, check two things: the two ~53-minute worn blocks should yield around
-# 106 minutes of total wear across 2 intervals, and notice the runtime gap
-# between the signal, XGBoost, and neural detectors.
+# passes the sampling rate and timestamps to the detector. Compare each
+# estimate with the two simulated wear intervals of about 53 minutes each.
+# A detector can find two intervals and still overestimate their duration.
 #
 # .. tip::
 #     When running ML wear-time detectors (XGBoost, CNN, CNN-LSTM) across many
@@ -151,22 +150,28 @@ detectors = {
 #     test to avoid deep-copying and hashing the pretrained models on every
 #     recording. See :ref:`Performance and Runtime Safety Checks <runtime_safety_checks>`
 #     for details.
+#
+# Each pipeline calls its detector once. Time just that ``detect`` call
+# to exclude the pipeline's input preparation. The two neural models
+# share a detector class, so we collect calls separately for each model.
+# The first call can include compilation or model initialization. To compare
+# processing speeds, warm up each detector and repeat the measurements on
+# the same recordings. See :ref:`timing_mobilised_pipeline` for an example.
+results = {}
+summary_rows = {}
 with tpcp.config_context(runtime_safety_checks=False):
-    results = {
-        name: WtdEmulationPipeline(detector).run(recording)
-        for name, detector in detectors.items()
-    }
-
-summary = pd.DataFrame(
-    {
-        name: {
+    for name, detector in detectors.items():
+        pipe = WtdEmulationPipeline(detector)
+        with tpcp.time_action_methods(type(detector)) as calls:
+            results[name] = pipe.run(recording)
+        (detection,) = calls
+        summary_rows[name] = {
             "total_weartime_min": pipe.total_weartime_min_,
             "n_intervals": len(pipe.weartime_list_),
-            "runtime_s": pipe.algo_.perf_["runtime_s"],
+            "runtime_s": detection["runtime_s"],
         }
-        for name, pipe in results.items()
-    }
-).T
+
+summary = pd.DataFrame.from_dict(summary_rows, orient="index")
 summary
 
 # %%

@@ -12,6 +12,22 @@ from mobgap.initial_contacts.evaluation import (
 )
 
 
+def test_icd_scorer_reports_runtime_without_pipeline_timing(safe_run_timing):
+    from mobgap.data import LabExampleDataset
+    from mobgap.initial_contacts import IcdIonescu
+    from mobgap.initial_contacts.evaluation import icd_per_datapoint_score
+    from mobgap.initial_contacts.pipeline import IcdEmulationPipeline
+
+    data = LabExampleDataset(reference_system="INDIP").get_subset(
+        cohort="HA", participant_id="001", test="Test11", trial="Trial1"
+    )
+    pipeline = IcdEmulationPipeline(IcdIonescu())
+    scores = icd_per_datapoint_score(pipeline, data)
+    assert not hasattr(pipeline, "perf_")
+    assert np.isfinite(scores["runtime_s"])
+    assert scores["runtime_s"] >= safe_run_timing["runtime_s"] > 0
+
+
 @pytest.fixture
 def create_ic_list_default():
     return pd.DataFrame([10, 20, 40, 50], columns=["ic"]).rename_axis("ic_id")

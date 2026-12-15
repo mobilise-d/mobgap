@@ -3,6 +3,9 @@
 (q&a__runtime_safety_checks)=
 ## How can I speed up running pipelines and evaluations? (TPCP runtime safety checks)
 
+To measure the whole run and find which steps take the most time, see
+{ref}`timing_mobilised_pipeline`.
+
 If a pipeline or evaluation runs slower than expected across many recordings, check `tpcp`'s default safety checks.
 With `runtime_safety_checks=True` (the default), every action call hashes parameters to verify that nothing mutated
 them, and `BaseTpcpObject.reset()` deep-copies all parameters on each datapoint. That catches state bugs while you

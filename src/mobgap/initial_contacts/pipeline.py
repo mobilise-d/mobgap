@@ -6,7 +6,6 @@ from typing import Self
 import pandas as pd
 from tpcp import OptimizableParameter, OptimizablePipeline
 
-from mobgap._utils_internal.misc import MeasureTimeResults, timed_action_method
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.initial_contacts.base import BaseIcDetector, base_icd_docfiller
 from mobgap.pipeline import GsIterator
@@ -67,13 +66,11 @@ class IcdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
 
     per_wb_algo_: dict[str, BaseIcDetector]
     ic_list_: pd.DataFrame
-    perf_: MeasureTimeResults
 
     def __init__(self, algo: BaseIcDetector, *, convert_to_body_frame: bool = True) -> None:
         self.algo = algo
         self.convert_to_body_frame = convert_to_body_frame
 
-    @timed_action_method
     def run(self, datapoint: BaseGaitDatasetWithReference) -> Self:
         """Run the pipeline on a single data point.
 

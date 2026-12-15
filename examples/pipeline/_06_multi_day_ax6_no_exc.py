@@ -207,7 +207,7 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
 from dataclasses import dataclass
 from functools import partial
 
-from tpcp.misc import TypedIterator
+from tpcp.misc import TypedIterator, measure_time
 
 
 @dataclass
@@ -297,7 +297,6 @@ def summarize_turns(turns, primary):
 # We time each day from loading the signals through computing the summaries.
 # The difference between the split boundaries gives us the recording duration,
 # including any time the participant spent without the sensor.
-from mobgap._utils_internal.misc import measure_time
 from mobgap.utils.conversions import to_body_frame
 
 

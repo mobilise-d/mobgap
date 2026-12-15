@@ -909,3 +909,17 @@ class TestCombineDetectedReference:
         # We combine the columns for the snapshot test
         combined.columns = ["_".join(col) for col in combined.columns]
         snapshot.assert_match(combined, "combined")
+
+
+def test_gsd_scorer_times_safe_run(safe_run_timing):
+    from mobgap.data import LabExampleDataset
+    from mobgap.gait_sequences import GsdIluz
+    from mobgap.gait_sequences.evaluation import gsd_per_datapoint_score
+    from mobgap.gait_sequences.pipeline import GsdEmulationPipeline
+
+    data = LabExampleDataset(reference_system="INDIP").get_subset(
+        cohort="HA", participant_id="001", test="Test11", trial="Trial1"
+    )
+    scores = gsd_per_datapoint_score(GsdEmulationPipeline(GsdIluz()), data)
+    assert np.isfinite(scores["runtime_s"])
+    assert scores["runtime_s"] >= safe_run_timing["runtime_s"] > 0
