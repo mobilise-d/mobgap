@@ -27,10 +27,16 @@ def _coefficient_of_variation(x: pd.Series) -> float:
 class MobilisedAggregator(BaseAggregator):
     """Implementation of the aggregation algorithm utilized in Mobilise-D.
 
-    This algorithm aggregates DMO parameters across single walking bouts. The calculated parameters are divided into 4
-    groups based on the duration of the walking bout. For every group, a different set of possible parameters is
-    available.
-    The groups are defined as follows ([orginial_mobilised_name/new_name]):
+    Aggregate walking bouts by duration. To count each bout once, use the four ranges
+    ``t <= 10``, ``10 < t <= 30``, ``30 < t <= 60`` and ``t > 60``, where ``t`` is the duration in seconds.
+    Their counts add up to the total across all bouts with a known duration. The groups for bouts longer
+    than 10 or 30 seconds overlap these ranges.
+
+    The original Mobilise-D studies did not use the ``t <= 10`` and ``30 < t <= 60`` groups.
+    These additional groups can give a fuller picture of how outcomes vary with bout duration,
+    but have not been validated for deriving clinically relevant outcomes.
+
+    The following list gives the short and descriptive names for each measure.
 
     - All walking bout [parameters with "all"], available parameters:
 
@@ -64,8 +70,15 @@ class MobilisedAggregator(BaseAggregator):
       - Coefficient of variation in stride duration of walking bouts in s
         ["strdur_all_var"/"wb_all__stride_duration_s__var"]
 
-    - Walking bouts with duration between 10 and 30 seconds [parameters with "1030"], available parameters:
+    - Walking bouts up to and including 10 seconds (additional group):
 
+      - Number of walking bouts [``wb_010_sum``/``wb_0_10__count``]
+      - Mean walking speed in m/s [``ws_010_avg``/``wb_0_10__walking_speed_mps__avg``]
+      - Mean stride length in m [``strlen_010_avg``/``wb_0_10__stride_length_m__avg``]
+
+    - Walking bouts with duration longer than 10 and up to 30 seconds [parameters with "1030"], available parameters:
+
+      - Number of walking bouts ["wb_1030_sum"/"wb_10_30__count"]
       - Average stride speed of walking bouts in m/s ["ws_1030_avg"/"wb_10_30__walking_speed_mps__avg"]
       - Average stride length of walking bouts in cm ["strlen_1030_avg"/"wb_10_30__stride_length_m__avg"]
 
@@ -85,6 +98,12 @@ class MobilisedAggregator(BaseAggregator):
       - 90th percentile of cadence of walking bouts in steeps/min ["cadence_30_max"/"wb_30__cadence_spm__max"]
       - Coefficient of variation in stride speed of walking bouts in m/s ["ws_30_var"/"wb_30__walking_speed_mps__var"]
       - Coefficient of variation in stride length of walking bouts in cm ["strlen_30_var"/"wb_30__stride_length_m__var"]
+
+    - Walking bouts longer than 30 and up to 60 seconds (additional group):
+
+      - Number of walking bouts [``wb_3060_sum``/``wb_30_60__count``]
+      - Mean walking speed in m/s [``ws_3060_avg``/``wb_30_60__walking_speed_mps__avg``]
+      - Mean stride length in m [``strlen_3060_avg``/``wb_30_60__stride_length_m__avg``]
 
     - Walking bouts with duration longer than 60 seconds [parameters with "60"], available parameters:
 
@@ -128,7 +147,8 @@ class MobilisedAggregator(BaseAggregator):
         Aka ``wb_dmos.reset_index().set_index([*groupby, unique_wb_id_column]).index.is_unique`` must be ``True``.
     use_original_names
         If ``True``, use the original Mobilise-D names for shared measures and the short names
-        ``overlapping_turns_all_sum`` and ``turning_all_pct`` for the mobgap extensions.
+        ``overlapping_turns_all_sum`` and ``turning_all_pct`` for turn measures. Additional duration groups use the
+        short codes ``010`` and ``3060``.
         The default uses descriptive names.
 
     Other Parameters
@@ -177,7 +197,8 @@ class MobilisedAggregator(BaseAggregator):
     When ``groupby`` is set, ``expected_groups`` is required and ``aggregated_data_`` includes the union of all
     observed groups in ``wb_dmos`` and all groups in ``expected_groups`` (including when ``wb_dmos`` has zero rows).
     Groups with zero walking bouts receive ``0`` for all present count and sum parameters (``wb_all_sum``,
-    ``wb_10_sum``, ``wb_1030_sum``, ``wb_30_sum``, ``wb_60_sum``, ``wbsteps_all_sum``, ``turns_all_sum``,
+    ``wb_010_sum``, ``wb_1030_sum``, ``wb_3060_sum``, ``wb_10_sum``, ``wb_30_sum``, ``wb_60_sum``,
+    ``wbsteps_all_sum``, ``turns_all_sum``,
     ``overlapping_turns_all_sum``, and ``walkdur_all_sum``, or their names when ``use_original_names=False``).
     This matches a group whose walking bouts were all excluded via ``wb_dmos_mask["duration_s"] = False``.
     All gait-quality summary metrics remain missing (``NaN`` or ``<NA>`` depending on the input float dtype).
@@ -210,6 +231,12 @@ class MobilisedAggregator(BaseAggregator):
         "cadence_30_p90": "wb_30__cadence_spm__p90",
         "ws_30_var": "wb_30__walking_speed_mps__var",
         "strlen_30_var": "wb_30__stride_length_m__var",
+        "wb_010_sum": "wb_0_10__count",
+        "ws_010_avg": "wb_0_10__walking_speed_mps__avg",
+        "strlen_010_avg": "wb_0_10__stride_length_m__avg",
+        "wb_3060_sum": "wb_30_60__count",
+        "ws_3060_avg": "wb_30_60__walking_speed_mps__avg",
+        "strlen_3060_avg": "wb_30_60__stride_length_m__avg",
         "wb_60_sum": "wb_60__count",
         "wbsteps_all_sum": "wb_all__n_raw_initial_contacts__sum",
         "turns_all_sum": "wb_all__n_turns__sum",
@@ -244,10 +271,22 @@ class MobilisedAggregator(BaseAggregator):
         "strdur_all_var": ("stride_duration_s", _coefficient_of_variation),
     }
 
+    _UP_TO_TEN_WB_AGGS: typing.ClassVar = {
+        "wb_010_sum": ("duration_s", "count"),
+        "ws_010_avg": ("walking_speed_mps", "mean"),
+        "strlen_010_avg": ("stride_length_m", "mean"),
+    }
+
     _TEN_THIRTY_WB_AGGS: typing.ClassVar = {
         "wb_1030_sum": ("duration_s", "count"),
         "ws_1030_avg": ("walking_speed_mps", "mean"),
         "strlen_1030_avg": ("stride_length_m", "mean"),
+    }
+
+    _THIRTY_SIXTY_WB_AGGS: typing.ClassVar = {
+        "wb_3060_sum": ("duration_s", "count"),
+        "ws_3060_avg": ("walking_speed_mps", "mean"),
+        "strlen_3060_avg": ("stride_length_m", "mean"),
     }
 
     _TEN_WB_AGGS: typing.ClassVar = {
@@ -275,6 +314,8 @@ class MobilisedAggregator(BaseAggregator):
         ("duration_s > 10", _TEN_WB_AGGS),
         ("duration_s > 30", _THIRTY_WB_AGGS),
         ("duration_s > 60", _SIXTY_WB_AGGS),
+        ("duration_s <= 10", _UP_TO_TEN_WB_AGGS),
+        ("duration_s > 30 & duration_s <= 60", _THIRTY_SIXTY_WB_AGGS),
     ]
 
     _UNIT_CONVERSIONS: typing.ClassVar = {
@@ -283,7 +324,9 @@ class MobilisedAggregator(BaseAggregator):
 
     _COUNT_COLUMNS: typing.ClassVar = [
         "wb_10_sum",
+        "wb_010_sum",
         "wb_1030_sum",
+        "wb_3060_sum",
         "wb_30_sum",
         "wb_60_sum",
         "wb_all_sum",

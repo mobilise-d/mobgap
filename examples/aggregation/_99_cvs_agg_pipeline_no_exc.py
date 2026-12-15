@@ -91,9 +91,13 @@ daily_agg.aggregate(
 )
 
 # %%
-# To exactly match the output format of the original Mobilise-D R-Script, we round the output to 3 decimal places and
-# convert the stride length values to cm.
-agg_values = daily_agg.aggregated_data_
+# The original Mobilise-D studies did not use the additional groups up to
+# 10 seconds and over 30 and up to 60 seconds. These groups can help explore
+# duration effects but have not been validated for clinical outcomes.
+# Exclude them here to reproduce the original CVS aggregation.
+agg_values = daily_agg.aggregated_data_.drop(
+    columns=["wb_010_sum", "ws_010_avg", "strlen_010_avg", "wb_3060_sum", "ws_3060_avg", "strlen_3060_avg"]
+)
 agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)
 

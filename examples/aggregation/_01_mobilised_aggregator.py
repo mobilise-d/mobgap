@@ -111,16 +111,31 @@ agg_with_zero_wb_day = agg.reset().aggregate(
 agg_with_zero_wb_day.aggregated_data_
 
 # %%
-# .. warning:: To exactly match the expected output of the original Mobilise-D R-Script, the two stride length
-#              parameters would need to be converted to cm and all values rounded to 3 decimals.
-#              This is not done in the Python implementation to be consistent with the units across the entire package.
+# Comparing duration groups
+# -------------------------
+# To see how the bouts are distributed across durations, we can pick four
+# groups that cover each WB exactly once. A WB of exactly 10, 30 or 60 seconds
+# falls in the shorter of the two neighboring groups.
 #
+# The original Mobilise-D studies did not use the groups up to 10 seconds
+# and over 30 and up to 60 seconds. We've included them to give you a fuller
+# picture of how outcomes vary with bout duration. These additional groups
+# have not been validated for deriving clinically relevant outcomes.
+counts = agg_data[["wb_0_10__count", "wb_10_30__count", "wb_30_60__count", "wb_60__count"]]
+counts.T
+
+# %%
+# The counts add up to the total number of WBs. Including the groups for
+# WBs longer than 10 or 30 seconds as well would count some bouts twice.
+counts.sum(axis=1) == agg_data["wb_all__count"]
+
+# %%
 # Comparison with R aggregation script
 # ------------------------------------
-# The outputs of this aggregation algorithm are analogous to the outputs of the original Mobilise-D R-Script, using
-# the same duration filters and aggregation metrics.
-# However, there can be small differences in the second/third decimal place range in the results. This is due to
-# different outputs of the quantile function in Python and R.
+# When comparing our results with the original Mobilise-D R script, select
+# the measures shared by both implementations. Convert mean stride lengths
+# to cm and round the results to three decimal places.
+# Python and R can give slightly different results for quantiles.
 # Furthermore, the parameter "strlen_30_var" is converted to cm for consistency, while it is in m in the original
 # R-Script.
 # By grouping the data by participant and day, the results the Daily Aggregations of the original R-Script are
@@ -138,6 +153,8 @@ round_to_int_original_cols = [
     "turns_all_sum",
     "wb_all_sum",
     "wb_10_sum",
+    "wb_010_sum",
+    "wb_3060_sum",
     "wb_30_sum",
     "wb_60_sum",
 ]
@@ -146,6 +163,8 @@ round_to_int_new_cols = [
     "wb_all__n_turns__sum",
     "wb_all__count",
     "wb_10__count",
+    "wb_0_10__count",
+    "wb_30_60__count",
     "wb_30__count",
     "wb_60__count",
 ]

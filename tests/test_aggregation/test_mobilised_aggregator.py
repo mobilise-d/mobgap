@@ -83,6 +83,15 @@ class TestMobilisedAggregator:
         )
         output = agg.aggregated_data_.sort_index(axis=1)
 
+        # The original R reference does not include the two additional duration groups.
+        output = output.drop(
+            columns=[
+                f"{name}_{group}_{stat}"
+                for group in ("010", "3060")
+                for name, stat in (("wb", "sum"), ("ws", "avg"), ("strlen", "avg"))
+            ]
+        )
+
         # For compatibility, we transform the stride length to cm
         for c in ["strlen_1030_avg", "strlen_30_avg"]:
             output[c] *= 100
@@ -97,6 +106,24 @@ class TestMobilisedAggregator:
         )
         assert_frame_equal(output[self.uncertain_columns], reference[self.uncertain_columns], atol=0.05)
 
+    def test_non_overlapping_duration_groups(self):
+        data = pd.DataFrame(
+            {
+                "wb_id": range(7),
+                "duration_s": [5, 10, 11, 30, 31, 60, 61],
+                "walking_speed_mps": [1, 3, 5, 7, 9, 11, 13],
+                "stride_length_m": [1, 2, 3, 4, 5, 6, 7],
+            }
+        )
+        row = MobilisedAggregator().aggregate(data).aggregated_data_.iloc[0]
+        counts = [row[f"wb_{group}__count"] for group in ("0_10", "10_30", "30_60", "60")]
+        assert counts == [2, 2, 2, 1]
+        assert sum(counts) == row["wb_all__count"]
+        assert row["wb_0_10__walking_speed_mps__avg"] == 2
+        assert row["wb_0_10__stride_length_m__avg"] == 1.5
+        assert row["wb_30_60__walking_speed_mps__avg"] == 10
+        assert row["wb_30_60__stride_length_m__avg"] == 5.5
+
     def test_reference_data_with_duration_mask(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
         dummy_dmo_data_mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
@@ -108,7 +135,9 @@ class TestMobilisedAggregator:
         count_cols = [
             "wb_all_sum",
             "wb_10_sum",
+            "wb_010_sum",
             "wb_1030_sum",
+            "wb_3060_sum",
             "wb_30_sum",
             "wb_60_sum",
             "wbsteps_all_sum",
@@ -514,7 +543,7 @@ class TestMobilisedAggregator:
             empty_dur_only, expected_groups=expected
         )
         assert agg.aggregated_data_.index.equals(expected)
-        for col in ["wb_all_sum", "wb_1030_sum", "wb_10_sum", "wb_30_sum", "wb_60_sum"]:
+        for col in ["wb_all_sum", "wb_010_sum", "wb_1030_sum", "wb_3060_sum", "wb_10_sum", "wb_30_sum", "wb_60_sum"]:
             assert (agg.aggregated_data_[col] == 0).all()
             assert agg.aggregated_data_[col].dtype == "Int64"
         assert (agg.aggregated_data_["walkdur_all_sum"] == 0.0).all()
