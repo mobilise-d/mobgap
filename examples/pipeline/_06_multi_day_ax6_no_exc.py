@@ -68,11 +68,11 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # Decide whether to reorient the sensor
 # -------------------------------------
 # Leave reorientation off if you verified the mounting throughout the week.
-# If the device could have been flipped or mounted sideways, uncomment the
-# block below. The adaptive detector finds gait before we correct each gait
-# sequence. We assume the sensor's z axis still points along the anatomical
-# PA axis in either direction. For the assumptions and risks of correcting
-# an already aligned signal, see :ref:`reorientation_method_dm`.
+# If you expect frequent mounting errors, read the wear-time guidance
+# below before enabling this option. The commented block corrects flipped
+# or sideways mounting during walking. The adaptive detector finds gait
+# before we correct each gait sequence. We assume the sensor's z axis
+# still points along the anatomical PA axis in either direction.
 from mobgap.pipeline import MobilisedPipelineHealthy
 
 pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
@@ -96,11 +96,25 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # correct mounting. The gait pipeline's optional correction only applies
 # within gait sequences and does not change the wear detector's input.
 #
-# For a known, fixed right-angle mounting error, use
-# :func:`~mobgap.utils.rotations.flip_dataset` to correct the entire signal
-# before both steps and leave automatic reorientation off. If the mounting
-# changes and you can't align the full day, use independent wear-time
-# measurements for the daily wear totals in ``process_day``.
+# .. warning::
+#    If you expect the sensor to be misoriented frequently, you likely
+#    can't use the XGBoost wear-time detector reliably on the raw recording.
+#    We recommend a separate check before running the full pipeline.
+#
+#    1. Run :class:`~mobgap.re_orientation.ReorientationMethodDM` in
+#       ``full`` mode on detected gait sequences outside the main pipeline.
+#    2. Inspect the results and the raw signals manually. Check whether
+#       the same rotation explains the whole recording or whether the
+#       mounting changed, for example after the sensor was reattached.
+#    3. Where you can establish the orientation, manually rotate the
+#       entire affected interval, including periods without walking.
+#       For right-angle rotations, use :func:`~mobgap.utils.rotations.flip_dataset`.
+#       Supply the corrected recording to both wear detection and the
+#       gait pipeline, leaving automatic reorientation off.
+#
+#    See :ref:`reorientation_method_dm` for help interpreting the results.
+#    If you can't establish the orientation throughout the day, use
+#    independent wear-time measurements for the daily totals in ``process_day``.
 #
 # If the sensor was fixed in place and you know it was worn throughout
 # the recording, replace the XGBoost import and detector with the commented
