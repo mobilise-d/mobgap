@@ -2,27 +2,27 @@
     "schema":{
         "fields":[
             {
-                "name":"level_0",
+                "name":"cohort",
                 "type":"string",
                 "extDtype":"str"
             },
             {
-                "name":"level_1",
+                "name":"participant_id",
                 "type":"string",
                 "extDtype":"str"
             },
             {
-                "name":"level_2",
+                "name":"time_measure",
                 "type":"string",
                 "extDtype":"str"
             },
             {
-                "name":"level_3",
+                "name":"test",
                 "type":"string",
                 "extDtype":"str"
             },
             {
-                "name":"level_4",
+                "name":"trial",
                 "type":"string",
                 "extDtype":"str"
             },
@@ -1239,21 +1239,21 @@
             }
         ],
         "primaryKey":[
-            "level_0",
-            "level_1",
-            "level_2",
-            "level_3",
-            "level_4"
+            "cohort",
+            "participant_id",
+            "time_measure",
+            "test",
+            "trial"
         ],
         "pandas_version":"1.4.0"
     },
     "data":[
         {
-            "level_0":"HA",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial1",
+            "cohort":"HA",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial1",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":6.17,
             "wb_all__duration_s__median":6.17,
@@ -1543,11 +1543,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"HA",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial2",
+            "cohort":"HA",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial2",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":6.9,
             "wb_all__duration_s__median":6.9,
@@ -1837,11 +1837,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"HA",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test11",
-            "level_4":"Trial1",
+            "cohort":"HA",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test11",
+            "trial":"Trial1",
             "wb_all__duration_s__count":5,
             "wb_all__duration_s__mean":8.626,
             "wb_all__duration_s__median":4.84,
@@ -2131,11 +2131,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"HA",
-            "level_1":"002",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial1",
+            "cohort":"HA",
+            "participant_id":"002",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial1",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":4.58,
             "wb_all__duration_s__median":4.58,
@@ -2425,11 +2425,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"HA",
-            "level_1":"002",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial2",
+            "cohort":"HA",
+            "participant_id":"002",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial2",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":3.72,
             "wb_all__duration_s__median":3.72,
@@ -2719,11 +2719,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"HA",
-            "level_1":"002",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test11",
-            "level_4":"Trial1",
+            "cohort":"HA",
+            "participant_id":"002",
+            "time_measure":"TimeMeasure1",
+            "test":"Test11",
+            "trial":"Trial1",
             "wb_all__duration_s__count":4,
             "wb_all__duration_s__mean":9.1975,
             "wb_all__duration_s__median":5.7,
@@ -3013,11 +3013,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"MS",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial1",
+            "cohort":"MS",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial1",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":5.12,
             "wb_all__duration_s__median":5.12,
@@ -3307,11 +3307,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"MS",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test5",
-            "level_4":"Trial2",
+            "cohort":"MS",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test5",
+            "trial":"Trial2",
             "wb_all__duration_s__count":1,
             "wb_all__duration_s__mean":5.05,
             "wb_all__duration_s__median":5.05,
@@ -3601,11 +3601,11 @@
             "wb_60__turning_percentage__weighted_mean":null
         },
         {
-            "level_0":"MS",
-            "level_1":"001",
-            "level_2":"TimeMeasure1",
-            "level_3":"Test11",
-            "level_4":"Trial1",
+            "cohort":"MS",
+            "participant_id":"001",
+            "time_measure":"TimeMeasure1",
+            "test":"Test11",
+            "trial":"Trial1",
             "wb_all__duration_s__count":5,
             "wb_all__duration_s__mean":12.734,
             "wb_all__duration_s__median":9.15,

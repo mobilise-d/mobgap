@@ -76,14 +76,17 @@ def _align_expected_categorical_levels(observed_index: pd.Index, expected_index:
     return pd.MultiIndex.from_arrays(aligned_levels, names=expected_index.names)
 
 
-def reindex_expected_groups(aggregated_data: pd.DataFrame, expected_index: pd.Index) -> pd.DataFrame:
-    if aggregated_data.index.empty:
-        target_index = _align_expected_categorical_levels(aggregated_data.index, expected_index)
+def group_index(observed: pd.Index, expected: pd.Index) -> pd.Index:
+    """Combine observed and expected labels without coercing empty or categorical keys."""
+    if expected.empty:
+        return observed
+    aligned = _align_expected_categorical_levels(observed, expected)
+    if observed.empty:
         with contextlib.suppress(TypeError):
-            target_index = target_index.sort_values()
-        return aggregated_data.reindex(target_index)
-    if expected_index.empty:
-        return aggregated_data
-    aligned_expected = _align_expected_categorical_levels(aggregated_data.index, expected_index)
-    target_index = aggregated_data.index.union(aligned_expected)
-    return aggregated_data.reindex(target_index)
+            return aligned.sort_values()
+        return aligned
+    return observed.union(aligned)
+
+
+def reindex_expected_groups(aggregated_data: pd.DataFrame, expected_index: pd.Index) -> pd.DataFrame:
+    return aggregated_data.reindex(group_index(aggregated_data.index, expected_index))

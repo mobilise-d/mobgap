@@ -88,7 +88,7 @@ class TestSecondaryDmos:
         )
         pd.testing.assert_index_equal(result.index, pd.Index(["P001", "P002"], name="participant_id"))
         assert result["long", "rms_acc_is", "mean"].isna().all()
-        assert result["long", "", "count"].eq(0).all()
+        assert result["long", "", "count"].eq(0).fillna(False).all()
 
     def test_reuse_without_measurements_replaces_filtered_bouts(self):
         data = pd.DataFrame({"wb_id": [0, 1], "duration_s": [12.0, 20.0], "x": [1.0, 3.0]})

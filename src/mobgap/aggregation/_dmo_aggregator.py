@@ -5,14 +5,15 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from types import MappingProxyType
-from typing import Final, Self
+from typing import Self
 
 import numpy as np
 import pandas as pd
 from tpcp import cf
-from tpcp.misc import set_defaults
+from tpcp.misc import classproperty, set_defaults
 
 from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
+from mobgap.utils._groupby import group_index
 from mobgap.utils.df_operations import BinBounds, CustomOperation, apply_aggregations, iter_bins
 
 Reduction = str | Callable
@@ -129,8 +130,7 @@ def _filter_bouts(
     valid = _index_bouts(mask, keys).fillna(True).astype(bool)
     if not data.index.equals(valid.index):
         raise ValueError("`wb_dmos_mask` must have exactly the same indices as `wb_dmos` after grouping.")
-    if not data.columns.difference(valid.columns).empty:
-        raise ValueError("`wb_dmos_mask` must include all measurement columns of `wb_dmos`.")
+    valid = valid.reindex(columns=data.columns, fill_value=True)
     if "walking_speed_mps" in valid:
         for dependency in ("cadence_spm", "stride_length_m"):
             if dependency in valid:
@@ -146,45 +146,58 @@ def _result_index(data: pd.DataFrame, expected: pd.Index | None) -> pd.Index:
     if expected is None:
         return pd.Index(["all_wbs"])
     observed = data.index.droplevel(-1).dropna().unique()
-    return BaseAggregator._reindex_expected_groups(pd.DataFrame(index=observed), expected).index
+    return group_index(observed, expected)
 
 
 def _aggregate_bins(
     data: pd.DataFrame, groups: Sequence[str], bins: list[DurationBin], specs: list[Aggregation], index: pd.Index
 ) -> Iterator[tuple[str, pd.DataFrame]]:
     # Reduce each bin before combining results to avoid copying the full table for overlapping bins.
+    bin_key = "duration_bin"
+    while bin_key in data.columns or bin_key in data.index.names:
+        bin_key = "_" + bin_key
     for name, subset in iter_bins(data, "duration_s", bins):
-        binned = pd.concat({name: subset}, names=["duration_bin"])
+        binned = pd.concat({name: subset}, names=[bin_key])
         if groups:
             arrays = [index.get_level_values(i) for i in range(index.nlevels)]
-            expected = pd.MultiIndex.from_arrays([*arrays, [name] * len(index)], names=[*groups, "duration_bin"])
+            expected = pd.MultiIndex.from_arrays([*arrays, [name] * len(index)], names=[*groups, bin_key])
         else:
-            expected = pd.Index([name], name="duration_bin")
+            expected = pd.Index([name], name=bin_key)
         result = apply_aggregations(
-            binned, specs, groupby=[*groups, "duration_bin"], expected_groups=expected, missing_columns="ignore"
+            binned, specs, groupby=[*groups, bin_key], expected_groups=expected, missing_columns="ignore"
         )
         if groups:
-            result = result.droplevel("duration_bin").reindex(index)
+            result = result.droplevel(bin_key).reindex(index)
         else:
             result.index = index
         yield name, result
 
 
-def _normalize_summary(frame: pd.DataFrame) -> pd.DataFrame:
+def _summary_dtypes(specs: list[Aggregation]) -> dict[tuple[str, str], str]:
+    """Normalize known reductions without interpreting arbitrary custom output labels."""
+    dtypes = {}
+    for spec in specs:
+        if isinstance(spec, CustomOperation):
+            if spec.function is pd.Series.count and spec.column_name == ("count", ""):
+                dtypes[spec.column_name] = "Int64"
+            continue
+        measure, funcs = spec
+        for func in funcs if isinstance(funcs, list) else [funcs]:
+            if func in ("count", "size", "nunique") or (func == "sum" and measure in _TOTALS):
+                dtypes[func, measure] = "Int64"
+            elif func in (p10, p90, cv):
+                dtypes[func.__name__, measure] = "float64"
+    return dtypes
+
+
+def _normalize_summary(frame: pd.DataFrame, dtypes: dict) -> pd.DataFrame:
     if not frame.columns.is_unique:
         raise ValueError("Each (aggregation, measure) pair must be unique.")
     if frame.columns.nlevels != 2:
         raise ValueError("Use (aggregation, measure) labels for custom DMO operations.")
-    for column in frame:
-        if column[0] in ("count", "size", "nunique"):
-            frame[column] = frame[column].fillna(0).astype("Int64")
-        elif column[0] == "sum":
-            if column[1] in _TOTALS:
-                frame[column] = frame[column].astype("Int64")
-            elif column[1] == "duration_s" and not pd.api.types.is_float_dtype(frame[column]):
-                frame[column] = frame[column].astype(float)
-        elif column[0] in ("p10", "p90", "cv") or (frame[column].dtype == object and frame[column].isna().all()):
-            frame[column] = pd.to_numeric(frame[column]).astype(float)
+    for column, dtype in dtypes.items():
+        if column in frame:
+            frame[column] = pd.to_numeric(frame[column]).astype(dtype)
     return frame
 
 
@@ -201,7 +214,7 @@ class DmoAggregator(BaseAggregator):
     Parameters
     ----------
     groupby
-        Columns or index levels defining the result rows. None combines all bouts.
+        A name or sequence of column or index level names defining the result rows. None combines all bouts.
     unique_wb_id_column
         Identifier unique within each group.
     duration_bins
@@ -218,8 +231,8 @@ class DmoAggregator(BaseAggregator):
     ----------------
     %(other_parameters)s
     wb_dmos_mask
-        Validity per measure. A rejected duration excludes the entire bout. Rejected cadence
-        or stride length excludes walking speed. Missing mask values pass.
+        Columns without a mask and missing mask values pass. A rejected duration excludes
+        the entire bout. Rejected cadence or stride length excludes walking speed.
 
     Attributes
     ----------
@@ -233,10 +246,21 @@ class DmoAggregator(BaseAggregator):
     """
 
     class PredefinedParameters:
-        primary_single_recording: Final = _preset(get_default_dmo_aggregations, multi_day=False)
-        primary_multi_day: Final = _preset(get_default_dmo_aggregations, multi_day=True)
-        secondary_single_recording: Final = _preset(get_default_sdmo_aggregations, multi_day=False)
-        secondary_multi_day: Final = _preset(get_default_sdmo_aggregations, multi_day=True)
+        @classproperty
+        def primary_single_recording(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_dmo_aggregations, multi_day=False)
+
+        @classproperty
+        def primary_multi_day(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_dmo_aggregations, multi_day=True)
+
+        @classproperty
+        def secondary_single_recording(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_sdmo_aggregations, multi_day=False)
+
+        @classproperty
+        def secondary_multi_day(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_sdmo_aggregations, multi_day=True)
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.primary_single_recording.items()})
     def __init__(
@@ -273,7 +297,7 @@ class DmoAggregator(BaseAggregator):
         self.wb_dmos = wb_dmos
         self.wb_dmos_mask = wb_dmos_mask
         self.expected_groups = expected_groups
-        groups = list(self.groupby or [])
+        groups = [self.groupby] if isinstance(self.groupby, str) else list(self.groupby or [])
         expected = self._normalize_expected_groups(expected_groups, groups)
         keys = [*groups, self.unique_wb_id_column]
         if not set(groups).issubset(set(wb_dmos.columns).union(wb_dmos.index.names)):
@@ -297,11 +321,25 @@ class DmoAggregator(BaseAggregator):
             if not bins:
                 raise ValueError("Duration bins require duration_s.")
             warnings.warn("Skipping bounded bins because duration_s is missing.", stacklevel=3)
+        # pandas cannot compute grouped standard deviations on object arrays containing pd.NA.
+        numeric = [op[0] for op in specs if not isinstance(op, CustomOperation)]
+        data = data.copy(deep=False)
+        for column in data.columns.intersection(numeric):
+            if not pd.api.types.is_object_dtype(data[column]):
+                continue
+            if pd.api.types.infer_dtype(data[column], skipna=True) in {
+                "integer",
+                "floating",
+                "mixed-integer-float",
+                "empty",
+            }:
+                data[column] = pd.to_numeric(data[column]).astype(float)
+        dtypes = _summary_dtypes(specs)
         results = {}
         for name, frame in _aggregate_bins(data, groups, bins, specs, index):
             if frame.shape[1] == 0:
                 continue
-            results[name] = _normalize_summary(frame)
+            results[name] = _normalize_summary(frame, dtypes)
         names = ["duration_bin", "measure", "aggregation"]
         if not results:
             return pd.DataFrame(index=index, columns=pd.MultiIndex.from_tuples([], names=names))

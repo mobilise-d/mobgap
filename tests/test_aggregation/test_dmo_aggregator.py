@@ -112,6 +112,51 @@ def test_unknown_turn_total_vs_no_bouts():
     assert result["wb_all", "", "count"].tolist() == [1, 1, 0, 0]
     totals = result["wb_all", "n_turns", "sum"]
     assert pd.isna(totals.loc[1])
-    assert totals.loc[[2, 3, 4]].eq(0).all()
-    assert result["wb_60", "n_turns", "sum"].eq(0).all()
+    assert totals.loc[[2, 3, 4]].eq(0).fillna(False).all()
+    assert result["wb_60", "n_turns", "sum"].eq(0).fillna(False).all()
     assert result["wb_60", "duration_s", "mean"].isna().all()
+
+
+def test_cvs_measurement_mask_preserves_metadata():
+    from mobgap.data import MobilisedCvsDmoDataset, get_example_cvs_dmo_data_path
+
+    folder = get_example_cvs_dmo_data_path()
+    ds = MobilisedCvsDmoDataset(folder / "cvs-T1-test_data.csv", folder / "cvs-T1-test_data_mapping.csv")
+    data = ds.data
+    expected = data.index.droplevel("wb_id").unique()
+    agg = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+    result = agg.aggregate(data, wb_dmos_mask=ds.data_mask, expected_groups=expected).aggregated_data_
+    legacy = result.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)
+    assert legacy.index.equals(expected.sort_values())
+    assert legacy.shape[1] == 26
+    assert agg.filtered_wb_dmos_["site"].notna().any()
+
+
+def test_presets_are_independent():
+    first = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+    second = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+    first.groupby.append("site")
+    first.duration_bins.clear()
+    assert "site" not in second.groupby
+    assert second.duration_bins == DmoAggregator().duration_bins
+    assert second.duration_bins == DmoAggregator.PredefinedParameters.primary_multi_day["duration_bins"]
+
+
+def test_input_bin_name_and_custom_count(bouts):
+    data = bouts.assign(duration_bin="test")
+    assert DmoAggregator().aggregate(data).aggregated_data_["wb_all", "", "count"].item() == 4
+    result = DmoAggregator(
+        groupby="duration_bin",
+        aggregations=[CustomOperation("n_turns", lambda s: s.sum(min_count=1), ("count", "turns"))],
+    ).aggregate(data.assign(n_turns=float("nan")), expected_groups=pd.Index(["test"], name="duration_bin"))
+    assert pd.isna(result.aggregated_data_["wb_all", "turns", "count"].item())
+
+
+def test_object_numeric_with_missing_values():
+    data = pd.DataFrame(
+        {"duration_s": [10, 20], "walking_speed_mps": [1.0, pd.NA], "cadence_spm": [pd.NA, pd.NA]}
+    ).rename_axis("wb_id")
+    row = DmoAggregator().aggregate(data).aggregated_data_.iloc[0]
+    assert row["wb_all", "walking_speed_mps", "mean"] == 1
+    assert row["wb_all", "cadence_spm", "count"] == 0
+    assert pd.isna(row["wb_all", "cadence_spm", "mean"])

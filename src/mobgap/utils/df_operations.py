@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from tpcp.misc import iter_with_warning_error_context
 
-from mobgap.utils._groupby import normalize_expected_groups, reindex_expected_groups
+from mobgap.utils._groupby import group_index, normalize_expected_groups
 
 
 def _get_group_with_empty_fallback(
@@ -606,7 +606,7 @@ def _apply_grouped_aggregations(
     observed = grouped.size().index
     target = observed
     if expected_groups is not None:
-        target = reindex_expected_groups(pd.DataFrame(index=observed), expected_groups).index
+        target = group_index(observed, expected_groups)
     missing = target.difference(observed, sort=False)
     result = _grouped_reductions(df, grouped, named, target, missing)
     operations = [op for op in operations if available(op.identifier)]

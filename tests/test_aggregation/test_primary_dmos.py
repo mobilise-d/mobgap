@@ -117,7 +117,7 @@ class TestDmoAggregator:
         ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask, expected_groups=example_dmo_reference.index)
         for col, values in agg.aggregated_data_.items():
             if col[-1] in ("count", "sum"):
-                assert values.eq(0).all(), col
+                assert values.eq(0).fillna(False).all(), col
             else:
                 assert values.isna().all(), col
 
@@ -476,7 +476,7 @@ class TestDmoAggregator:
         expected = pd.Index([2, "b", 1, "a"], dtype="object", name="participant_id")
         agg = DmoAggregator(groupby=["participant_id"]).aggregate(empty_wb, expected_groups=expected)
         assert list(agg.aggregated_data_.index) == [2, "b", 1, "a"]
-        assert (agg.aggregated_data_["wb_all", "", "count"] == 0).all()
+        assert (agg.aggregated_data_["wb_all", "", "count"] == 0).fillna(False).all()
 
     def test_expected_groups_duration_only_empty_wb_dmos(self):
         empty_dur_only = pd.DataFrame(columns=["participant_id", "wb_id", "duration_s"])
@@ -485,7 +485,7 @@ class TestDmoAggregator:
         assert agg.aggregated_data_.index.equals(expected)
         for col, values in agg.aggregated_data_.items():
             if col[-1] in ("count", "sum"):
-                assert values.eq(0).all()
+                assert values.eq(0).fillna(False).all()
             else:
                 assert values.isna().all()
 

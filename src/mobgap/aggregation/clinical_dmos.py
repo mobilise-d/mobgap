@@ -1,6 +1,12 @@
 """Named selections of walking-bout outcomes.
 
-The original set describes the outcomes reported by the Mobilise-D R analysis.
+The original set follows the 26 outcome columns in the bundled Mobilise-D R
+reference table (``example_data/original_results/mobilised_aggregator/aggregation_test_reference.csv``).
+As in `Table 2 of the mobgap paper <https://doi.org/10.3390/s26134294>`__,
+it includes total turns and the number of bouts longer than 10 and up to 30 seconds.
+These two counts are absent from the 24 outcomes in
+`Table 3 of the aggregation recommendations <https://doi.org/10.1038/s41746-026-03222-z>`__.
+The weekly CVS export drops that bout count separately.
 The extended set adds mobgap's overlapping-turn count, duration-weighted turning
 percentage and two exploratory duration ranges. Inclusion in a set does not
 establish clinical validity for a particular population or use.
@@ -70,6 +76,8 @@ DMO_OUTCOME_SETS: Final = MappingProxyType(
 def select_dmo_outcomes(df: pd.DataFrame, outcomes: str | Sequence[Outcome]) -> pd.DataFrame:
     """Select available outcomes in input order by set name or explicit column tuples.
 
+    Use ``"mobilised_original"`` for the 26 original outcomes or ``"mobilised_extended"``
+    to add the two exploratory duration ranges and the extra turn summaries.
     Supply the three-level columns from DmoAggregator before flattening.
     Missing measures are skipped so partial recordings retain their available outcomes.
     """
