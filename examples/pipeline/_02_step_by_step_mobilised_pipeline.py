@@ -434,18 +434,16 @@ per_wb_params_mask.T
 #
 # This output together with the per-WB parameters would then normally be used in some aggregation step to calculate
 # single values per participant, day, or other grouping criteria.
-# Depending on the use-case, this aggregation can be performed withing the "per-recording" pipeline or as a separate
+# Depending on the use-case, this aggregation can be performed within the "per-recording" pipeline or as a separate
 # step after processing all recordings.
 #
-# Here, we perform it per recording and calculate a single values from all the WBs.
-# When aggregating across multiple recordings or days using ``groupby`` instead of ``primary_single_recording``,
+# Here, we perform it per recording and calculate a single value from all the WBs.
+# When aggregating across multiple recordings or days using ``groupby``,
 # ``expected_groups`` is required (see :ref:`mobilised_aggregator_example`) so processed groups with zero detected
 # walking bouts are preserved in the aggregated output.
 from mobgap.aggregation import DmoAggregator
 
-agg = DmoAggregator(
-    **DmoAggregator.PredefinedParameters.primary_single_recording
-)
+agg = DmoAggregator()
 agg_results = agg.aggregate(
     per_wb_params, wb_dmos_mask=per_wb_params_mask
 ).aggregated_data_

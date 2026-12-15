@@ -82,7 +82,7 @@ from mobgap.aggregation import DmoAggregator
 daily_weartime = ds.weartime_daily
 
 daily_agg = DmoAggregator(
-    **DmoAggregator.PredefinedParameters.primary_multi_day
+    groupby=["visit_type", "participant_id", "measurement_date"]
 )
 daily_agg.aggregate(
     data,

@@ -96,10 +96,9 @@ def get_default_sdmo_aggregations(columns: Sequence[str]) -> list[Aggregation]:
     return result
 
 
-def _preset(factory: Callable, *, multi_day: bool) -> MappingProxyType:
+def _preset(factory: Callable) -> MappingProxyType:
     return MappingProxyType(
         {
-            "groupby": ["visit_type", "participant_id", "measurement_date"] if multi_day else None,
             "unique_wb_id_column": "wb_id",
             "duration_bins": _BINS.copy(),
             "aggregations": factory,
@@ -205,9 +204,9 @@ def _normalize_summary(frame: pd.DataFrame, dtypes: dict) -> pd.DataFrame:
 class DmoAggregator(BaseAggregator):
     """Summarize each configured walking-bout outcome in each duration bin.
 
-    Choose ``primary_single_recording`` (default), ``primary_multi_day``,
-    ``secondary_single_recording`` or ``secondary_multi_day`` from ``PredefinedParameters``.
-    The multi-day presets group by visit, participant and measurement date.
+    Choose ``primary`` (default) or ``secondary`` from ``PredefinedParameters``.
+    Both treat the input as a single recording. To aggregate multiple recordings,
+    pass ``groupby`` to the constructor and ``expected_groups`` to ``aggregate``.
     Additional summaries and duration bins are exploratory. Use the selections in
     :mod:`mobgap.aggregation.clinical_dmos` to reproduce a particular outcome set.
 
@@ -247,25 +246,17 @@ class DmoAggregator(BaseAggregator):
 
     class PredefinedParameters:
         @classproperty
-        def primary_single_recording(cls) -> MappingProxyType:  # noqa: N805
-            return _preset(get_default_dmo_aggregations, multi_day=False)
+        def primary(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_dmo_aggregations)
 
         @classproperty
-        def primary_multi_day(cls) -> MappingProxyType:  # noqa: N805
-            return _preset(get_default_dmo_aggregations, multi_day=True)
+        def secondary(cls) -> MappingProxyType:  # noqa: N805
+            return _preset(get_default_sdmo_aggregations)
 
-        @classproperty
-        def secondary_single_recording(cls) -> MappingProxyType:  # noqa: N805
-            return _preset(get_default_sdmo_aggregations, multi_day=False)
-
-        @classproperty
-        def secondary_multi_day(cls) -> MappingProxyType:  # noqa: N805
-            return _preset(get_default_sdmo_aggregations, multi_day=True)
-
-    @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.primary_single_recording.items()})
+    @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.primary.items()})
     def __init__(
         self,
-        groupby: Sequence[str] | None,
+        groupby: Sequence[str] | None = None,
         *,
         unique_wb_id_column: str,
         duration_bins: list[DurationBin],

@@ -133,7 +133,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 "stride_selection": StrideSelection(),
                 "wba": WbAssembly(),
                 "dmo_thresholds": get_mobilised_dmo_thresholds(),
-                "dmo_aggregation": DmoAggregator(groupby=None),
+                "dmo_aggregation": DmoAggregator(),
                 "recommended_cohorts": ("HA", "COPD", "CHF"),
             }
         )
@@ -153,7 +153,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 "stride_selection": StrideSelection(),
                 "wba": WbAssembly(),
                 "dmo_thresholds": get_mobilised_dmo_thresholds(),
-                "dmo_aggregation": DmoAggregator(groupby=None),
+                "dmo_aggregation": DmoAggregator(),
                 "recommended_cohorts": ("PD", "MS", "PFF"),
             }
         )

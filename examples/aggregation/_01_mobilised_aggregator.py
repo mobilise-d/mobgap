@@ -71,7 +71,9 @@ expected_groups = pd.MultiIndex.from_tuples(
     [("T1", 12345, "2023-01-01")],
     names=["visit_type", "participant_id", "measurement_date"],
 )
-agg = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+agg = DmoAggregator(
+    groupby=["visit_type", "participant_id", "measurement_date"]
+)
 agg.aggregate(data, wb_dmos_mask=data_mask, expected_groups=expected_groups)
 
 # %%

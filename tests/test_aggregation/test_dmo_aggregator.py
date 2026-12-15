@@ -84,15 +84,16 @@ def test_custom_factory_and_bins(bouts):
 
 @pytest.mark.parametrize("kind", ["primary", "secondary"])
 def test_grouped(bouts, kind):
-    params = getattr(DmoAggregator.PredefinedParameters, f"{kind}_multi_day")
+    params = getattr(DmoAggregator.PredefinedParameters, kind)
+    groups = ["visit_type", "participant_id", "measurement_date"]
     data = bouts.assign(visit_type="T1", participant_id="p", measurement_date=1)
-    expected = pd.MultiIndex.from_tuples([("T1", "p", 2)], names=params["groupby"])
-    result = DmoAggregator(**params).aggregate(data, expected_groups=expected).aggregated_data_
+    expected = pd.MultiIndex.from_tuples([("T1", "p", 2)], names=groups)
+    result = DmoAggregator(groupby=groups, **params).aggregate(data, expected_groups=expected).aggregated_data_
     assert result.index.tolist() == [("T1", "p", 1), ("T1", "p", 2)]
     assert result["wb_all", "", "count"].tolist() == [4, 0]
     assert pd.isna(result["wb_60", "walking_speed_mps", "mean"].iloc[1])
     assert (("wb_all", "extra", "mean") in result) == (kind == "secondary")
-    empty = DmoAggregator(**params).aggregate(data.iloc[:0], expected_groups=expected).aggregated_data_
+    empty = DmoAggregator(groupby=groups, **params).aggregate(data.iloc[:0], expected_groups=expected).aggregated_data_
     pd.testing.assert_frame_equal(empty, result.iloc[1:], check_dtype=False)
 
 
@@ -124,7 +125,7 @@ def test_cvs_measurement_mask_preserves_metadata():
     ds = MobilisedCvsDmoDataset(folder / "cvs-T1-test_data.csv", folder / "cvs-T1-test_data_mapping.csv")
     data = ds.data
     expected = data.index.droplevel("wb_id").unique()
-    agg = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+    agg = DmoAggregator(groupby=expected.names)
     result = agg.aggregate(data, wb_dmos_mask=ds.data_mask, expected_groups=expected).aggregated_data_
     legacy = result.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)
     assert legacy.index.equals(expected.sort_values())
@@ -132,14 +133,16 @@ def test_cvs_measurement_mask_preserves_metadata():
     assert agg.filtered_wb_dmos_["site"].notna().any()
 
 
-def test_presets_are_independent():
-    first = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
-    second = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
-    first.groupby.append("site")
+@pytest.mark.parametrize("kind", ["primary", "secondary"])
+def test_presets_leave_grouping_to_the_caller(bouts, kind):
+    params = getattr(DmoAggregator.PredefinedParameters, kind)
+    first = DmoAggregator(**params)
+    second = DmoAggregator(**getattr(DmoAggregator.PredefinedParameters, kind))
     first.duration_bins.clear()
-    assert "site" not in second.groupby
     assert second.duration_bins == DmoAggregator().duration_bins
-    assert second.duration_bins == DmoAggregator.PredefinedParameters.primary_multi_day["duration_bins"]
+    assert second.groupby is None
+    data = bouts.assign(day=[1, 1, 2, 2])
+    assert second.aggregate(data).aggregated_data_["wb_all", "", "count"].tolist() == [4]
 
 
 def test_input_bin_name_and_custom_count(bouts):

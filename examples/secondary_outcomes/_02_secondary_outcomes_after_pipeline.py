@@ -155,7 +155,7 @@ per_wb_parameters
 from mobgap.aggregation import DmoAggregator
 
 wb_sdmos = per_wb_parameters[["duration_s", *sdmos.columns]]
-defaults = DmoAggregator.PredefinedParameters.secondary_single_recording
+defaults = DmoAggregator.PredefinedParameters.secondary
 aggregated_sdmos = (
     DmoAggregator(**defaults).aggregate(wb_sdmos).aggregated_data_
 )

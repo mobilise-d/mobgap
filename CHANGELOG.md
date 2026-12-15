@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Replace `MobilisedAggregator` with `DmoAggregator`. The Mobilise-D pipelines return three column levels
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
-  Use `primary_single_recording` or `primary_multi_day` from `DmoAggregator.PredefinedParameters`.
+  Choose `primary` (default) or `secondary` from `DmoAggregator.PredefinedParameters`. Both assume a single
+  recording. Pass `groupby` explicitly to summarize separate recordings or days.
   Walking time is in seconds. Use `df.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)`
   for the complete original outcome set with short names and walking time in minutes.
   Use `df.pipe(flatten_multiindex)` for flat descriptive labels with explicit statistic names.
@@ -116,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`groupby=None` continues to work with `expected_groups=None`).
   Processed groups with zero detected walking bouts (including when `wb_dmos` has zero rows) now remain present in
   `aggregated_data_` with `0` for count and sum columns and `NaN`/`<NA>` for gait-quality metrics. Existing callers
-  using `groupby` (including `DmoAggregator.PredefinedParameters.primary_multi_day`) must pass `expected_groups`
+  using `groupby` must pass `expected_groups`
   containing all processed, eligible groups (for example, `daily_weartime.index` or
   `pd.MultiIndex.from_frame(metadata[groupby])`); to reproduce the previous observed-groups-only behavior, pass
   `expected_groups=wb_dmos.index.droplevel(unique_wb_id_column)` (or `wb_dmos.reset_index().set_index(groupby).index`).

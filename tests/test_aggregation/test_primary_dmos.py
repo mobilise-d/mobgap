@@ -11,6 +11,8 @@ from mobgap.aggregation.base import BaseAggregator, base_aggregator_docfiller
 from mobgap.aggregation.clinical_dmos import select_dmo_outcomes, to_legacy_mobilised_format
 from mobgap.utils.df_operations import flatten_multiindex
 
+DAILY_GROUPS = ("visit_type", "participant_id", "measurement_date")
+
 DATA_PATH = PROJECT_ROOT / "example_data/original_results/mobilised_aggregator"
 
 
@@ -50,16 +52,14 @@ class TestDmoAggregator:
         reference["walkdur_all_sum"] *= 60  # 10.7.2025: we decided to change the reference data to use minutes instead
         # of hours
 
-        agg = DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day).aggregate(
-            data, expected_groups=reference.index
-        )
+        agg = DmoAggregator(groupby=DAILY_GROUPS).aggregate(data, expected_groups=reference.index)
         output = (
             agg.aggregated_data_.pipe(select_dmo_outcomes, "mobilised_original")
             .pipe(to_legacy_mobilised_format)
             .sort_index(axis=1)
         )
         partial = (
-            DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day)
+            DmoAggregator(groupby=DAILY_GROUPS)
             .aggregate(data.drop(columns=["n_turns", "n_raw_initial_contacts"]), expected_groups=reference.index)
             .aggregated_data_
         )
@@ -113,7 +113,7 @@ class TestDmoAggregator:
         # If all durations are false, all data should be dropped
         dummy_dmo_data_mask.loc[:, "duration_s"] = False
         agg = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.primary_multi_day,
+            groupby=DAILY_GROUPS,
         ).aggregate(data, wb_dmos_mask=dummy_dmo_data_mask, expected_groups=example_dmo_reference.index)
         for col, values in agg.aggregated_data_.items():
             if col[-1] in ("count", "sum"):
@@ -124,14 +124,12 @@ class TestDmoAggregator:
     def test_raise_error_on_wrong_groupby(self, example_dmo_data):
         expected_groups = pd.MultiIndex.from_tuples([("a", "b", "c")], names=["do", "not", "exist"])
         with pytest.raises(ValueError, match="groupby columns"):
-            DmoAggregator(
-                **{**DmoAggregator.PredefinedParameters.primary_multi_day, "groupby": ["do", "not", "exist"]}
-            ).aggregate(example_dmo_data, expected_groups=expected_groups)
+            DmoAggregator(groupby=["do", "not", "exist"]).aggregate(example_dmo_data, expected_groups=expected_groups)
 
     def test_raise_error_on_wrong_data_mask(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
         with pytest.raises(ValueError, match="wb_dmos_mask"):
             DmoAggregator(
-                **DmoAggregator.PredefinedParameters.primary_multi_day,
+                groupby=DAILY_GROUPS,
             ).aggregate(
                 example_dmo_data,
                 wb_dmos_mask=dummy_dmo_data_mask.iloc[:10],
@@ -141,7 +139,7 @@ class TestDmoAggregator:
     def test_raise_warning_on_missing_duration_column(self, example_dmo_data, example_dmo_reference):
         with pytest.warns(UserWarning):
             DmoAggregator(
-                **DmoAggregator.PredefinedParameters.primary_multi_day,
+                groupby=DAILY_GROUPS,
             ).aggregate(example_dmo_data.drop(columns=["duration_s"]), expected_groups=example_dmo_reference.index)
 
     def test_input_not_modified(self, example_dmo_data, dummy_dmo_data_mask, example_dmo_reference):
@@ -149,7 +147,7 @@ class TestDmoAggregator:
         data_mask = dummy_dmo_data_mask.copy()
         expected_groups = example_dmo_reference.index.copy()
         agg = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.primary_multi_day,
+            groupby=DAILY_GROUPS,
         ).aggregate(data, wb_dmos_mask=data_mask, expected_groups=expected_groups)
         # check that no rows were dropped
         assert data.shape == agg.filtered_wb_dmos_.shape
@@ -164,10 +162,10 @@ class TestDmoAggregator:
         data_mask_wit_nan = data_mask.copy().replace(True, np.nan).infer_objects()
 
         agg_with_nan = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.primary_multi_day,
+            groupby=DAILY_GROUPS,
         ).aggregate(data, wb_dmos_mask=data_mask_wit_nan, expected_groups=example_dmo_reference.index)
         agg_without_nan = DmoAggregator(
-            **DmoAggregator.PredefinedParameters.primary_multi_day,
+            groupby=DAILY_GROUPS,
         ).aggregate(data, wb_dmos_mask=data_mask, expected_groups=example_dmo_reference.index)
 
         assert_frame_equal(agg_with_nan.aggregated_data_, agg_without_nan.aggregated_data_)
@@ -175,9 +173,7 @@ class TestDmoAggregator:
     def test_no_grouping(self, example_dmo_data, dummy_dmo_data_mask):
         data = example_dmo_data.copy()
         data_mask = dummy_dmo_data_mask.copy()
-        agg = DmoAggregator(**(DmoAggregator.PredefinedParameters.primary_multi_day | dict(groupby=None))).aggregate(
-            data, wb_dmos_mask=data_mask
-        )
+        agg = DmoAggregator().aggregate(data, wb_dmos_mask=data_mask)
 
         assert len(agg.aggregated_data_) == 1
         assert agg.aggregated_data_.index[0] == "all_wbs"
@@ -189,7 +185,7 @@ class TestDmoAggregator:
         mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
         mask.loc[:, "duration_s"] = False
 
-        params = DmoAggregator.PredefinedParameters.primary_multi_day
+        params = {"groupby": DAILY_GROUPS}
         masked_agg = DmoAggregator(**params).aggregate(
             data, wb_dmos_mask=mask, expected_groups=example_dmo_reference.index
         )
@@ -233,7 +229,7 @@ class TestDmoAggregator:
         mask = dummy_dmo_data_mask.rename(columns={"n_steps": "n_raw_initial_contacts"}).copy()
         mask.loc[:, "duration_s"] = False
 
-        params = DmoAggregator.PredefinedParameters.primary_multi_day
+        params = {"groupby": DAILY_GROUPS}
         masked_row = (
             DmoAggregator(**params)
             .aggregate(data, wb_dmos_mask=mask, expected_groups=example_dmo_reference.index)
@@ -289,7 +285,7 @@ class TestDmoAggregator:
 
     def test_expected_groups_union_deduplication_and_empty_expected(self, example_dmo_data):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"})
-        params = DmoAggregator.PredefinedParameters.primary_multi_day
+        params = {"groupby": DAILY_GROUPS}
 
         # Expected groups containing only a new group (observed group must still be kept) + duplicates
         expected_with_dups = pd.MultiIndex.from_arrays(
@@ -316,7 +312,7 @@ class TestDmoAggregator:
 
     def test_expected_groups_partial_columns_without_duration(self, example_dmo_data):
         data = example_dmo_data.rename(columns={"n_steps": "n_raw_initial_contacts"}).drop(columns=["duration_s"])
-        params = DmoAggregator.PredefinedParameters.primary_multi_day
+        params = {"groupby": DAILY_GROUPS}
         expected_groups = pd.MultiIndex.from_arrays(
             [
                 pd.Index(["T1", "T1"], dtype="string"),
@@ -369,9 +365,7 @@ class TestDmoAggregator:
     )
     def test_expected_groups_raises_on_mismatched_names(self, example_dmo_data, bad_expected_groups):
         with pytest.raises(ValueError, match="index level names"):
-            DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day).aggregate(
-                example_dmo_data, expected_groups=bad_expected_groups
-            )
+            DmoAggregator(groupby=DAILY_GROUPS).aggregate(example_dmo_data, expected_groups=bad_expected_groups)
 
     @pytest.mark.parametrize(
         "invalid_expected_groups",
@@ -382,9 +376,7 @@ class TestDmoAggregator:
     )
     def test_expected_groups_raises_on_invalid_type(self, example_dmo_data, invalid_expected_groups):
         with pytest.raises(TypeError, match="expected_groups"):
-            DmoAggregator(**DmoAggregator.PredefinedParameters.primary_multi_day).aggregate(
-                example_dmo_data, expected_groups=invalid_expected_groups
-            )
+            DmoAggregator(groupby=DAILY_GROUPS).aggregate(example_dmo_data, expected_groups=invalid_expected_groups)
 
     @pytest.mark.parametrize(
         ("groupby", "expected_groups"),

@@ -193,12 +193,7 @@ processed_days = pd.MultiIndex.from_tuples(
     per_day_wb_results.keys(),
     names=["participant_id", "recording_day"],
 )
-aggregator = DmoAggregator(
-    **(
-        DmoAggregator.PredefinedParameters.primary_multi_day
-        | {"groupby": ["participant_id", "recording_day"]}
-    )
-)
+aggregator = DmoAggregator(groupby=["participant_id", "recording_day"])
 daily_dmos = aggregator.aggregate(
     wb_dmos,
     wb_dmos_mask=data_mask,
