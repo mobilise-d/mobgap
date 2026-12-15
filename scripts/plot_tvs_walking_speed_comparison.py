@@ -17,8 +17,8 @@ validation repository on GitHub (v1.2.0).
 
 Usage
 -----
-    python scripts/TVS_WalkingSpeed_vsOriginal.py
-    python scripts/TVS_WalkingSpeed_vsOriginal.py --output-dir ./results
+    python scripts/plot_tvs_walking_speed_comparison.py
+    python scripts/plot_tvs_walking_speed_comparison.py --output-dir ./results
 
 Writes ``figure_walking_speed_vs_matlab.png`` to the chosen output directory.
 

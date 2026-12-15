@@ -4,7 +4,11 @@ BenMansour L/R Classifier
 
 :class:`~mobgap.laterality.LrcBenMansour` uses just the mediolateral acceleration
 to tell left and right foot contacts apart. It assigns each initial contact to
-a foot based on the sign of the derivative of ``acc_ml``.
+a foot based on the sign of the derivative of ``acc_ml``. Its output should be
+comparable to the machine-learning classifier
+:class:`~mobgap.laterality.LrcUllrich`, and because it uses accelerometer data
+only, it lets you run more parts of the full analysis pipeline when no
+gyroscope is available.
 
 We'll use the initial contacts recorded by INDIP during a simulated daily-living
 trial from the MS cohort. This lets us compare each predicted ``lr_label``

@@ -186,7 +186,8 @@ class ReorientationMethodDM(BaseReorientationCorrector):
     - The sensor axes of your data follow the expected directions under correct mounting (x: IS, y: ML, z: PA).
     - The sensor is mounted with one of its large flat surfaces against the body, not edge-on.
     - For the data segments where the algorithm is applied, the participant is in an upright posture and is walking
-      the majority of the time.
+      forward the majority of the time (forward walking is needed to resolve the PA direction and detect front-back
+      flips).
       Extremely hunched postures, non-walking activities, or extremely pathological gait patterns might cause the
       algorithm to fail.
       However, most other steps of the mobgap pipeline are also likely to fail on such data.

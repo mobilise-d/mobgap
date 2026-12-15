@@ -68,7 +68,9 @@ class BaseReorientationCorrector(Algorithm):
     Reorientation runs per gait sequence rather than on the full recording because:
 
     1. Mobilise-D DMOs are calculated within walking bouts, so reorienting non-walking segments is unnecessary.
-    2. Reorientation needs an upright walking posture as a physical reference when mounting orientation is unknown.
+    2. Reorientation needs a known physical reference when mounting orientation is unknown: an upright posture to
+       identify the gravity axis, and predominantly forward walking movement to determine walking direction and detect
+       front-back flips.
 
     :class:`~mobgap.gait_sequences.GsdIonescu` is orientation-independent, and
     :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical axis on sensor-frame input when the
