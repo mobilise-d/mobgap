@@ -54,7 +54,7 @@ class TestDmoAggregator:
 
         agg = DmoAggregator(groupby=DAILY_GROUPS).aggregate(data, expected_groups=reference.index)
         output = (
-            agg.aggregated_data_.pipe(select_dmo_outcomes, "mobilised_original")
+            agg.aggregated_data_.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study")
             .pipe(to_legacy_mobilised_format)
             .sort_index(axis=1)
         )

@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`duration_bin`, `measure`, `aggregation`) and report the configured summaries for every duration bin.
   Choose `primary_outcomes` (default) or `sensor_based_outcomes` from `DmoAggregator.PredefinedParameters`.
   Both assume a single recording. Pass `groupby` explicitly to summarize separate recordings or days.
-  Walking time is in seconds. Use `df.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)`
+  Walking time is in seconds. Use
+  `df.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study").pipe(to_legacy_mobilised_format)`
   for the complete original outcome set with short names and walking time in minutes.
   Use `df.pipe(flatten_multiindex)` for flat descriptive labels with explicit statistic names.
   An empty recording returns one row with zero counts and totals and missing gait-quality summaries.
@@ -29,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/pull/301)
 
 - Use `DmoAggregator` to summarize primary or sensor-based outcomes for a single recording or multiple days.
-  In `mobgap.clinical_dmos`, use `select_dmo_outcomes` to select the original or extended Mobilise-D outcomes.
+  Use `select_dmo_outcomes` in `mobgap.clinical_dmos` to select the 26 outcomes from the Mobilise-D
+  Clinical Validation Study reference table.
   Convert the complete original selection to short column names and walking time in minutes with
   `to_legacy_mobilised_format`.
   (https://github.com/mobilise-d/mobgap/pull/301)

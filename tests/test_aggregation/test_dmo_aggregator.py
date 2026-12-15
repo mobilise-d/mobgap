@@ -51,19 +51,21 @@ def test_primary(bouts):
     assert "extra" not in result.columns.get_level_values("measure")
 
 
-def test_select_original_and_convert(bouts):
+def test_select_clinical_validation_study_and_convert(bouts):
     result = DmoAggregator().aggregate(bouts).aggregated_data_
-    selected = result.pipe(select_dmo_outcomes, "mobilised_original")
-    assert set(selected.columns) == set(DMO_OUTCOME_SETS["mobilised_original"])
+    selected = result.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study")
+    assert set(selected.columns) == set(DMO_OUTCOME_SETS["mobilised_clinical_validation_study"])
     assert len(selected.columns) == 26
     assert ("wb_0_10", "", "count") not in selected
-    assert ("wb_30_60", "", "count") in result.pipe(select_dmo_outcomes, "mobilised_extended")
+    assert list(DMO_OUTCOME_SETS) == ["mobilised_clinical_validation_study"]
+    custom = [("wb_30_60", "", "count")]
+    assert result.pipe(select_dmo_outcomes, custom).columns.tolist() == custom
     legacy = selected.iloc[:, ::-1].pipe(to_legacy_mobilised_format)
     assert legacy["walkdur_all_sum"].item() == pytest.approx(200 / 60)
     assert legacy["wbdur_all_avg"].item() == 45
     assert legacy["ws_30_avg"].item() == 3.5
     for invalid in [result, selected.iloc[:, 1:], pd.concat([selected, selected.iloc[:, :1]], axis=1)]:
-        with pytest.raises(ValueError, match="mobilised_original"):
+        with pytest.raises(ValueError, match="mobilised_clinical_validation_study"):
             to_legacy_mobilised_format(invalid)
 
 
@@ -127,7 +129,7 @@ def test_cvs_measurement_mask_preserves_metadata():
     expected = data.index.droplevel("wb_id").unique()
     agg = DmoAggregator(groupby=expected.names)
     result = agg.aggregate(data, wb_dmos_mask=ds.data_mask, expected_groups=expected).aggregated_data_
-    legacy = result.pipe(select_dmo_outcomes, "mobilised_original").pipe(to_legacy_mobilised_format)
+    legacy = result.pipe(select_dmo_outcomes, "mobilised_clinical_validation_study").pipe(to_legacy_mobilised_format)
     assert legacy.index.equals(expected.sort_values())
     assert legacy.shape[1] == 26
     assert agg.filtered_wb_dmos_["site"].notna().any()

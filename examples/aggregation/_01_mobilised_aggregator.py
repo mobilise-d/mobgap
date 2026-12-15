@@ -107,14 +107,15 @@ agg_data
 # summary and duration bin. Choose outcomes appropriate for your population
 # and research question.
 #
-# :data:`~mobgap.clinical_dmos.DMO_OUTCOME_SETS` provides two selections.
-# ``mobilised_original`` selects the 26 outcomes in the Mobilise-D R reference
-# table. ``mobilised_extended`` adds two turn summaries and selected outcomes
-# for two exploratory duration ranges. Apply the selection to the original
-# three-level columns, before flattening them.
+# :data:`~mobgap.clinical_dmos.DMO_OUTCOME_SETS` provides one named selection.
+# ``mobilised_clinical_validation_study`` selects the 26 outcomes in the Mobilise-D
+# Clinical Validation Study (CVS) reference table. Apply the selection to
+# the three-level columns before flattening them.
 from mobgap.clinical_dmos import select_dmo_outcomes
 
-original = agg_data.pipe(select_dmo_outcomes, "mobilised_original")
+original = agg_data.pipe(
+    select_dmo_outcomes, "mobilised_clinical_validation_study"
+)
 original.T
 
 # %%

@@ -103,7 +103,7 @@ from mobgap.clinical_dmos import (
 )
 
 agg_values = daily_agg.aggregated_data_.pipe(
-    select_dmo_outcomes, "mobilised_original"
+    select_dmo_outcomes, "mobilised_clinical_validation_study"
 ).pipe(to_legacy_mobilised_format)
 agg_values[["strlen_1030_avg", "strlen_30_avg"]] *= 100
 agg_values = agg_values.round(3)
