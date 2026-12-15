@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ``MobilisedAggregator`` reports counts, mean walking speed and mean stride length for bouts up to 10 seconds
+  and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
+  these exploratory groups cover each bout once. (https://github.com/mobilise-d/mobgap/pull/298)
+
 - With turn detection enabled, the Mobilise-D pipelines report fully contained turns (`n_turns`), turns with
   positive overlap (`n_overlapping_turns`), and the percentage of each walking bout spent turning
   (`turning_percentage`). The aggregator sums both counts and reports the percentage of total walking time

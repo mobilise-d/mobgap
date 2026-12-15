@@ -455,6 +455,13 @@ agg_results.T
 
 
 # %%
+# The groups up to 10 seconds and over 30 and up to 60 seconds help us explore
+# how outcomes vary with WB duration. The original Mobilise-D studies did
+# not use these groups, and they have not been validated for deriving
+# clinically relevant outcomes. See :ref:`mobilised_aggregator_example`
+# for how to select groups that count each WB once.
+
+# %%
 # Running as a single pipeline
 # ----------------------------
 # The steps that are shown above, are exactly the steps that are performed in the Mobilise-D pipeline.

@@ -111,56 +111,69 @@ agg_with_zero_wb_day = agg.reset().aggregate(
 agg_with_zero_wb_day.aggregated_data_
 
 # %%
-# .. warning:: To exactly match the expected output of the original Mobilise-D R-Script, the two stride length
-#              parameters would need to be converted to cm and all values rounded to 3 decimals.
-#              This is not done in the Python implementation to be consistent with the units across the entire package.
+# Comparing duration groups
+# -------------------------
+# The aggregator reports different measures depending on WB duration.
+# For example, we count even very short bouts when describing how much
+# someone walks. For walking speed, the `Mobilise-D technical validation
+# <https://doi.org/10.1038/s41598-024-51766-5>`__ found smaller estimation
+# errors for longer bouts.
 #
-# Comparison with R aggregation script
-# ------------------------------------
-# The outputs of this aggregation algorithm are analogous to the outputs of the original Mobilise-D R-Script, using
-# the same duration filters and aggregation metrics.
-# However, there can be small differences in the second/third decimal place range in the results. This is due to
-# different outputs of the quantile function in Python and R.
-# Furthermore, the parameter "strlen_30_var" is converted to cm for consistency, while it is in m in the original
-# R-Script.
-# By grouping the data by participant and day, the results the Daily Aggregations of the original R-Script are
-# retrieved.
-# To get the Weekly Aggregations, the Daily results are averaged over all recording days per participant and rounded
-# depending on the aggregation metric. Obviously, in this example, the results are identical to the Daily Aggregations,
-# as there is only data from one day contained.
+# If you want to compare your results with the `original Mobilise-D analysis
+# <https://doi.org/10.1007/s41999-025-01391-w>`__, use the following groups.
+#
+# - All WBs (``wb_all``)
+# - WBs longer than 10 and up to 30 seconds (``wb_10_30``)
+# - WBs longer than 10 seconds (``wb_10``)
+# - WBs longer than 30 seconds (``wb_30``)
+# - WBs longer than 60 seconds (``wb_60``)
+#
+# These groups overlap. If we want a complete breakdown of how many bouts
+# fall into each duration range, we need two more groups. For completeness,
+# mobgap also reports WBs up to 10 seconds (``wb_0_10``) and WBs longer
+# than 30 and up to 60 seconds (``wb_30_60``). These additional groups
+# have not been validated for deriving clinically relevant outcomes.
+#
+# Let's select four groups so that each WB contributes to exactly one count.
+counts = agg_data[
+    ["wb_0_10__count", "wb_10_30__count", "wb_30_60__count", "wb_60__count"]
+]
+counts.T
+
+# %%
+# The counts add up to the total number of WBs. Including the groups for
+# WBs longer than 10 or 30 seconds as well would count some bouts twice.
+counts.sum(axis=1) == agg_data["wb_all__count"]
+
+# %%
+# Comparison with the R aggregation script
+# ----------------------------------------
+# To compare our results with the original Mobilise-D R script, we first
+# leave out the two additional duration groups. We keep the full daily
+# results in ``agg_data`` for our own analyses.
+extra_groups = ("wb_0_10__", "wb_30_60__")
+daily_for_comparison = agg_data.loc[
+    :, ~agg_data.columns.str.startswith(extra_groups)
+]
+
+# %%
+# For the weekly summary, we average the daily values for each participant.
+# Our example only covers one day, so we can see the effect of rounding
+# directly. We round counts to whole numbers and other measures to three
+# decimal places.
 weekly_agg = (
-    agg.aggregated_data_.groupby("participant_id")
+    daily_for_comparison.groupby("participant_id")
     .mean(numeric_only=True)
     .reset_index()
 )
-round_to_int_original_cols = [
-    "wbsteps_all_sum",
-    "turns_all_sum",
-    "wb_all_sum",
-    "wb_10_sum",
-    "wb_30_sum",
-    "wb_60_sum",
-]
-round_to_int_new_cols = [
-    "wb_all__n_raw_initial_contacts__sum",
-    "wb_all__n_turns__sum",
-    "wb_all__count",
-    "wb_10__count",
-    "wb_30__count",
-    "wb_60__count",
-]
-
-round_to_int = (
-    round_to_int_original_cols
-    if agg.use_original_names
-    else round_to_int_new_cols
-)
-
-round_to_three_decimals = weekly_agg.columns[
-    ~weekly_agg.columns.isin(round_to_int)
-]
-weekly_agg[round_to_int] = weekly_agg[round_to_int].round()
-weekly_agg[round_to_three_decimals] = weekly_agg[round_to_three_decimals].round(
-    3
-)
+count_columns = weekly_agg.columns.str.endswith(("__count", "__sum"))
+weekly_agg.loc[:, count_columns] = weekly_agg.loc[:, count_columns].round()
+weekly_agg = weekly_agg.round(3)
 weekly_agg
+
+# %%
+# We've kept the mobgap units here. The R reference file shipped with this
+# example reports mean stride lengths in centimeters and total walking time
+# in hours. If you compare the values directly, make sure you also apply
+# the same validity mask on both sides. Quantiles can differ slightly
+# between Python and R.

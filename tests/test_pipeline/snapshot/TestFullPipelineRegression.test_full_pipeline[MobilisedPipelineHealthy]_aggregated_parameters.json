@@ -125,6 +125,32 @@
                 "name":"wb_60__count",
                 "type":"integer",
                 "extDtype":"Int64"
+            },
+            {
+                "name":"wb_0_10__count",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"wb_0_10__walking_speed_mps__avg",
+                "type":"number"
+            },
+            {
+                "name":"wb_0_10__stride_length_m__avg",
+                "type":"number"
+            },
+            {
+                "name":"wb_30_60__count",
+                "type":"integer",
+                "extDtype":"Int64"
+            },
+            {
+                "name":"wb_30_60__walking_speed_mps__avg",
+                "type":"number"
+            },
+            {
+                "name":"wb_30_60__stride_length_m__avg",
+                "type":"number"
             }
         ],
         "primaryKey":[
@@ -162,7 +188,13 @@
             "wb_30__cadence_spm__p90":93.9790221529,
             "wb_30__walking_speed_mps__var":null,
             "wb_30__stride_length_m__var":null,
-            "wb_60__count":0
+            "wb_60__count":0,
+            "wb_0_10__count":0,
+            "wb_0_10__walking_speed_mps__avg":null,
+            "wb_0_10__stride_length_m__avg":null,
+            "wb_30_60__count":1,
+            "wb_30_60__walking_speed_mps__avg":0.5789619291,
+            "wb_30_60__stride_length_m__avg":0.7303686915
         }
     ]
 }
