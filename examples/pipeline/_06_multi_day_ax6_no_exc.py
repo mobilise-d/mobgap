@@ -27,10 +27,10 @@ identify waking hours.
 
 .. note::
    To run this example, install MobGap with ``pip install 'mobgap[weartime]'``
-   and supply a CWA file with accelerometer and gyroscope data. The SUSTAIN
-   wear-time model used below requires 100 Hz. The AX6 loader preserves the
-   recording's sampling rate. For other rates, choose a compatible detector
-   or resample the wear-time input explicitly, keeping local timestamps.
+   and supply a CWA file with accelerometer and gyroscope data sampled at
+   **100 Hz**. This is the expected sampling rate for the Mobilise-D
+   pipeline. The pretrained SUSTAIN wear-time model requires this rate
+   and rejects other rates. The AX6 loader preserves the recording's rate.
    We don't bundle a week of data, so the documentation build skips this example.
 
 Split the recording at local midnight
@@ -96,9 +96,11 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # correct mounting. The gait pipeline's optional correction only applies
 # within gait sequences and does not change the wear detector's input.
 #
-# If the mounting was incorrect, correct the affected intervals in the
-# full-day signal before estimating wear, or use independent wear-time
-# measurements to populate the daily wear totals in ``process_day``.
+# For a known, fixed right-angle mounting error, use
+# :func:`~mobgap.utils.rotations.flip_dataset` to correct the entire signal
+# before both steps and leave automatic reorientation off. If the mounting
+# changes and you can't align the full day, use independent wear-time
+# measurements for the daily wear totals in ``process_day``.
 #
 # If the sensor was fixed in place and you know it was worn throughout
 # the recording, replace the XGBoost import and detector with the commented
@@ -374,8 +376,11 @@ results.daily.loc[:, counts] = results.daily.loc[:, counts].fillna(0)
 # Average valid days over the week
 # --------------------------------
 # We'll require at least 12 hours of wear during the default 07:00–22:00
-# local waking window on at least three days. Each valid day has equal
-# weight. For example, the weekly walking duration is the mean number of
+# local waking window on at least three days. This example includes days
+# with exactly 12 hours. Use ``> 12`` to match the stricter threshold in
+# the Mobilise-D Clinical Validation Study (CVS) export.
+#
+# Each valid day has equal weight. Weekly walking duration is the mean number of
 # seconds walked per valid day. A day without walking contributes zero
 # duration, while missing gait-quality values are skipped in the mean.
 from mobgap.clinical_dmos import select_dmo_outcomes
@@ -402,9 +407,13 @@ if len(valid_days) < 3:
     weekly = weekly.iloc[:0]
 
 # %%
-# Select the 26 primary digital mobility outcomes (DMOs) from the
-# Mobilise-D Clinical Validation Study while the columns still identify
-# the duration bin, measure and statistic.
+# Select the 26 digital mobility outcomes (DMOs) in the CVS reference
+# table while the columns still identify the duration bin, measure and
+# statistic. In addition to the 24 outcomes in the `aggregation recommendations
+# <https://doi.org/10.1038/s41746-026-03222-z>`_, the table includes the
+# count of bouts over 10 and up to 30 seconds and the total number of turns
+# fully contained in bouts. The ``turn_all`` summaries include all detected
+# turns in gait sequences. See the :ref:`mobilised_turn_validation` note.
 # The same selection works on the daily and weekly tables.
 outcome_set = "mobilised_clinical_validation_study"
 daily_primary = select_dmo_outcomes(results.daily, outcome_set)
