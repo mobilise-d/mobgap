@@ -9,6 +9,8 @@ import numpy as np
 import pandas as pd
 from tpcp.misc import iter_with_warning_error_context
 
+from mobgap.utils._groupby import normalize_expected_groups, reindex_expected_groups
+
 
 def _get_group_with_empty_fallback(
     group: pd.core.groupby.DataFrameGroupBy, original_df: pd.DataFrame, name: Any
@@ -448,6 +450,7 @@ def apply_aggregations(
     ],
     *,
     groupby: Union[str, Sequence[str], None] = None,
+    expected_groups: Union[pd.Index, None] = None,
     missing_columns: Literal["raise", "ignore", "warn"] = "warn",
 ) -> Union[pd.Series, pd.DataFrame]:
     """Aggregate one or more columns of a DataFrame, optionally within groups.
@@ -485,7 +488,13 @@ def apply_aggregations(
         Column or index level names to group by. Each operation receives only the rows of its group.
         With ``identifier=None``, a custom operation receives all columns, including any grouping columns.
         Groups follow pandas defaults for sorting and excluding missing group keys.
-        With ``None``, aggregate the entire DataFrame.
+        With ``None``, aggregate the entire DataFrame. Grouped sums are missing
+        when the group has rows but all values are missing.
+    expected_groups
+        Optional Index or MultiIndex with names matching ``groupby``. Keep observed
+        groups and include expected groups without rows. Absent groups get zero
+        for count, size, nunique and sum. Other named summaries are missing.
+        Callables receive empty inputs for absent groups.
     missing_columns
         How to handle missing columns specified in the aggregations.
 
@@ -504,7 +513,16 @@ def apply_aggregations(
     """
     manual_aggregations, agg_aggregations = _collect_manual_and_agg_aggregations(aggregations)
     if groupby is not None:
-        return _apply_grouped_aggregations(df, groupby, agg_aggregations, manual_aggregations, missing_columns)
+        return _apply_grouped_aggregations(
+            df,
+            groupby,
+            agg_aggregations,
+            manual_aggregations,
+            missing_columns=missing_columns,
+            expected_groups=expected_groups,
+        )
+    if expected_groups is not None:
+        raise ValueError("expected_groups requires groupby.")
 
     # apply built-in aggregations
     agg_aggregation_results = []
@@ -558,9 +576,14 @@ def _apply_grouped_aggregations(
     groupby: Union[str, Sequence[str]],
     reductions: dict[Union[str, tuple[str, ...]], list[Union[str, Callable]]],
     operations: list[CustomOperation],
+    *,
     missing_columns: Literal["raise", "ignore", "warn"],
+    expected_groups: Union[pd.Index, None],
 ) -> pd.DataFrame:
-    grouped = df.groupby(_grouping_keys(df, groupby), observed=True)
+    keys = _grouping_keys(df, groupby)
+    if expected_groups is not None:
+        expected_groups = normalize_expected_groups(expected_groups, keys)
+    grouped = df.groupby(keys, observed=True)
 
     # Resolve missing inputs once, including when there are no groups.
     def available(identifier: Union[Hashable, Sequence, None]) -> bool:
@@ -580,28 +603,73 @@ def _apply_grouped_aggregations(
         for key, functions in reductions.items()
         if available(key)
     }
-    if named:
-        result = grouped.agg(named)
-        result.columns = result.columns.reorder_levels([-1, *range(df.columns.nlevels)])
-    else:
-        result = pd.DataFrame(index=grouped.size().index)
-
+    observed = grouped.size().index
+    target = observed
+    if expected_groups is not None:
+        target = reindex_expected_groups(pd.DataFrame(index=observed), expected_groups).index
+    missing = target.difference(observed, sort=False)
+    result = _grouped_reductions(df, grouped, named, target, missing)
     operations = [op for op in operations if available(op.identifier)]
     if not operations:
         return result
 
+    return _combine_custom_operations(result, grouped, operations, observed, missing)
+
+
+def _combine_custom_operations(
+    result: pd.DataFrame,
+    grouped: pd.core.groupby.DataFrameGroupBy,
+    operations: list[CustomOperation],
+    observed: pd.Index,
+    missing: pd.Index,
+) -> pd.DataFrame:
     # Build the schema before iterating so empty inputs retain the same columns.
     names = [name for op in operations for name in _custom_output_names(op)]
     levels = {len(name) if isinstance(name, tuple) else 1 for name in names}
-    if named:
+    if len(result.columns):
         levels.add(result.columns.nlevels)
     if len(levels) != 1:
         raise ValueError("Please ensure that all aggregation results have the same number of index levels.")
-    rows = [[value for _, value in _manual_aggregation_values(group, operations, "raise")] for _, group in grouped]
-    custom = pd.DataFrame(rows, index=result.index, columns=pd.Index(names))
-    if not named:
+
+    def values(group: pd.DataFrame) -> list:
+        return [value for _, value in _manual_aggregation_values(group, operations, "raise")]
+
+    rows = [values(group) for _, group in grouped]
+    rows.extend(values(grouped.obj.iloc[:0]) for _ in missing)
+    custom_index = observed.append(missing) if len(missing) else observed
+    custom = pd.DataFrame(rows, index=custom_index, columns=pd.Index(names)).reindex(result.index)
+    if not len(result.columns):
         return custom
     return pd.concat([result, custom], axis=1)
+
+
+def _grouped_reductions(
+    df: pd.DataFrame, grouped: pd.core.groupby.DataFrameGroupBy, named: dict, target: pd.Index, missing: pd.Index
+) -> pd.DataFrame:
+    if not named:
+        return pd.DataFrame(index=target)
+    result = grouped.agg(named)
+    result.columns = result.columns.reorder_levels([-1, *range(df.columns.nlevels)])
+    # GroupBy.agg uses min_count=0 for sum. Preserve missing totals for groups
+    # with rows but no observations, then fill only genuinely absent groups.
+    for key, funcs in named.items():
+        if any(func == "sum" for _, func in funcs):
+            label = ("sum", *key) if isinstance(key, tuple) else ("sum", key)
+            result[label] = result[label].where(grouped[[key]].count().iloc[:, 0] > 0)
+    if not len(missing):
+        return result.reindex(target)
+    aligned = result.reindex(target)
+    reductions = [(key, func) for key, funcs in named.items() for _, func in funcs]
+    for i, (key, func) in enumerate(reductions):
+        if callable(func):
+            values = [func(df[key].iloc[:0]) for _ in missing]
+            extra = pd.Series(values, index=missing)
+            observed = result.iloc[:, i]
+            combined = pd.concat([observed, extra]) if len(observed) else extra
+            aligned.isetitem(i, combined.reindex(target))
+        elif func in {"count", "size", "nunique", "sum"}:
+            aligned.isetitem(i, result.iloc[:, i].reindex(target, fill_value=0))
+    return aligned
 
 
 def _collect_manual_and_agg_aggregations(

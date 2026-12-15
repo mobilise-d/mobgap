@@ -215,3 +215,18 @@ def test_iter_bins_and_materialized_bins():
     assert result["bin"].cat.categories.tolist() == list(groups)
     assert_frame_equal(result, cut_into_overlapping_bins(df, "t", dict(bins)))
     assert_frame_equal(result.drop(columns="bin"), pd.concat(groups.values()))
+
+
+def test_expected_groups_preserve_observed_and_distinguish_unknown_totals():
+    from mobgap.utils.df_operations import apply_aggregations
+
+    data = pd.DataFrame({"day": [1, 2], "x": [None, 0.0]})
+    result = apply_aggregations(
+        data, [("x", ["count", "size", "sum", "mean"])], groupby="day", expected_groups=pd.Index([2, 3, 3], name="day")
+    )
+    assert result.index.tolist() == [1, 2, 3]
+    assert result["count", "x"].tolist() == [0, 1, 0]
+    assert result["size", "x"].tolist() == [1, 1, 0]
+    assert pd.isna(result["sum", "x"].loc[1])
+    assert result["sum", "x"].loc[[2, 3]].tolist() == [0, 0]
+    assert pd.isna(result["mean", "x"].loc[3])
