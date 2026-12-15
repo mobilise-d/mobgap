@@ -6,7 +6,6 @@ from typing import Any, Self, Unpack
 
 import pandas as pd
 
-from mobgap._utils_internal.misc import timed_action_method
 from mobgap.weartime.base import BaseWeartimeDetector, _unify_weartime_df, base_weartime_docfiller
 from mobgap.weartime.utils._intervals import _validate_waking_hours, _with_local_datetimes
 
@@ -36,13 +35,11 @@ class AssumeAlwaysWornWearTimeDetector(BaseWeartimeDetector):
     %(total_weartime_samples_)s
     %(total_weartime_min_)s
     %(total_weartime_during_waking_min_)s
-    %(perf_)s
     """
 
     def __init__(self, *, waking_hours: tuple[time, time] = (time(7), time(22))) -> None:
         self.waking_hours = waking_hours
 
-    @timed_action_method
     @base_weartime_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_: Unpack[dict[str, Any]]) -> Self:
         """Mark the entire recording as worn.
