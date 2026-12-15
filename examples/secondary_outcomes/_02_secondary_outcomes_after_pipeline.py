@@ -242,8 +242,11 @@ per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 #
 # We first tell the iterator what we'll collect in each iteration.
 from dataclasses import dataclass
+from functools import partial
 
 from tpcp.misc import TypedIterator
+
+from mobgap.pipeline import aggregate_series
 
 
 @dataclass
@@ -253,10 +256,28 @@ class WbResult:
 
 
 # %%
+# Now we can tell the iterator how to combine each field. For ``sdmos``,
+# :func:`~mobgap.pipeline.aggregate_series` puts each Series into one row
+# and uses the WB IDs as the index.
+#
+# For ``turns`` we want to keep all rows and their original turn IDs.
+# We can concatenate the tables and add the WB ID as an outer index level.
+def combine_turns(raw_results):
+    return pd.concat([row.result.turns for row in raw_results], keys=wbs.index)
+
+
+iterator = TypedIterator(
+    WbResult,
+    aggregations=[
+        ("sdmos", partial(aggregate_series, "sdmos", index=wbs.index)),
+        ("turns", combine_turns),
+    ],
+)
+
+# %%
 # We can reuse our function with the default calculators. To find the turns,
 # we compare the original recording positions. A turn that ends exactly
 # where the WB starts doesn't overlap it.
-iterator = TypedIterator(WbResult)
 for (wb, signal), result in iterator.iterate(
     pipeline.iter_preprocessed_gs(intersections=wbs)
 ):
@@ -266,25 +287,18 @@ for (wb, signal), result in iterator.iterate(
     ]
 
 # %%
-# The iterator collects a list for each field. We can turn the first one
-# into the same table as before.
-wb_results = iterator.results_
-typed_wb_sdmos = pd.DataFrame(wb_results.sdmos, index=wbs.index)
+# Both tables are now available on ``results_``. The first one has the
+# same layout as ``per_wb_sdmos`` above.
+typed_wb_sdmos = iterator.results_.sdmos
 typed_wb_sdmos["rms"]
 
 # %%
-# For the second one we keep the original turn IDs and add the WB ID as
-# an outer index level. This way we can look up the same turns in
-# ``per_turn_sdmos``, even if a turn overlaps two WBs.
-turns_by_wb = pd.concat(wb_results.turns, keys=wbs.index)
+# In the second table we can look up each turn by its original ``gs_id``
+# and ``turn_id``, even if it overlaps two WBs.
+turns_by_wb = iterator.results_.turns
 turns_by_wb[["start", "end", "direction"]]
 
 # %%
 # See the `tpcp TypedIterator example
 # <https://tpcp.readthedocs.io/en/stable/auto_examples/recipies/_04_typed_iterator.html>`__
-# for how to let the iterator combine the results for you.
-#
-# If all your result fields contain a ``Series``, have a look at
-# :func:`~mobgap.pipeline.aggregate_series`. It builds one DataFrame per
-# field and keeps the original WB or turn IDs, even if you skip a
-# calculation for some WBs or turns.
+# for more ways to collect and combine results.

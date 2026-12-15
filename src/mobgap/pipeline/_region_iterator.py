@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import fields
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar, Union, overload
 
 import pandas as pd
 from tpcp import misc
@@ -20,23 +20,44 @@ def _assemble_series(values: list[pd.Series], index: pd.Index) -> pd.DataFrame:
     return result
 
 
+@overload
 def aggregate_series(
     data_type: type[ResultT],
     raw_results: list[TypedIteratorResultTuple[tuple[Region, pd.DataFrame], ResultT]],
     *,
     index: pd.Index,
-) -> dict[str, pd.DataFrame]:
+) -> dict[str, pd.DataFrame]: ...
+
+
+@overload
+def aggregate_series(
+    data_type: str,
+    raw_results: list[TypedIteratorResultTuple[tuple[Region, pd.DataFrame], ResultT]],
+    *,
+    index: pd.Index,
+) -> pd.DataFrame: ...
+
+
+def aggregate_series(
+    data_type: Union[type[ResultT], str],
+    raw_results: list[TypedIteratorResultTuple[tuple[Region, pd.DataFrame], ResultT]],
+    *,
+    index: pd.Index,
+) -> Union[dict[str, pd.DataFrame], pd.DataFrame]:
     """Assemble Series from pre-cut regions into one indexed DataFrame per result field.
 
-    Use ``partial(aggregate_series, index=regions.index)`` as the ``aggregations`` argument of
-    :class:`~tpcp.misc.TypedIterator` with tpcp versions supporting callable aggregations.
+    For a single Series field, use ``partial(aggregate_series, "sdmos", index=regions.index)`` as its
+    named aggregation. Other fields can then use different aggregations.
+
+    If all fields contain Series, use ``partial(aggregate_series, index=regions.index)`` as the ``aggregations``
+    argument of :class:`~tpcp.misc.TypedIterator` with tpcp versions supporting callable aggregations.
     With older versions, use the default iterator and call
     ``aggregate_series(Results, iterator.raw_results_, index=regions.index)`` after iteration.
 
     Parameters
     ----------
     data_type
-        Result dataclass supplied by the iterator.
+        Name of one Series field or the result dataclass supplied by the iterator.
     raw_results
         Raw iteration results with ``(region, window)`` inputs in source order.
     index
@@ -45,8 +66,9 @@ def aggregate_series(
 
     Returns
     -------
-    dict
-        One DataFrame per field, with Series labels as columns. Each field omits its own unset rows.
+    pandas.DataFrame or dict
+        A DataFrame for the named field or a dictionary of DataFrames for the result dataclass.
+        Series labels become columns. Each field omits its own unset rows.
     """
     ids = [row.input[0].id for row in raw_results]
     if (
@@ -55,6 +77,8 @@ def aggregate_series(
         or (ids and index.get_indexer(ids).tolist() != list(range(len(ids))))
     ):
         raise ValueError("The region IDs must match the unique index in length and order.")
+    if isinstance(data_type, str):
+        return _assemble_series([getattr(row.result, data_type) for row in raw_results], index)
     if hasattr(misc, "collect_iterator_results"):
         values = misc.collect_iterator_results(data_type, raw_results)
     else:

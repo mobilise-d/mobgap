@@ -158,6 +158,19 @@ def test_pre_cut_windows_keep_the_full_index_and_omit_unset_fields(empty):
     assert_frame_equal(tables["quality"], pd.DataFrame(index=index[:0]))
 
 
+@pytest.mark.parametrize("empty", [False, True])
+def test_named_series_aggregation_preserves_region_ids_and_skips_unset_fields(empty):
+    index = pd.Index([2, 1], name="wb_id")[: 0 if empty else 2]
+    iterator = misc.TypedIterator(
+        Summaries, aggregations=[("statistics", partial(aggregate_series, "statistics", index=index))]
+    )
+    for (region, _), result in iterator.iterate((Region(key, 0, 1), pd.DataFrame()) for key in index):
+        if region.id == 1:
+            result.statistics = pd.Series({"peak": 3})
+    expected = pd.DataFrame(index=index) if empty else pd.DataFrame({"peak": [3]}, index=index[1:])
+    assert_frame_equal(iterator.results_.statistics, expected)
+
+
 @pytest.mark.parametrize("labels", [[2, 1], [1], [1, 2, 3], [1, 1]])
 def test_pre_cut_windows_reject_misaligned_index(labels):
     iterator = misc.TypedIterator(Values)
