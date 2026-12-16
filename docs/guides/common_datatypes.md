@@ -96,8 +96,8 @@ Hence, they are represented as a dataframe with the following mandatory columns:
 The start and end values follow the typical Python indexing rules (see above).
 
 We don't require any specific index for the data, but we suggest using a unique identifier for each sequence.
-In most cases internally, we use a simple integer index starting at 1.
-So the first WB/GS in the data would have the index 1, the second 2, and so on.
+In most cases internally, we use a simple integer index starting at 0.
+So the first WB/GS in the data would have the index 0, the second 1, and so on.
 
 Depending on the type of sequence (i.e. WB or GS) we name the index column either `gs_id` or `wb_id`.
 However, this does not affect the processing of the data.
@@ -119,7 +119,7 @@ Similar, with reference data we usually differentiate between `reference_paramet
 For more information see {py:class}`~mobgap.data.base.BaseGaitDatasetWithReference`.
 
 Like with the other structures, we don't have strict assumptions on the index.
-However, we suggest using a unique identifier for each event starting with 1 for the first event.
+However, we suggest using a unique identifier for each event starting with 0 for the first event.
 Internally, we name the index column `step_id`, as relevant event usually occur once per step.
 But this naming does not affect the processing of the data.
 
