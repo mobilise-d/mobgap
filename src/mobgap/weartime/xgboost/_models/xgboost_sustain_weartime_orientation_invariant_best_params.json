@@ -1,0 +1,13 @@
+{
+  "algo__clf__n_estimators": 500,
+  "algo__clf__max_depth": 6,
+  "algo__clf__subsample": 1.0,
+  "algo__clf__colsample_bytree": 0.6,
+  "algo__clf__colsample_bylevel": 0.75,
+  "algo__clf__min_child_weight": 20,
+  "algo__clf__gamma": 2.0,
+  "algo__clf__scale_pos_weight": 1.25,
+  "algo__clf__learning_rate": 0.16250088098381157,
+  "algo__clf__reg_alpha": 0.008042048238890608,
+  "algo__clf__reg_lambda": 0.1345640323371927
+}
