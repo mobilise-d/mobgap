@@ -139,9 +139,19 @@ and include two exact floating-point sample-coordinate columns:
 - `sec_start_samples`: Inclusive start of the second in samples.
 - `sec_end_samples`: Exclusive end of the second in samples.
 
-Using `sec_start_samples` and `sec_end_samples` (instead of plain `start`/`end`) distinguishes continuous floating-point
-second intervals—which can fall between integer samples at fractional sampling rates such as 12.5 Hz or 51.2 Hz—from
-integer slice-index `start`/`end` columns used by gait sequences, turns, and strides.
+Keeping both a nominal integer index (`sec_id`) and two exact floating-point boundary columns adds some schema
+overhead, but avoids two separate problems at non-even sampling rates (such as 12.5 Hz, 25 Hz, 51.2 Hz, or 75 Hz).
+Depending on the sampling rate, exact second boundaries or centers sit between integer samples.
+Using floating-point sample positions directly as the pandas index is fragile, because small floating-point
+differences in how boundaries or offsets are computed can break index alignment and boundary comparisons (`<`/`>`).
+At the same time, rounding timing information to integers discards the exact intervals needed to map step parameters
+to per-second values and back to per-stride values later in the pipeline.
+Retaining all three fields (`sec_id`, `sec_start_samples`, and `sec_end_samples`) keeps table alignment on exact
+integers while preserving exact continuous boundaries so the algorithms and pipelines support arbitrary sampling rates.
+
+Using `sec_start_samples` and `sec_end_samples` (instead of plain `start`/`end`) distinguishes these continuous
+floating-point second intervals from integer slice-index `start`/`end` columns used by gait sequences, turns, and
+strides.
 These half-open bounds define the nominal intervals used when mapping per-second estimates onto regions via
 {py:func}`~mobgap.utils.interpolation.naive_sec_paras_to_regions`.
 Separately, per-second step averaging inside calculators such as `CadFromIc` and `SlZijlstra` uses
