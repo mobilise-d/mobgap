@@ -30,19 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add an orientation-invariant 74-feature XGBoost wear-time detector variant
-  (`WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant`,
-  `WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant`,
-  `WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_orientation_invariant`,
-  `WtdMegaritisXGBoostTrainer.PredefinedParameters.sustain_weartime_orientation_invariant`, and
-  `WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant`),
-  include it in wear-time retraining and SUSTAIN revalidation scripts, unify
-  `WtdMegaritisSignal`'s gyroscope spectral-centroid threshold into a single
-  shared `gyr_centroid_thresh_hz` parameter (default `17.0` Hz) for exact
-  invariance across flat lower-back mounting flips, and add an in-sample
-  wear-time orientation-dependency validation page across the eight simulated
-  lower-back mounting flips.
-
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
   Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use
@@ -101,15 +88,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
   `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
-  `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
-  wear-time scoring and evaluation helpers (`wtd_score`).
-  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
+  `WtdMegaritisSignal` detector (with a shared flip-invariant gyroscope spectral-centroid threshold
+  `gyr_centroid_thresh_hz`), `WtdEmulationPipeline`, `SustainWearTimeDataset`, wear-time scoring and evaluation
+  helpers (`wtd_score`), and orientation-dependency validation across simulated lower-back mounting flips.
+  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273, https://github.com/mobilise-d/mobgap/pull/305)
 - Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
   for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
-  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models
+  and an orientation-invariant 74-feature XGBoost variant
+  (`PredefinedParameters.sustain_weartime_orientation_invariant` / `empty_orientation_invariant`) with
+  `is_orientation_invariant` and `orientation_dependent_features` inspection.
   Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
   Keras; Python 3.11–3.12) extras.
-  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
+  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284, https://github.com/mobilise-d/mobgap/pull/305)
 - Direct loading and splitting of raw AX6 files using our custom loader library
   (https://github.com/mobilise-d/cwa_reader_rs). Load AX6 files fully or by interval (for example, per day or test
   segment) without processing the full file. This is orders of magnitude faster than converting and resampling files

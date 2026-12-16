@@ -24,8 +24,10 @@ from mobgap.weartime import WearTimeModelConfig
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 from mobgap.weartime.xgboost import _detector as xgb_module
 from mobgap.weartime.xgboost._features import (
-    FEATURE_ORDER_90PCT,
-    FULL_FEATURE_ORDER,
+    _FEATURE_SPECS,
+    FULL_FEATURE_SET,
+    ORIENTATION_INVARIANT_FEATURE_SET,
+    REDUCED_FEATURE_SET,
     _batched_iqr,
     _batched_time_statistics,
     _batched_top_peak_freqs,
@@ -154,15 +156,54 @@ class TestWtdMegaritisXGBoost:
         assert result.window_predictions_.size == 0
         assert result.total_weartime_min_ == 0
 
-    def test_packaged_sustain_preset_loads_and_predicts(self) -> None:
-        """Load the packaged SUSTAIN XGBoost classifier and run end-to-end inference."""
-        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime)
+    @pytest.mark.parametrize("preset", ["sustain_weartime", "sustain_weartime_orientation_invariant"])
+    def test_packaged_sustain_preset_loads_and_predicts(self, preset: str) -> None:
+        """Load each packaged SUSTAIN XGBoost classifier and run end-to-end inference."""
+        algo = WtdMegaritisXGBoost(**getattr(WtdMegaritisXGBoost.PredefinedParameters, preset))
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(625, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         result = algo.detect(data, sampling_rate_hz=algo.model_config.sampling_rate_hz)
 
         assert result.window_probabilities_.shape == (2,)
         assert np.all((result.window_probabilities_ >= 0.0) & (result.window_probabilities_ <= 1.0))
         assert set(result.window_predictions_.tolist()).issubset({0, 1})
+
+    def test_detect_rejects_mismatched_sampling_rate(self) -> None:
+        """Raise ValueError rather than resampling when input rate does not match training."""
+        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant)
+        data = pd.DataFrame(np.random.default_rng(42).normal(size=(500, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        with pytest.raises(ValueError, match=r"requires 100\.0 Hz"):
+            algo.clone().detect(data, sampling_rate_hz=50.0)
+
+    def test_orientation_invariance_properties(self) -> None:
+        """Report whether configured features are all SO(3)-invariant and list any that are not."""
+        inv = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant)
+        assert inv.is_orientation_invariant is True
+        assert inv.orientation_dependent_features == ()
+
+        oriented = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost)
+        assert oriented.is_orientation_invariant is False
+        assert "acc_pa_std" in oriented.orientation_dependent_features
+        assert "acc_norm_mean" not in oriented.orientation_dependent_features
+
+        custom_inv = WtdMegaritisXGBoost(
+            model_config=WearTimeModelConfig(
+                feature_names=("acc_norm_mean", "burst_count_norm", "pw_acc_norm_mean", "rot3d_acc_3d_psd_total")
+            )
+        )
+        assert custom_inv.is_orientation_invariant is True
+        assert custom_inv.orientation_dependent_features == ()
+
+        custom_mixed = WtdMegaritisXGBoost(
+            model_config=WearTimeModelConfig(feature_names=("acc_norm_mean", "pw_acc_norm_mean", "acc_pa_mean"))
+        )
+        assert custom_mixed.is_orientation_invariant is False
+        assert custom_mixed.orientation_dependent_features == ("acc_pa_mean",)
+
+        custom_unknown = WtdMegaritisXGBoost(
+            model_config=WearTimeModelConfig(feature_names=("acc_norm_mean", "does_not_exist"))
+        )
+        with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
+            _ = custom_unknown.is_orientation_invariant
 
 
 class TestWtdMegaritisXGBoostFeatureExtraction:
@@ -215,14 +256,8 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         if include_full_only:
             names += ("gyr_norm_range",)
         windows = np.array([[0, 500], [500, 1000]])
-        expected = extract_features_batched(data, windows, feature_names=names)
-        reordered = extract_features_batched(
-            data[list(columns)].to_numpy(),
-            windows,
-            acc_axes=columns[:3],
-            gyr_axes=columns[3:],
-            feature_names=names,
-        )
+        expected = extract_features_batched(data, windows, fs=100.0, feature_names=names)
+        reordered = extract_features_batched(data[list(columns)], windows, fs=100.0, feature_names=names)
         assert_frame_equal(reordered, expected)
         algo = WtdMegaritisXGBoost(
             model_config=WearTimeModelConfig(100, 5, sensor_cols=columns, feature_names=names),
@@ -242,6 +277,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         features = extract_features_batched(
             values,
             np.array([[0, 500]]),
+            fs=100.0,
             feature_names=("gyr_is_mean", "time_gyr_norm_to_dominant_ratio"),
         )
         assert features.iloc[0, 0] == 0
@@ -255,6 +291,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         features = extract_features_batched(
             values,
             np.array([[0, 500]]),
+            fs=100.0,
             feature_names=("gyr_norm_perm_entropy", "burst_count_norm"),
         )
         assert_allclose(features.iloc[0], [1 / np.log2(6), 249], rtol=1e-12)
@@ -264,7 +301,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         values = np.zeros((500, 6), dtype=np.float32)
         values[:, 3] = 100
         values[0, 3] += 2**-17
-        features = extract_features_batched(values, np.array([[0, 500]]), feature_names=("gyr_is_kurtosis",))
+        features = extract_features_batched(values, np.array([[0, 500]]), fs=100.0, feature_names=("gyr_is_kurtosis",))
         expected = kurtosis(values[:, 3].astype(np.float64), fisher=False, bias=False)
         assert_allclose(features.iloc[0, 0], expected, rtol=1e-8)
 
@@ -273,7 +310,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         data = pd.DataFrame(np.ones((625, 6), dtype=np.float32), columns=BF_SENSOR_COLS).astype("Float32")
         data.iloc[0, 0] = pd.NA
         algo = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=FEATURE_ORDER_90PCT),
+            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=REDUCED_FEATURE_SET),
         )
         expected = algo.extract_features(data.astype(np.float64), 100)
         assert_frame_equal(algo.extract_features(data, 100), expected)
@@ -287,9 +324,11 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         data = pd.DataFrame(values, columns=BF_SENSOR_COLS)
         starts = np.arange(0, len(data) - 499, step)
         windows = np.column_stack([starts, starts + 500])
-        expected = extract_features_batched(data, windows).to_numpy(dtype=np.float32)
+        expected = extract_features_batched(data, windows, fs=100.0, feature_names=REDUCED_FEATURE_SET).to_numpy(
+            dtype=np.float32
+        )
         algo = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=FEATURE_ORDER_90PCT),
+            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=REDUCED_FEATURE_SET),
             window_chunk_size=2,
             overlap=1 - step / 500,
             n_jobs_features=1,
@@ -302,7 +341,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         """A threaded cache hit reuses features previously extracted serially."""
         data = pd.DataFrame(np.zeros((625, 6), dtype=np.float32), columns=BF_SENSOR_COLS)
         algo = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=FEATURE_ORDER_90PCT),
+            model_config=WearTimeModelConfig(100.0, 5.0, feature_names=REDUCED_FEATURE_SET),
             memory=Memory(tmp_path, verbose=0),
             n_jobs_features=1,
         )
@@ -318,7 +357,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         """Keep caller warning records and allow an outer joblib process preference."""
         data = pd.DataFrame(np.ones((625, 6), dtype=np.float32), columns=BF_SENSOR_COLS)
         algo = WtdMegaritisXGBoost(
-            model_config=WearTimeModelConfig(100.0, 2, feature_names=FEATURE_ORDER_90PCT),
+            model_config=WearTimeModelConfig(100.0, 2, feature_names=REDUCED_FEATURE_SET),
             window_chunk_size=1,
             n_jobs_features=2,
         )
@@ -333,21 +372,25 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         assert any("Input window duration" in str(record.message) for record in context.records)
 
     def test_batched_90pct_features_match_full_subset(self) -> None:
-        """Extracting FEATURE_ORDER_90PCT directly matches slicing it from FULL_FEATURE_ORDER."""
+        """Extracting REDUCED_FEATURE_SET directly matches slicing it from FULL_FEATURE_SET."""
         rng = np.random.default_rng(42)
         data = pd.DataFrame(rng.normal(size=(875, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         window_start_end = np.array([[0, 500], [125, 625], [250, 750], [375, 875]])
 
-        lightweight = extract_features_batched(data, window_start_end, fs=100.0, dt=0.01)
+        lightweight = extract_features_batched(
+            data,
+            window_start_end,
+            fs=100.0,
+            feature_names=REDUCED_FEATURE_SET,
+        )
         full_subset = extract_features_batched(
             data,
             window_start_end,
             fs=100.0,
-            dt=0.01,
-            feature_names=FULL_FEATURE_ORDER,
-        )[FEATURE_ORDER_90PCT]
+            feature_names=FULL_FEATURE_SET,
+        )[list(REDUCED_FEATURE_SET)]
 
-        assert list(lightweight.columns) == FEATURE_ORDER_90PCT
+        assert tuple(lightweight.columns) == REDUCED_FEATURE_SET
         assert_allclose(lightweight.to_numpy(), full_subset.to_numpy(), rtol=1e-10, atol=1e-10)
 
     @pytest.mark.parametrize("dtype", [np.int16, np.float16])
@@ -359,8 +402,8 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         windows = np.array([[0, 500], [125, 625]])
         feature_names = ("acc_norm_rms", "gyr_pa_rms")
 
-        from_dataframe = extract_features_batched(data, windows, feature_names=feature_names)
-        from_array = extract_features_batched(values, windows, feature_names=feature_names)
+        from_dataframe = extract_features_batched(data, windows, fs=100.0, feature_names=feature_names)
+        from_array = extract_features_batched(values, windows, fs=100.0, feature_names=feature_names)
 
         assert_allclose(from_array.to_numpy(), from_dataframe.to_numpy(), rtol=1e-12, atol=1e-12)
 
@@ -376,12 +419,13 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         features = extract_features_batched(
             values,
             np.array([[0, 500]]),
+            fs=100.0,
             feature_names=("rolling_var_mean_norm", "rolling_var_std_norm"),
         )
         assert_allclose(features.iloc[0], expected, rtol=1e-8, atol=1e-14)
 
-    def test_batched_full_features_cover_full_feature_order(self) -> None:
-        """Extract every full-model feature cleanly and finitely."""
+    def test_batched_full_features_cover_all_features(self) -> None:
+        """Extract every supported feature cleanly and finitely."""
         rng = np.random.default_rng(1234)
         data = pd.DataFrame(rng.normal(size=(625, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         window_start_end = np.array([[0, 500], [125, 625]])
@@ -390,12 +434,11 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             data,
             window_start_end,
             fs=100.0,
-            dt=0.01,
-            feature_names=FULL_FEATURE_ORDER,
+            feature_names=FULL_FEATURE_SET,
         )
 
-        assert list(full_features.columns) == FULL_FEATURE_ORDER
-        assert full_features.shape == (2, len(FULL_FEATURE_ORDER))
+        assert tuple(full_features.columns) == FULL_FEATURE_SET
+        assert full_features.shape == (2, len(FULL_FEATURE_SET))
         assert np.isfinite(full_features.to_numpy()).all()
 
     def test_batched_peak_frequencies_match_find_peaks_plateau_behavior(self) -> None:
@@ -435,3 +478,43 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         constant = np.full((2, 500), 1.5 + 2**-17, dtype=np.float32)
         _, constant_power = _batched_welch(constant, fs=100.0)
         assert_array_equal(constant_power, np.zeros_like(constant_power))
+
+    def test_mixed_feature_extraction_and_edge_cases(self) -> None:
+        """Support arbitrary feature mixes, skip unused invalid channels, and guard 1-sample windows."""
+        assert tuple(_FEATURE_SPECS) == FULL_FEATURE_SET
+        assert len(ORIENTATION_INVARIANT_FEATURE_SET) == 74
+
+        rng = np.random.default_rng(7)
+        data = pd.DataFrame(rng.normal(size=(625, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        windows = np.array([[0, 500], [125, 625]])
+        mixed = ("acc_pa_mean", "rot3d_acc_3d_psd_total", "pw_acc_norm_mean", "gyr_ml_spectral_centroid")
+        full = extract_features_batched(data, windows, fs=100.0, feature_names=FULL_FEATURE_SET)
+        assert_frame_equal(
+            extract_features_batched(data, windows, fs=100.0, feature_names=mixed),
+            full.loc[:, list(mixed)],
+        )
+
+        # Accelerometer-only features do not touch invalid gyroscope channels.
+        bad_gyr = data.copy()
+        bad_gyr[["gyr_is", "gyr_ml", "gyr_pa"]] = np.inf
+        with np.errstate(invalid="raise"):
+            acc_only = extract_features_batched(
+                bad_gyr,
+                np.array([[0, 500]]),
+                fs=100.0,
+                feature_names=("acc_pa_psd_total", "rot3d_acc_3d_psd_total"),
+            )
+        assert np.isfinite(acc_only.to_numpy()).all()
+
+        # Single-sample window does not fail or emit RuntimeWarning.
+        with pytest.warns(UserWarning, match="Input window duration"):
+            single = extract_features_batched(
+                data,
+                np.array([[0, 1], [1, 2]]),
+                fs=100.0,
+                feature_names=("acc_is_mean",),
+            )
+        assert_allclose(single["acc_is_mean"].to_numpy(), data["acc_is"].iloc[:2].to_numpy())
+
+        with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
+            extract_features_batched(data, np.array([[0, 500]]), fs=100.0, feature_names=("does_not_exist",))
