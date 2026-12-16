@@ -44,7 +44,6 @@ from mobgap.weartime.xgboost._detector import (
     _FeatureExtractionKwargs,
     _recording_feature_batches,
 )
-from mobgap.weartime.xgboost._features import FEATURE_ORDER_90PCT
 
 
 class _TrainingFeatureKwargs(_FeatureExtractionKwargs):
@@ -328,7 +327,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             window_samples=window_samples,
             step_samples=step_samples,
             window_chunk_size=self.algo.window_chunk_size,
-            version="lightweight" if set(config.feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             sensor_cols=config.sensor_cols,
             feature_names=config.feature_names,
         ):

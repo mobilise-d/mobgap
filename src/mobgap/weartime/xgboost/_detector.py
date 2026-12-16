@@ -8,7 +8,7 @@ from datetime import time
 from functools import lru_cache
 from importlib.resources import files
 from types import MappingProxyType
-from typing import Any, Literal, Self, TypedDict, Unpack
+from typing import Any, Self, TypedDict, Unpack
 
 import numpy as np
 import pandas as pd
@@ -21,7 +21,7 @@ from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
-from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS
+from mobgap.consts import BF_SENSOR_COLS
 from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
@@ -37,15 +37,12 @@ from mobgap.weartime.utils.windows_to_weartime import (
 )
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
+    _plan_feature_extraction,
     _prepare_lightweight_recording,
-    _windowed_sensor_arrays,
+    _warn_partial_feature_groups,
     extract_features_batched,
 )
-from mobgap.weartime.xgboost._orientation_invariant import (
-    ORIENTATION_INVARIANT_FEATURE_SET,
-    ORIENTATION_INVARIANT_FEATURES,
-    extract_orientation_invariant_features,
-)
+from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
 
 _SklearnWearTimeClassifier = BaseEstimator
 
@@ -62,7 +59,6 @@ class _FeatureExtractionKwargs(TypedDict):
     window_samples: int
     step_samples: int
     window_chunk_size: int
-    version: Literal["full", "lightweight"]
     sensor_cols: tuple[str, ...]
     feature_names: tuple[str, ...]
 
@@ -74,11 +70,12 @@ def _extract_recording_feature_batches(
     window_samples: int,
     step_samples: int,
     window_chunk_size: int,
-    version: Literal["full", "lightweight"],
     sensor_cols: tuple[str, ...],
     feature_names: tuple[str, ...],
 ) -> list[np.ndarray]:
     """Extract float32 batches with shared signals, compensated moments and wide quartile interpolation."""
+    plan = _plan_feature_extraction(feature_names)
+    _warn_partial_feature_groups(plan, stacklevel=3)
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
@@ -90,24 +87,19 @@ def _extract_recording_feature_batches(
         sensor_data = sensor_frame.to_numpy(dtype=float, copy=False, na_value=np.nan)
     prepared = (
         _prepare_lightweight_recording(sensor_data, window_samples, step_samples, dt)
-        if version == "lightweight"
+        if plan.oriented_group == "lightweight"
         else None
     )
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
-        if feature_names and ORIENTATION_INVARIANT_FEATURE_SET.issuperset(feature_names):
-            acc, gyr = _windowed_sensor_arrays(
-                sensor_data, batch_start_end[:, 0], window_samples, tuple(BF_ACC_COLS), tuple(BF_GYR_COLS)
-            )
-            return extract_orientation_invariant_features(acc, gyr, sampling_rate_hz, feature_names)
         return extract_features_batched(
             sensor_data,
             batch_start_end,
             fs=sampling_rate_hz,
             dt=dt,
             feature_names=feature_names,
-            version=version,
             _prepared=prepared,
+            _plan=plan,
         ).to_numpy(dtype=np.float32, copy=False)
 
     return Parallel()(
@@ -407,7 +399,6 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             "window_samples": window_samples,
             "step_samples": step_samples,
             "window_chunk_size": self.window_chunk_size,
-            "version": "lightweight" if set(feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             "sensor_cols": self.model_config.sensor_cols,
             "feature_names": tuple(feature_names),
         }

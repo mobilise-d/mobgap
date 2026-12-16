@@ -12,7 +12,7 @@ import warnings
 from collections.abc import Sequence  # noqa: TC003 - Keep annotations available for runtime inspection.
 from functools import lru_cache
 from math import log2
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -1340,6 +1340,130 @@ def extract_full_features_batched(  # noqa: PLR0915, PLR0917 - Preserve the esta
     return pd.DataFrame({feature_name: features[feature_name] for feature_name in feature_names})
 
 
+_FULL_FEATURE_SET = frozenset(FULL_FEATURE_ORDER)
+_FEATURE_SET_90PCT = frozenset(FEATURE_ORDER_90PCT)
+
+
+class _FeatureExtractionPlan(NamedTuple):
+    """Resolved group execution plan for an arbitrary subset of supported XGBoost features."""
+
+    requested: tuple[str, ...]
+    oriented_group: Literal["none", "lightweight", "full"]
+    oriented_features: tuple[str, ...]
+    invariant_features: tuple[str, ...]
+    partial_groups: tuple[tuple[str, int, int], ...]
+
+
+def _collect_partial_groups(
+    oriented_group: Literal["none", "lightweight", "full"],
+    oriented_features: tuple[str, ...],
+    invariant_features: tuple[str, ...],
+    pointwise_set: frozenset[str],
+    rot3d_set: frozenset[str],
+) -> tuple[tuple[str, int, int], ...]:
+    oriented_unique = set(oriented_features)
+    invariant_unique = set(invariant_features)
+    candidates: list[tuple[str, int, int]] = []
+    if oriented_group == "lightweight":
+        candidates.append(("lightweight", len(oriented_unique), len(_FEATURE_SET_90PCT)))
+    elif oriented_group == "full":
+        candidates.append(("full", len(oriented_unique), len(_FULL_FEATURE_SET)))
+    candidates.append(("orientation_invariant_pointwise", len(invariant_unique & pointwise_set), len(pointwise_set)))
+    candidates.append(("orientation_invariant_3d", len(invariant_unique & rot3d_set), len(rot3d_set)))
+    return tuple((name, selected, total) for name, selected, total in candidates if 0 < selected < total)
+
+
+def _plan_feature_extraction(
+    feature_names: Sequence[str] = (),
+    *,
+    version: Literal["auto", "lightweight", "full"] = "auto",
+) -> _FeatureExtractionPlan:
+    from mobgap.weartime.xgboost._orientation_invariant import (  # noqa: PLC0415 - Avoid circular import with helper module.
+        _POINTWISE_FEATURE_SET,
+        _ROT3D_FEATURE_SET,
+        ORIENTATION_INVARIANT_FEATURE_SET,
+    )
+
+    if feature_names:
+        requested = tuple(feature_names)
+    else:
+        requested = tuple(FULL_FEATURE_ORDER if version == "full" else FEATURE_ORDER_90PCT)
+
+    unknown = set(requested) - (_FULL_FEATURE_SET | ORIENTATION_INVARIANT_FEATURE_SET)
+    if unknown:
+        raise ValueError(f"Unsupported XGBoost feature(s): {sorted(unknown)}")
+
+    if version == "lightweight":
+        unsupported_lightweight = set(requested) - _FEATURE_SET_90PCT
+        if unsupported_lightweight:
+            raise ValueError(
+                "The lightweight XGBoost feature set only supports `FEATURE_ORDER_90PCT` features. "
+                f"Unsupported features: {sorted(unsupported_lightweight)}"
+            )
+
+    oriented_features = tuple(name for name in requested if name in _FULL_FEATURE_SET)
+    invariant_features = tuple(name for name in requested if name in ORIENTATION_INVARIANT_FEATURE_SET)
+
+    if not oriented_features:
+        oriented_group: Literal["none", "lightweight", "full"] = "none"
+    elif version != "full" and set(oriented_features).issubset(_FEATURE_SET_90PCT):
+        oriented_group = "lightweight"
+    else:
+        oriented_group = "full"
+
+    partial_groups = _collect_partial_groups(
+        oriented_group,
+        oriented_features,
+        invariant_features,
+        _POINTWISE_FEATURE_SET,
+        _ROT3D_FEATURE_SET,
+    )
+    return _FeatureExtractionPlan(
+        requested=requested,
+        oriented_group=oriented_group,
+        oriented_features=oriented_features,
+        invariant_features=invariant_features,
+        partial_groups=partial_groups,
+    )
+
+
+def _warn_partial_feature_groups(plan: _FeatureExtractionPlan, *, stacklevel: int = 3) -> None:
+    if not plan.partial_groups:
+        return
+    details = ", ".join(f"{selected}/{total} from '{group}'" for group, selected, total in plan.partial_groups)
+    warnings.warn(
+        f"Selected a subset of batched feature group(s) ({details}). "
+        "The full batched group(s) are still computed before slicing the requested columns, "
+        "which incurs some extra computation overhead.",
+        UserWarning,
+        stacklevel=stacklevel,
+    )
+
+
+def _extract_orientation_invariant_frame(
+    df: pd.DataFrame | np.ndarray,
+    window_start_end: np.ndarray,
+    *,
+    acc_axes: tuple[str, str, str],
+    gyr_axes: tuple[str, str, str],
+    fs: float,
+    feature_names: tuple[str, ...],
+) -> pd.DataFrame:
+    from mobgap.weartime.xgboost._orientation_invariant import (  # noqa: PLC0415 - Avoid circular import with helper module.
+        extract_orientation_invariant_features,
+    )
+
+    if len(window_start_end) == 0:
+        return pd.DataFrame(columns=list(feature_names))
+    starts = window_start_end[:, 0].astype(np.int64, copy=False)
+    window_samples = int(window_start_end[0, 1] - window_start_end[0, 0])
+    if not np.all(window_start_end[:, 1] - window_start_end[:, 0] == window_samples):
+        raise ValueError("Batched feature extraction requires fixed-size windows.")
+    acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples, acc_axes, gyr_axes)
+    values = extract_orientation_invariant_features(acc_data, gyr_data, fs, feature_names)
+    return pd.DataFrame(values, columns=list(feature_names))
+
+
 def extract_features_batched(  # noqa: PLR0917 - Preserve the established feature extraction API.
     df: pd.DataFrame | np.ndarray,
     window_start_end: np.ndarray,
@@ -1350,13 +1474,24 @@ def extract_features_batched(  # noqa: PLR0917 - Preserve the established featur
     lf_band: tuple[float, float] = (0.0, 0.5),
     rolling_win: int = 10,
     feature_names: Sequence[str] = (),
-    version: str = "lightweight",
+    version: Literal["auto", "lightweight", "full"] = "auto",
     *,
     _prepared: _PreparedRecording | None = None,
+    _plan: _FeatureExtractionPlan | None = None,
 ) -> pd.DataFrame:
-    """Extract XGBoost wear-time features using only batched feature calculators."""
-    if version == "full":
-        return extract_full_features_batched(
+    """Extract any subset or mix of supported XGBoost wear-time features using batched group calculators."""
+    if _plan is None:
+        plan = _plan_feature_extraction(feature_names, version=version)
+        _warn_partial_feature_groups(plan, stacklevel=2)
+    else:
+        plan = _plan
+
+    if len(window_start_end) == 0:
+        return pd.DataFrame(columns=list(plan.requested))
+
+    oriented_frame: pd.DataFrame | None = None
+    if plan.oriented_group == "lightweight":
+        oriented_frame = extract_features_90pct_batched(
             df,
             window_start_end,
             acc_axes=acc_axes,
@@ -1365,25 +1500,36 @@ def extract_features_batched(  # noqa: PLR0917 - Preserve the established featur
             dt=dt,
             lf_band=lf_band,
             rolling_win=rolling_win,
-            feature_names=feature_names,
+            feature_names=plan.oriented_features,
+            _prepared=_prepared,
+        )
+    elif plan.oriented_group == "full":
+        oriented_frame = extract_full_features_batched(
+            df,
+            window_start_end,
+            acc_axes=acc_axes,
+            gyr_axes=gyr_axes,
+            fs=fs,
+            dt=dt,
+            lf_band=lf_band,
+            rolling_win=rolling_win,
+            feature_names=plan.oriented_features,
         )
 
-    requested_features = tuple(feature_names or FEATURE_ORDER_90PCT)
-    unsupported_features = set(requested_features) - set(FEATURE_ORDER_90PCT)
-    if unsupported_features:
-        raise ValueError(
-            "The lightweight XGBoost feature set only supports `FEATURE_ORDER_90PCT` features. "
-            f"Unsupported features: {sorted(unsupported_features)}"
+    invariant_frame: pd.DataFrame | None = None
+    if plan.invariant_features:
+        invariant_frame = _extract_orientation_invariant_frame(
+            df,
+            window_start_end,
+            acc_axes=acc_axes,
+            gyr_axes=gyr_axes,
+            fs=fs,
+            feature_names=plan.invariant_features,
         )
-    return extract_features_90pct_batched(
-        df,
-        window_start_end,
-        acc_axes=acc_axes,
-        gyr_axes=gyr_axes,
-        fs=fs,
-        dt=dt,
-        lf_band=lf_band,
-        rolling_win=rolling_win,
-        feature_names=requested_features,
-        _prepared=_prepared,
-    )
+
+    if invariant_frame is None:
+        return oriented_frame if oriented_frame is not None else pd.DataFrame(columns=list(plan.requested))
+    if oriented_frame is None:
+        return invariant_frame
+    combined = pd.concat([oriented_frame, invariant_frame], axis=1)
+    return combined.loc[:, list(plan.requested)]
