@@ -120,7 +120,7 @@ def categorize_intervals_per_sample(
     >>> reference = pd.DataFrame([[0, 10], [15, 25]], columns=["start", "end"])
     >>> categorize_intervals_per_sample(
     ...     gsd_list_detected=detected, gsd_list_reference=reference
-    ... )  # doctest: +NORMALIZE_WHITESPACE
+    ... )
        start  end match_type
     0      0   10         tp
     1     15   20         fn
@@ -312,9 +312,7 @@ def categorize_intervals(
     >>> reference = pd.DataFrame(
     ...     [[0, 10, 0], [15, 25, 1]], columns=["start", "end", "id"]
     ... ).set_index("id")
-    >>> categorize_intervals(
-    ...     gsd_list_detected=detected, gsd_list_reference=reference
-    ... )  # doctest: +NORMALIZE_WHITESPACE
+    >>> categorize_intervals(gsd_list_detected=detected, gsd_list_reference=reference)
              gs_id_detected gs_id_reference match_type
     match_id
     0                     0               0         tp
@@ -488,12 +486,13 @@ def get_matching_intervals(
     ...     metrics_reference=reference_metrics,
     ...     matches=matches,
     ... )
-    >>> matched_gs  # doctest: +NORMALIZE_WHITESPACE
+    >>> matched_gs
              metric_1           metric_2           orig_index
              detected reference detected reference   detected reference
     match_id
     0               1         2        2         3          0         0
     1               1         2        2         3          1         1
+
     """
     matches = _check_gs_level_matches_sanity(matches)
 
@@ -590,7 +589,7 @@ def extract_tp_matches(metrics: pd.DataFrame, match_indices: pd.Series) -> pd.Da
     ...     {"step_id": [0, 1, 2, 3], "metric": [597, 660, 720, 797]}
     ... ).set_index("step_id")
     >>> match_indices = pd.Series([0, 2])
-    >>> extract_tp_matches(metrics, match_indices)  # doctest: +NORMALIZE_WHITESPACE
+    >>> extract_tp_matches(metrics, match_indices)
                 metric
     step_id
     0            597

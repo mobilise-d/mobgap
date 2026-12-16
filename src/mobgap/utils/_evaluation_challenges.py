@@ -292,6 +292,7 @@ class EvaluationCV(Algorithm, Generic[T]):
 
             >>> from tpcp.optimize import DummyOptimize
             >>> from mobgap.gait_sequences import GsdIluz
+            >>> from mobgap.gait_sequences.pipeline import GsdEmulationPipeline
             >>>
             >>> dummy_optimizer = DummyOptimize(
             ...     pipeline=GsdEmulationPipeline(GsdIluz()),
@@ -301,8 +302,8 @@ class EvaluationCV(Algorithm, Generic[T]):
             ...     dataset,
             ...     scoring,
             ...     cv_iterator,
-            ... )
-            >>> challenge.run(dummy_optimizer)
+            ... )  # doctest: +SKIP
+            >>> challenge.run(dummy_optimizer)  # doctest: +SKIP
 
         Returns
         -------

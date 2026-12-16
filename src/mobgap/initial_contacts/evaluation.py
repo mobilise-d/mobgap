@@ -362,7 +362,7 @@ def get_matching_ics(
     ...     metrics_reference=ic_reference,
     ...     matches=matches,
     ... )
-    >>> match_ics  # doctest: +NORMALIZE_WHITESPACE
+    >>> match_ics
             ic           orig_index
       detected reference   detected reference
     0       11        10          0         0
