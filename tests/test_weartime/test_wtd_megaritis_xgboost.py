@@ -311,7 +311,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         def unexpected_extraction(*_args: object, **_kwargs: object) -> None:
             pytest.fail("Worker count must not invalidate the recording cache")
 
-        monkeypatch.setattr(xgb_module, "_prepare_recording", unexpected_extraction)
+        monkeypatch.setattr(xgb_module, "extract_features_batched", unexpected_extraction)
         assert_frame_equal(algo.clone().set_params(n_jobs_features=2).extract_features(data, 100), expected)
 
     def test_threaded_extraction_preserves_warning_context_under_process_preference(self) -> None:

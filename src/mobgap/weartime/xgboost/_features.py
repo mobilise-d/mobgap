@@ -9,9 +9,8 @@ Both extraction variants retain these names and formulas from the original imple
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Sequence  # noqa: TC003 - Keep annotations available for runtime inspection.
-from dataclasses import dataclass, field
-from functools import cached_property, lru_cache
+from collections.abc import Callable, Sequence
+from functools import lru_cache
 from math import log2
 from typing import NamedTuple
 
@@ -812,119 +811,9 @@ FEATURE_ORDER_90PCT = [
 ]
 
 
-@njit(cache=True, nogil=True)
-def _recording_permutation_entropy(values: np.ndarray, window: int, step: int) -> np.ndarray:
-    """Reuse ordinal patterns across overlapping windows without changing their tie-breaking."""
-    if window < 3:
-        return np.zeros((len(values) - window) // step + 1)
-    patterns = np.empty(len(values) - 2, dtype=np.uint8)
-    for i in range(len(patterns)):
-        patterns[i] = _ordinal_pattern_order3(values[i], values[i + 1], values[i + 2])
-    count = np.zeros(6, dtype=np.int64)
-    for i in range(window - 2):
-        count[patterns[i]] += 1
-    out = np.empty((len(values) - window) // step + 1)
-    for row in range(len(out)):
-        start = row * step
-        if row:
-            old = start - step
-            for i in range(old, min(start, old + window - 2)):
-                count[patterns[i]] -= 1
-            for i in range(max(start, old + window - 2), start + window - 2):
-                count[patterns[i]] += 1
-        result = 0.0
-        for i in range(6):
-            if count[i]:
-                p = count[i] / (window - 2)
-                result -= p * log2(p)
-        out[row] = result / log2(6.0)
-    return out
-
-
 _ACC_AXES: tuple[str, str, str] = ("acc_is", "acc_ml", "acc_pa")
 _GYR_AXES: tuple[str, str, str] = ("gyr_is", "gyr_ml", "gyr_pa")
-_AXIS_CHANNELS: tuple[str, ...] = (*_ACC_AXES, *_GYR_AXES)
-_ALL_CHANNELS: tuple[str, ...] = (*_ACC_AXES, "acc_norm", *_GYR_AXES, "gyr_norm")
-
-_CHANNEL_JERK_FEATURES: dict[str, frozenset[str]] = {
-    **{ch: frozenset((f"{ch}_jerk_mean", f"{ch}_jerk_rms", f"{ch}_jerk_peak", f"{ch}_jerk_std")) for ch in _ACC_AXES},
-    **{ch: frozenset((f"{ch}_jerk_mean", f"{ch}_jerk_rms", f"{ch}_jerk_peak")) for ch in _GYR_AXES},
-    "acc_norm": frozenset(("acc_jerk_rms_norm", "acc_jerk_peak_norm", "acc_jerk_std_norm")),
-    "gyr_norm": frozenset(("gyr_jerk_rms_norm", "gyr_jerk_peak_norm")),
-}
-
-
-class _PreparedRecording(NamedTuple):
-    """Recording-level intermediates shared across overlapping feature batches."""
-
-    signals: dict[str, np.ndarray]
-    entropies: dict[str, np.ndarray]
-    step_samples: int
-
-    def window(self, name: str, starts: np.ndarray, width: int) -> np.ndarray:
-        windows = np.lib.stride_tricks.sliding_window_view(self.signals[name], width)
-        return windows[starts[0] : starts[-1] + 1 : self.step_samples]
-
-
-def _prepare_recording(
-    sensor_data: np.ndarray,
-    window_samples: int,
-    step_samples: int,
-    dt: float,
-    feature_names: Sequence[str],
-) -> _PreparedRecording | None:
-    """Precompute only the recording-level norms, jerks, and ordinal patterns needed for ``feature_names``."""
-    requested = set(feature_names)
-    entropy_channels = [ch for ch in _ALL_CHANNELS if f"{ch}_perm_entropy" in requested]
-    jerk_channels = [ch for ch, names in _CHANNEL_JERK_FEATURES.items() if requested & names]
-    need_acc_norm = (
-        "acc_norm" in entropy_channels
-        or "acc_norm" in jerk_channels
-        or any(
-            name.startswith("acc_norm_")
-            or name
-            in {
-                "max_near_zero_duration_norm",
-                "rolling_var_std_norm",
-                "time_acc_norm_to_dominant_ratio",
-                "freq_acc_norm_to_dominant_ratio",
-            }
-            for name in requested
-        )
-    )
-    need_gyr_norm = (
-        "gyr_norm" in entropy_channels
-        or "gyr_norm" in jerk_channels
-        or any(
-            name.startswith("gyr_norm_")
-            or name
-            in {
-                "pct_above_noise_norm",
-                "duty_cycle_norm",
-                "median_near_zero_duration_norm",
-                "burst_count_norm",
-                "rolling_var_mean_norm",
-                "moving_range_mean_norm",
-                "time_gyr_norm_to_dominant_ratio",
-                "freq_gyr_norm_to_dominant_ratio",
-            }
-            for name in requested
-        )
-    )
-    if not (entropy_channels or jerk_channels or need_acc_norm or need_gyr_norm):
-        return None
-
-    signals: dict[str, np.ndarray] = {name: sensor_data[:, col] for col, name in enumerate(_AXIS_CHANNELS)}
-    if need_acc_norm:
-        signals["acc_norm"] = _vector_norm(sensor_data[:, :3])
-    if need_gyr_norm:
-        signals["gyr_norm"] = _vector_norm(sensor_data[:, 3:])
-    entropies = {
-        ch: _recording_permutation_entropy(signals[ch], window_samples, step_samples) for ch in entropy_channels
-    }
-    for ch in jerk_channels:
-        signals[f"jerk_{ch}"] = np.diff(signals[ch]) / dt
-    return _PreparedRecording(signals, entropies, step_samples)
+_FULL_FEATURE_SET = frozenset(FULL_FEATURE_ORDER)
 
 
 def _windowed_sensor_arrays(
@@ -962,423 +851,258 @@ def _windowed_sensor_arrays(
     return windows[:, :, :3], windows[:, :, 3:]
 
 
-@dataclass
-class _BatchContext:
-    """Lazy shared intermediates for one batch of fixed-size IMU windows."""
+def _extract_oriented_time_features(
+    acc: np.ndarray,
+    gyr: np.ndarray,
+    *,
+    dt: float,
+    noise_floor: float,
+    near_zero_thr: float,
+    rolling_win: int,
+    **_: object,
+) -> dict[str, np.ndarray]:
+    """Compute oriented per-axis and norm time-domain, jerk, ratio, correlation, and dynamics features."""
+    acc_norm = _vector_norm(acc)
+    gyr_norm = _vector_norm(gyr)
+    channels: dict[str, np.ndarray] = {
+        **{name: acc[:, :, i] for i, name in enumerate(_ACC_AXES)},
+        **{name: gyr[:, :, i] for i, name in enumerate(_GYR_AXES)},
+        "acc_norm": acc_norm,
+        "gyr_norm": gyr_norm,
+    }
+    stats = {name: _batched_time_statistics(values) for name, values in channels.items()}
 
-    acc: np.ndarray
-    gyr: np.ndarray
-    fs: float
-    dt: float
-    starts: np.ndarray | None = None
-    lf_band: tuple[float, float] = (0.0, 0.5)
-    rolling_win: int = 10
-    noise_floor: float = 0.05
-    near_zero_thr: float = 0.02
-    prepared: _PreparedRecording | None = None
-    _time_stats_cache: dict[str, _TimeStatistics] = field(default_factory=dict, repr=False)
+    jerk_acc = np.diff(acc, axis=1) / dt
+    jerk_gyr = np.diff(gyr, axis=1) / dt
+    jerk_acc_norm = np.diff(acc_norm, axis=1) / dt
+    jerk_gyr_norm = np.diff(gyr_norm, axis=1) / dt
 
-    @property
-    def window_samples(self) -> int:
-        return int(self.acc.shape[1])
+    acc_abs_sum = np.abs(acc).sum(axis=1)
+    gyr_abs_sum = np.abs(gyr).sum(axis=1)
+    acc_fft = np.abs(rfft(acc, axis=1, workers=1)).sum(axis=1)
+    gyr_fft = np.abs(rfft(gyr, axis=1, workers=1)).sum(axis=1)
 
-    @cached_property
-    def acc_norm(self) -> np.ndarray:
-        if self.prepared is not None and self.starts is not None and "acc_norm" in self.prepared.signals:
-            return self.prepared.window("acc_norm", self.starts, self.window_samples)
-        return _vector_norm(self.acc)
+    rows = np.arange(len(acc))
+    acc_energy = np.column_stack([stats[ax].mean_square for ax in _ACC_AXES])
+    gyr_energy = np.column_stack([stats[ax].mean_square for ax in _GYR_AXES])
+    acc_dom_mean = np.column_stack([stats[ax].mean for ax in _ACC_AXES])[rows, np.argmax(acc_energy, axis=1)]
+    gyr_dom_mean = np.column_stack([stats[ax].mean for ax in _GYR_AXES])[rows, np.argmax(gyr_energy, axis=1)]
+    acc_dom_ratio = stats["acc_norm"].mean / (acc_dom_mean + 1e-12)
+    gyr_dom_ratio = stats["gyr_norm"].mean / (gyr_dom_mean + 1e-12)
 
-    @cached_property
-    def gyr_norm(self) -> np.ndarray:
-        if self.prepared is not None and self.starts is not None and "gyr_norm" in self.prepared.signals:
-            return self.prepared.window("gyr_norm", self.starts, self.window_samples)
-        return _vector_norm(self.gyr)
+    gyr_active = np.mean(gyr_norm > noise_floor, axis=1)
+    _, acc_near_zero_max = _batched_true_run_median_max(acc_norm < near_zero_thr, dt)
+    gyr_near_zero_median, _ = _batched_true_run_median_max(gyr_norm < near_zero_thr, dt)
+    _, acc_rolling_var_std = _batched_rolling_var_mean_std(acc_norm, rolling_win)
+    gyr_rolling_var_mean, _ = _batched_rolling_var_mean_std(gyr_norm, rolling_win)
 
-    @cached_property
-    def acc64(self) -> np.ndarray:
-        return np.asarray(self.acc, dtype=np.float64)
+    features: dict[str, np.ndarray] = {
+        "gyr_norm_mean": stats["gyr_norm"].mean,
+        "gyr_norm_std": stats["gyr_norm"].std,
+        "gyr_norm_rms": stats["gyr_norm"].rms,
+        "gyr_norm_range": stats["gyr_norm"].maximum - stats["gyr_norm"].minimum,
+        "gyr_norm_iqr": _batched_iqr(gyr_norm),
+        "gyr_norm_skew": stats["gyr_norm"].skew,
+        "gyr_norm_kurtosis": stats["gyr_norm"].kurtosis,
+        "gyr_jerk_rms_norm": _batched_rms(jerk_gyr_norm),
+        "gyr_jerk_peak_norm": np.max(np.abs(jerk_gyr_norm), axis=1),
+        "pct_above_noise_norm": gyr_active,
+        "duty_cycle_norm": gyr_active,
+        "median_near_zero_duration_norm": gyr_near_zero_median,
+        "burst_count_norm": np.sum(
+            (gyr_norm[:, 1:-1] > gyr_norm[:, :-2]) & (gyr_norm[:, 1:-1] > gyr_norm[:, 2:]), axis=1
+        ),
+        "rolling_var_mean_norm": gyr_rolling_var_mean,
+        "moving_range_mean_norm": _batched_moving_range_mean(gyr_norm, rolling_win),
+        "corr_is_ml": _batched_corrcoef(channels["gyr_is"], channels["gyr_ml"]),
+        "corr_is_pa": _batched_corrcoef(channels["gyr_is"], channels["gyr_pa"]),
+        "corr_ml_pa": _batched_corrcoef(channels["gyr_ml"], channels["gyr_pa"]),
+        "axis_dominance_ratio": _safe_divide(np.max(gyr_energy, axis=1), np.sum(gyr_energy, axis=1)),
+        "time_gyr_norm_to_dominant_ratio": gyr_dom_ratio,
+        "freq_gyr_norm_to_dominant_ratio": gyr_dom_ratio,
+        "gyr_is_gyr_ml_energy_ratio": gyr_abs_sum[:, 0] / (gyr_abs_sum[:, 1] + 1e-12),
+        "gyr_is_gyr_pa_energy_ratio": gyr_abs_sum[:, 0] / (gyr_abs_sum[:, 2] + 1e-12),
+        "gyr_ml_gyr_pa_energy_ratio": gyr_abs_sum[:, 1] / (gyr_abs_sum[:, 2] + 1e-12),
+        "gyr_is_gyr_ml_psd_ratio": gyr_fft[:, 0] / (gyr_fft[:, 1] + 1e-12),
+        "gyr_is_gyr_pa_psd_ratio": gyr_fft[:, 0] / (gyr_fft[:, 2] + 1e-12),
+        "gyr_ml_gyr_pa_psd_ratio": gyr_fft[:, 1] / (gyr_fft[:, 2] + 1e-12),
+        "acc_norm_mean": stats["acc_norm"].mean,
+        "acc_norm_std": stats["acc_norm"].std,
+        "acc_norm_rms": stats["acc_norm"].rms,
+        "acc_norm_median": np.median(acc_norm, axis=1),
+        "acc_norm_min": stats["acc_norm"].minimum,
+        "acc_norm_max": stats["acc_norm"].maximum,
+        "acc_norm_range": stats["acc_norm"].maximum - stats["acc_norm"].minimum,
+        "acc_norm_iqr": _batched_iqr(acc_norm),
+        "acc_norm_skew": stats["acc_norm"].skew,
+        "acc_norm_kurtosis": stats["acc_norm"].kurtosis,
+        "acc_jerk_rms_norm": _batched_rms(jerk_acc_norm),
+        "acc_jerk_peak_norm": np.max(np.abs(jerk_acc_norm), axis=1),
+        "acc_jerk_std_norm": np.std(jerk_acc_norm, axis=1, ddof=1),
+        "max_near_zero_duration_norm": acc_near_zero_max,
+        "rolling_var_std_norm": acc_rolling_var_std,
+        "time_acc_norm_to_dominant_ratio": acc_dom_ratio,
+        "freq_acc_norm_to_dominant_ratio": acc_dom_ratio,
+        "acc_is_acc_ml_energy_ratio": acc_abs_sum[:, 0] / (acc_abs_sum[:, 1] + 1e-12),
+        "acc_is_acc_pa_energy_ratio": acc_abs_sum[:, 0] / (acc_abs_sum[:, 2] + 1e-12),
+        "acc_ml_acc_pa_energy_ratio": acc_abs_sum[:, 1] / (acc_abs_sum[:, 2] + 1e-12),
+        "acc_is_acc_ml_psd_ratio": acc_fft[:, 0] / (acc_fft[:, 1] + 1e-12),
+        "acc_is_acc_pa_psd_ratio": acc_fft[:, 0] / (acc_fft[:, 2] + 1e-12),
+        "acc_ml_acc_pa_psd_ratio": acc_fft[:, 1] / (acc_fft[:, 2] + 1e-12),
+    }
 
-    @cached_property
-    def gyr64(self) -> np.ndarray:
-        return np.asarray(self.gyr, dtype=np.float64)
-
-    @cached_property
-    def acc_norm_64(self) -> np.ndarray:
-        return np.linalg.norm(self.acc64, axis=2)
-
-    @cached_property
-    def gyr_norm_64(self) -> np.ndarray:
-        return np.linalg.norm(self.gyr64, axis=2)
-
-    @cached_property
-    def acc_mean(self) -> np.ndarray:
-        return self.acc64.mean(axis=1)
-
-    @cached_property
-    def acc_centered(self) -> np.ndarray:
-        return self.acc64 - self.acc_mean[:, None, :]
-
-    @cached_property
-    def gyr_mean(self) -> np.ndarray:
-        return self.gyr64.mean(axis=1)
-
-    @cached_property
-    def gyr_centered(self) -> np.ndarray:
-        return self.gyr64 - self.gyr_mean[:, None, :]
-
-    @cached_property
-    def up(self) -> np.ndarray:
-        return _safe_divide(self.acc_mean, np.maximum(np.linalg.norm(self.acc_mean, axis=1, keepdims=True), 1e-12))
-
-    @cached_property
-    def cov_acc(self) -> np.ndarray:
-        return self.acc_centered.swapaxes(1, 2) @ self.acc_centered / max(self.window_samples, 1)
-
-    @cached_property
-    def cov_gyr(self) -> np.ndarray:
-        return self.gyr_centered.swapaxes(1, 2) @ self.gyr_centered / max(self.window_samples, 1)
-
-    def channel(self, name: str) -> np.ndarray:
-        if name == "acc_norm":
-            return self.acc_norm
-        if name == "gyr_norm":
-            return self.gyr_norm
-        if name in _ACC_AXES:
-            return self.acc[:, :, _ACC_AXES.index(name)]
-        return self.gyr[:, :, _GYR_AXES.index(name)]
-
-    def jerk(self, name: str) -> np.ndarray:
-        key = f"jerk_{name}"
-        if self.prepared is not None and self.starts is not None and key in self.prepared.signals:
-            return self.prepared.window(key, self.starts, self.window_samples - 1)
-        return np.diff(self.channel(name), axis=1) / self.dt
-
-    def time_stats(self, name: str) -> _TimeStatistics:
-        stats = self._time_stats_cache.get(name)
-        if stats is None:
-            stats = _batched_time_statistics(self.channel(name))
-            self._time_stats_cache[name] = stats
-        return stats
-
-
-@dataclass(frozen=True)
-class _FeatureGroup:
-    """Declarative computational subgroup sharing an expensive upstream calculation."""
-
-    name: str
-    features: frozenset[str]
-    compute: Callable[[_BatchContext], dict[str, np.ndarray]]
-
-
-def _make_channel_time_group(channel: str, *, include_extrema_and_median: bool, include_zcr: bool) -> _FeatureGroup:
-    names = [
-        f"{channel}_mean",
-        f"{channel}_std",
-        f"{channel}_rms",
-        f"{channel}_skew",
-        f"{channel}_kurtosis",
-        f"{channel}_range",
-        f"{channel}_iqr",
-    ]
-    if include_extrema_and_median:
-        names.extend((f"{channel}_median", f"{channel}_min", f"{channel}_max"))
-    if include_zcr:
-        names.append(f"{channel}_zcr")
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        values = ctx.channel(channel)
-        stats = ctx.time_stats(channel)
-        out = {
-            f"{channel}_mean": stats.mean,
-            f"{channel}_std": stats.std,
-            f"{channel}_rms": stats.rms,
-            f"{channel}_skew": stats.skew,
-            f"{channel}_kurtosis": stats.kurtosis,
-            f"{channel}_range": stats.maximum - stats.minimum,
-            f"{channel}_iqr": _batched_iqr(values),
-        }
-        if include_extrema_and_median:
-            out[f"{channel}_median"] = np.median(values, axis=1)
-            out[f"{channel}_min"] = stats.minimum
-            out[f"{channel}_max"] = stats.maximum
-        if include_zcr:
-            out[f"{channel}_zcr"] = _batched_zero_crossing_rate(values)
-        return out
-
-    return _FeatureGroup(name=f"{channel}_time", features=frozenset(names), compute=compute)
-
-
-def _make_channel_jerk_group(channel: str) -> _FeatureGroup:
-    is_norm = channel.endswith("_norm")
-    is_acc = channel.startswith("acc_")
-    names = _CHANNEL_JERK_FEATURES[channel]
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        jerk = ctx.jerk(channel)
-        if is_norm:
-            prefix = "acc" if is_acc else "gyr"
-            out = {
-                f"{prefix}_jerk_rms_norm": _batched_rms(jerk),
-                f"{prefix}_jerk_peak_norm": np.max(np.abs(jerk), axis=1),
+    for i, ax in enumerate(_GYR_AXES):
+        s, v, j = stats[ax], channels[ax], jerk_gyr[:, :, i]
+        features.update(
+            {
+                f"{ax}_mean": s.mean,
+                f"{ax}_std": s.std,
+                f"{ax}_rms": s.rms,
+                f"{ax}_skew": s.skew,
+                f"{ax}_kurtosis": s.kurtosis,
+                f"{ax}_range": s.maximum - s.minimum,
+                f"{ax}_iqr": _batched_iqr(v),
+                f"{ax}_zcr": _batched_zero_crossing_rate(v),
+                f"{ax}_jerk_mean": np.mean(np.abs(j), axis=1),
+                f"{ax}_jerk_rms": _batched_rms(j),
+                f"{ax}_jerk_peak": np.max(np.abs(j), axis=1),
             }
-            if is_acc:
-                out["acc_jerk_std_norm"] = np.std(jerk, axis=1, ddof=1)
-            return out
-        out = {
-            f"{channel}_jerk_mean": np.mean(np.abs(jerk), axis=1),
-            f"{channel}_jerk_rms": _batched_rms(jerk),
-            f"{channel}_jerk_peak": np.max(np.abs(jerk), axis=1),
-        }
-        if is_acc:
-            out[f"{channel}_jerk_std"] = np.std(jerk, axis=1, ddof=1)
-        return out
-
-    return _FeatureGroup(name=f"{channel}_jerk", features=names, compute=compute)
-
-
-def _make_channel_spectral_group(channel: str) -> _FeatureGroup:
-    names = frozenset(
-        f"{channel}_{suffix}"
-        for suffix in (
-            "psd_total",
-            "lf_power",
-            "lf_hf_ratio",
-            "dom_freq",
-            "second_peak_freq",
-            "third_peak_freq",
-            "spectral_centroid",
-            "spectral_entropy",
-            "spectral_skewness",
-            "spectral_kurtosis",
-            "spectral_slope",
         )
-    )
 
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        frequencies, power = _batched_welch(ctx.channel(channel), ctx.fs)
-        lf_mask = (frequencies >= ctx.lf_band[0]) & (frequencies <= ctx.lf_band[1])
-        hf_mask = frequencies > ctx.lf_band[1]
+    for i, ax in enumerate(_ACC_AXES):
+        s, v, j = stats[ax], channels[ax], jerk_acc[:, :, i]
+        features.update(
+            {
+                f"{ax}_mean": s.mean,
+                f"{ax}_std": s.std,
+                f"{ax}_rms": s.rms,
+                f"{ax}_median": np.median(v, axis=1),
+                f"{ax}_min": s.minimum,
+                f"{ax}_max": s.maximum,
+                f"{ax}_range": s.maximum - s.minimum,
+                f"{ax}_iqr": _batched_iqr(v),
+                f"{ax}_skew": s.skew,
+                f"{ax}_kurtosis": s.kurtosis,
+                f"{ax}_zcr": _batched_zero_crossing_rate(v),
+                f"{ax}_jerk_mean": np.mean(np.abs(j), axis=1),
+                f"{ax}_jerk_rms": _batched_rms(j),
+                f"{ax}_jerk_peak": np.max(np.abs(j), axis=1),
+                f"{ax}_jerk_std": np.std(j, axis=1, ddof=1),
+            }
+        )
+
+    return features
+
+
+def _extract_oriented_spectral_features(
+    acc: np.ndarray,
+    gyr: np.ndarray,
+    *,
+    fs: float,
+    lf_band: tuple[float, float],
+    **_: object,
+) -> dict[str, np.ndarray]:
+    """Compute oriented Welch PSD and permutation-entropy features for all 6 axes and both norms."""
+    channels = (
+        *((ax, acc[:, :, i]) for i, ax in enumerate(_ACC_AXES)),
+        ("acc_norm", _vector_norm(acc)),
+        *((ax, gyr[:, :, i]) for i, ax in enumerate(_GYR_AXES)),
+        ("gyr_norm", _vector_norm(gyr)),
+    )
+    features: dict[str, np.ndarray] = {}
+    for prefix, values in channels:
+        frequencies, power = _batched_welch(values, fs)
+        lf_mask = (frequencies >= lf_band[0]) & (frequencies <= lf_band[1])
+        hf_mask = frequencies > lf_band[1]
         lf_power = power[:, lf_mask].sum(axis=1)
         hf_power = power[:, hf_mask].sum(axis=1)
         peak_freqs = _batched_top_peak_freqs(frequencies, power, 3)
-        return {
-            f"{channel}_psd_total": power.sum(axis=1),
-            f"{channel}_lf_power": lf_power,
-            f"{channel}_lf_hf_ratio": _safe_divide(lf_power, hf_power),
-            f"{channel}_dom_freq": peak_freqs[:, 0],
-            f"{channel}_second_peak_freq": peak_freqs[:, 1],
-            f"{channel}_third_peak_freq": peak_freqs[:, 2],
-            f"{channel}_spectral_centroid": _batched_spectral_centroid(frequencies, power),
-            f"{channel}_spectral_entropy": _batched_spectral_entropy(power),
-            f"{channel}_spectral_skewness": skew(power, axis=1, bias=False),
-            f"{channel}_spectral_kurtosis": kurtosis(power, axis=1, fisher=False, bias=False),
-            f"{channel}_spectral_slope": _batched_spectral_slope(frequencies, power),
-        }
-
-    return _FeatureGroup(name=f"{channel}_spectral", features=names, compute=compute)
-
-
-def _make_channel_perm_entropy_group(channel: str) -> _FeatureGroup:
-    feature_name = f"{channel}_perm_entropy"
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        if ctx.prepared is not None and ctx.starts is not None and channel in ctx.prepared.entropies:
-            return {feature_name: ctx.prepared.entropies[channel][ctx.starts // ctx.prepared.step_samples]}
-        return {feature_name: _batched_permutation_entropy_order3(ctx.channel(channel))}
-
-    return _FeatureGroup(name=feature_name, features=frozenset((feature_name,)), compute=compute)
+        features.update(
+            {
+                f"{prefix}_psd_total": power.sum(axis=1),
+                f"{prefix}_lf_power": lf_power,
+                f"{prefix}_lf_hf_ratio": _safe_divide(lf_power, hf_power),
+                f"{prefix}_dom_freq": peak_freqs[:, 0],
+                f"{prefix}_second_peak_freq": peak_freqs[:, 1],
+                f"{prefix}_third_peak_freq": peak_freqs[:, 2],
+                f"{prefix}_spectral_centroid": _batched_spectral_centroid(frequencies, power),
+                f"{prefix}_spectral_entropy": _batched_spectral_entropy(power),
+                f"{prefix}_spectral_skewness": skew(power, axis=1, bias=False),
+                f"{prefix}_spectral_kurtosis": kurtosis(power, axis=1, fisher=False, bias=False),
+                f"{prefix}_spectral_slope": _batched_spectral_slope(frequencies, power),
+                f"{prefix}_perm_entropy": _batched_permutation_entropy_order3(values),
+            }
+        )
+    return features
 
 
-def _make_triad_ratio_group(triad: str, kind: str) -> _FeatureGroup:
-    axes = _ACC_AXES if triad == "acc" else _GYR_AXES
-    pairs = ((0, 1), (0, 2), (1, 2))
-    names = frozenset(f"{axes[i]}_{axes[j]}_{kind}_ratio" for i, j in pairs)
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        data = ctx.acc if triad == "acc" else ctx.gyr
-        totals = np.abs(data).sum(axis=1) if kind == "energy" else np.abs(rfft(data, axis=1, workers=1)).sum(axis=1)
-        return {f"{axes[i]}_{axes[j]}_{kind}_ratio": totals[:, i] / (totals[:, j] + 1e-12) for i, j in pairs}
-
-    return _FeatureGroup(name=f"{triad}_{kind}_ratios", features=names, compute=compute)
-
-
-def _make_axis_dominance_group(triad: str) -> _FeatureGroup:
-    axes = _ACC_AXES if triad == "acc" else _GYR_AXES
-    norm_channel = f"{triad}_norm"
-    names = [f"time_{norm_channel}_to_dominant_ratio", f"freq_{norm_channel}_to_dominant_ratio"]
-    if triad == "gyr":
-        names.append("axis_dominance_ratio")
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        axis_energy = np.column_stack([ctx.time_stats(ax).mean_square for ax in axes])
-        axis_mean = np.column_stack([ctx.time_stats(ax).mean for ax in axes])
-        dominant_idx = np.argmax(axis_energy, axis=1)
-        rows = np.arange(len(axis_mean))
-        norm_ratio = ctx.time_stats(norm_channel).mean / (axis_mean[rows, dominant_idx] + 1e-12)
-        out = {
-            f"time_{norm_channel}_to_dominant_ratio": norm_ratio,
-            f"freq_{norm_channel}_to_dominant_ratio": norm_ratio,
-        }
-        if triad == "gyr":
-            out["axis_dominance_ratio"] = _safe_divide(np.max(axis_energy, axis=1), np.sum(axis_energy, axis=1))
-        return out
-
-    return _FeatureGroup(name=f"{triad}_axis_dominance", features=frozenset(names), compute=compute)
-
-
-def _make_coherence_group(first: str, second: str) -> _FeatureGroup:
-    feature_name = f"{first}_{second}_coherence_mean"
-
-    def compute(ctx: _BatchContext) -> dict[str, np.ndarray]:
-        return {feature_name: _batched_coherence_mean(ctx.channel(first), ctx.channel(second), ctx.fs)}
-
-    return _FeatureGroup(name=feature_name, features=frozenset((feature_name,)), compute=compute)
-
-
-def _compute_gyr_correlations(ctx: _BatchContext) -> dict[str, np.ndarray]:
+def _extract_oriented_coherence_features(
+    acc: np.ndarray,
+    gyr: np.ndarray,
+    *,
+    fs: float,
+    **_: object,
+) -> dict[str, np.ndarray]:
+    """Compute oriented cross-axis mean magnitude-squared coherence features."""
     return {
-        "corr_is_ml": _batched_corrcoef(ctx.channel("gyr_is"), ctx.channel("gyr_ml")),
-        "corr_is_pa": _batched_corrcoef(ctx.channel("gyr_is"), ctx.channel("gyr_pa")),
-        "corr_ml_pa": _batched_corrcoef(ctx.channel("gyr_ml"), ctx.channel("gyr_pa")),
+        "gyr_is_gyr_ml_coherence_mean": _batched_coherence_mean(gyr[:, :, 0], gyr[:, :, 1], fs),
+        "gyr_is_gyr_pa_coherence_mean": _batched_coherence_mean(gyr[:, :, 0], gyr[:, :, 2], fs),
+        "gyr_ml_gyr_pa_coherence_mean": _batched_coherence_mean(gyr[:, :, 1], gyr[:, :, 2], fs),
+        "acc_is_acc_ml_coherence_mean": _batched_coherence_mean(acc[:, :, 0], acc[:, :, 1], fs),
+        "acc_is_acc_pa_coherence_mean": _batched_coherence_mean(acc[:, :, 0], acc[:, :, 2], fs),
+        "acc_ml_acc_pa_coherence_mean": _batched_coherence_mean(acc[:, :, 1], acc[:, :, 2], fs),
     }
 
 
-def _compute_gyr_noise_activity(ctx: _BatchContext) -> dict[str, np.ndarray]:
-    active = np.mean(ctx.gyr_norm > ctx.noise_floor, axis=1)
-    return {"pct_above_noise_norm": active, "duty_cycle_norm": active}
-
-
-def _compute_gyr_burst_count(ctx: _BatchContext) -> dict[str, np.ndarray]:
-    g = ctx.gyr_norm
-    return {"burst_count_norm": np.sum((g[:, 1:-1] > g[:, :-2]) & (g[:, 1:-1] > g[:, 2:]), axis=1)}
-
-
-_ORIENTED_FEATURE_GROUPS: tuple[_FeatureGroup, ...] = (
-    # Per-channel time statistics (8 groups)
-    *(_make_channel_time_group(ch, include_extrema_and_median=True, include_zcr=True) for ch in _ACC_AXES),
-    _make_channel_time_group("acc_norm", include_extrema_and_median=True, include_zcr=False),
-    *(_make_channel_time_group(ch, include_extrema_and_median=False, include_zcr=True) for ch in _GYR_AXES),
-    _make_channel_time_group("gyr_norm", include_extrema_and_median=False, include_zcr=False),
-    # Per-channel jerk, Welch PSD, and permutation entropy (24 groups)
-    *(_make_channel_jerk_group(ch) for ch in _ALL_CHANNELS),
-    *(_make_channel_spectral_group(ch) for ch in _ALL_CHANNELS),
-    *(_make_channel_perm_entropy_group(ch) for ch in _ALL_CHANNELS),
-    # Cross-axis ratios, dominance, correlations, and coherence (13 groups)
-    _make_triad_ratio_group("acc", "energy"),
-    _make_triad_ratio_group("gyr", "energy"),
-    _make_triad_ratio_group("acc", "psd"),
-    _make_triad_ratio_group("gyr", "psd"),
-    _make_axis_dominance_group("acc"),
-    _make_axis_dominance_group("gyr"),
-    _FeatureGroup(
-        "gyr_axis_correlations", frozenset(("corr_is_ml", "corr_is_pa", "corr_ml_pa")), _compute_gyr_correlations
-    ),
-    _make_coherence_group("gyr_is", "gyr_ml"),
-    _make_coherence_group("gyr_is", "gyr_pa"),
-    _make_coherence_group("gyr_ml", "gyr_pa"),
-    _make_coherence_group("acc_is", "acc_ml"),
-    _make_coherence_group("acc_is", "acc_pa"),
-    _make_coherence_group("acc_ml", "acc_pa"),
-    # Norm temporal dynamics (7 independent groups)
-    _FeatureGroup(
-        "gyr_norm_noise_activity", frozenset(("pct_above_noise_norm", "duty_cycle_norm")), _compute_gyr_noise_activity
-    ),
-    _FeatureGroup("gyr_norm_burst_count", frozenset(("burst_count_norm",)), _compute_gyr_burst_count),
-    _FeatureGroup(
-        "gyr_norm_moving_range",
-        frozenset(("moving_range_mean_norm",)),
-        lambda ctx: {"moving_range_mean_norm": _batched_moving_range_mean(ctx.gyr_norm, ctx.rolling_win)},
-    ),
-    _FeatureGroup(
-        "gyr_norm_near_zero",
-        frozenset(("median_near_zero_duration_norm",)),
-        lambda ctx: {
-            "median_near_zero_duration_norm": _batched_true_run_median_max(ctx.gyr_norm < ctx.near_zero_thr, ctx.dt)[0]
-        },
-    ),
-    _FeatureGroup(
-        "acc_norm_near_zero",
-        frozenset(("max_near_zero_duration_norm",)),
-        lambda ctx: {
-            "max_near_zero_duration_norm": _batched_true_run_median_max(ctx.acc_norm < ctx.near_zero_thr, ctx.dt)[1]
-        },
-    ),
-    _FeatureGroup(
-        "gyr_norm_rolling_var",
-        frozenset(("rolling_var_mean_norm",)),
-        lambda ctx: {"rolling_var_mean_norm": _batched_rolling_var_mean_std(ctx.gyr_norm, ctx.rolling_win)[0]},
-    ),
-    _FeatureGroup(
-        "acc_norm_rolling_var",
-        frozenset(("rolling_var_std_norm",)),
-        lambda ctx: {"rolling_var_std_norm": _batched_rolling_var_mean_std(ctx.acc_norm, ctx.rolling_win)[1]},
-    ),
+_ORIENTED_SPECTRAL_SUFFIXES = (
+    "psd_total",
+    "lf_power",
+    "lf_hf_ratio",
+    "dom_freq",
+    "second_peak_freq",
+    "third_peak_freq",
+    "spectral_centroid",
+    "spectral_entropy",
+    "spectral_skewness",
+    "spectral_kurtosis",
+    "spectral_slope",
+    "perm_entropy",
+)
+_ORIENTED_SPECTRAL_FEATURES = tuple(
+    f"{ch}_{suffix}"
+    for ch in (*_ACC_AXES, "acc_norm", *_GYR_AXES, "gyr_norm")
+    for suffix in _ORIENTED_SPECTRAL_SUFFIXES
+)
+_ORIENTED_COHERENCE_FEATURES = (
+    "gyr_is_gyr_ml_coherence_mean",
+    "gyr_is_gyr_pa_coherence_mean",
+    "gyr_ml_gyr_pa_coherence_mean",
+    "acc_is_acc_ml_coherence_mean",
+    "acc_is_acc_pa_coherence_mean",
+    "acc_ml_acc_pa_coherence_mean",
+)
+_ORIENTED_TIME_FEATURES = tuple(
+    name
+    for name in FULL_FEATURE_ORDER
+    if name not in _ORIENTED_SPECTRAL_FEATURES and name not in _ORIENTED_COHERENCE_FEATURES
 )
 
-_FULL_FEATURE_SET = frozenset(FULL_FEATURE_ORDER)
-_FEATURE_SET_90PCT = frozenset(FEATURE_ORDER_90PCT)
+_FeatureExtractor = Callable[..., dict[str, np.ndarray]]
+
+_ORIENTED_FEATURE_EXTRACTORS: dict[str, _FeatureExtractor] = {
+    **dict.fromkeys(_ORIENTED_TIME_FEATURES, _extract_oriented_time_features),
+    **dict.fromkeys(_ORIENTED_SPECTRAL_FEATURES, _extract_oriented_spectral_features),
+    **dict.fromkeys(_ORIENTED_COHERENCE_FEATURES, _extract_oriented_coherence_features),
+}
 
 
 @lru_cache(maxsize=1)
-def _feature_registry() -> tuple[tuple[_FeatureGroup, ...], dict[str, _FeatureGroup]]:
+def _feature_extractors() -> dict[str, _FeatureExtractor]:
     from mobgap.weartime.xgboost._orientation_invariant import (  # noqa: PLC0415 - Avoid circular import with helper module.
-        ORIENTATION_INVARIANT_FEATURE_GROUPS,
+        ORIENTATION_INVARIANT_FEATURE_EXTRACTORS,
     )
 
-    all_groups = (*_ORIENTED_FEATURE_GROUPS, *ORIENTATION_INVARIANT_FEATURE_GROUPS)
-    feature_to_group: dict[str, _FeatureGroup] = {}
-    for group in all_groups:
-        for feature_name in group.features:
-            feature_to_group[feature_name] = group
-    return all_groups, feature_to_group
-
-
-class _FeatureExtractionPlan(NamedTuple):
-    """Resolved execution plan mapping requested features to computational subgroups."""
-
-    requested: tuple[str, ...]
-    groups: tuple[_FeatureGroup, ...]
-    has_oriented: bool
-    partial_groups: tuple[tuple[str, int, int], ...]
-
-
-def _plan_feature_extraction(feature_names: Sequence[str] = ()) -> _FeatureExtractionPlan:
-    _, feature_to_group = _feature_registry()
-    requested = tuple(feature_names or FEATURE_ORDER_90PCT)
-    unknown = set(requested) - feature_to_group.keys()
-    if unknown:
-        raise ValueError(f"Unsupported XGBoost feature(s): {sorted(unknown)}")
-
-    groups = tuple(dict.fromkeys(feature_to_group[name] for name in requested))
-    requested_set = frozenset(requested)
-    partial_groups = (
-        tuple(
-            (group.name, len(requested_set & group.features), len(group.features))
-            for group in groups
-            if not group.features.issubset(requested_set)
-        )
-        if requested_set != _FEATURE_SET_90PCT
-        else ()
-    )
-    return _FeatureExtractionPlan(
-        requested=requested,
-        groups=groups,
-        has_oriented=bool(requested_set & _FULL_FEATURE_SET),
-        partial_groups=partial_groups,
-    )
-
-
-def _warn_partial_feature_groups(plan: _FeatureExtractionPlan, *, stacklevel: int = 3) -> None:
-    if not plan.partial_groups:
-        return
-    details = ", ".join(f"{selected}/{total} from '{name}'" for name, selected, total in plan.partial_groups)
-    warnings.warn(
-        f"Selected a subset of batched feature group(s) ({details}). "
-        "Each triggered group computes all of its coupled features before slicing the requested columns, "
-        "which may incur some extra computation overhead.",
-        UserWarning,
-        stacklevel=stacklevel,
-    )
+    return {**_ORIENTED_FEATURE_EXTRACTORS, **ORIENTATION_INVARIANT_FEATURE_EXTRACTORS}
 
 
 def extract_features_batched(  # noqa: PLR0917 - Preserve the established feature extraction API.
@@ -1387,32 +1111,27 @@ def extract_features_batched(  # noqa: PLR0917 - Preserve the established featur
     acc_axes: tuple[str, str, str] = ("acc_is", "acc_ml", "acc_pa"),
     gyr_axes: tuple[str, str, str] = ("gyr_is", "gyr_ml", "gyr_pa"),
     fs: float = 100.0,
-    dt: float = 0.01,
+    dt: float | None = None,
     lf_band: tuple[float, float] = (0.0, 0.5),
     noise_floor: float = 0.05,
     near_zero_thr: float = 0.02,
     rolling_win: int = 10,
     feature_names: Sequence[str] = (),
-    *,
-    _prepared: _PreparedRecording | None = None,
-    _plan: _FeatureExtractionPlan | None = None,
 ) -> pd.DataFrame:
-    """Extract any subset or mix of supported XGBoost wear-time features using declarative subgroups."""
-    if _plan is None:
-        plan = _plan_feature_extraction(feature_names)
-        _warn_partial_feature_groups(plan, stacklevel=2)
-    else:
-        plan = _plan
-
+    """Extract any subset or mix of supported XGBoost wear-time features."""
+    requested = tuple(feature_names or FEATURE_ORDER_90PCT)
+    registry = _feature_extractors()
+    unknown = set(requested) - registry.keys()
+    if unknown:
+        raise ValueError(f"Unsupported XGBoost feature(s): {sorted(unknown)}")
     if len(window_start_end) == 0:
-        return pd.DataFrame(columns=list(plan.requested))
+        return pd.DataFrame(columns=list(requested))
 
     starts = window_start_end[:, 0].astype(np.int64, copy=False)
     window_samples = int(window_start_end[0, 1] - window_start_end[0, 0])
     if not np.all(window_start_end[:, 1] - window_start_end[:, 0] == window_samples):
         raise ValueError("Batched feature extraction requires fixed-size windows.")
-
-    if plan.has_oriented and window_samples != int(5.0 * fs):
+    if any(name in _FULL_FEATURE_SET for name in requested) and window_samples != int(5.0 * fs):
         warnings.warn(
             f"Input window duration is {window_samples / fs:.2f}s. "
             f"Model was trained on 5.0s windows. Performance may be affected.",
@@ -1420,20 +1139,21 @@ def extract_features_batched(  # noqa: PLR0917 - Preserve the established featur
             stacklevel=2,
         )
 
+    sample_interval = 1.0 / fs if dt is None else dt
     acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples, acc_axes, gyr_axes)
-    ctx = _BatchContext(
-        acc=acc_data,
-        gyr=gyr_data,
-        fs=fs,
-        dt=dt,
-        starts=starts,
-        lf_band=lf_band,
-        rolling_win=rolling_win,
-        noise_floor=noise_floor,
-        near_zero_thr=near_zero_thr,
-        prepared=_prepared,
-    )
+    extractors = dict.fromkeys(registry[name] for name in requested)
     computed: dict[str, np.ndarray] = {}
-    for group in plan.groups:
-        computed.update(group.compute(ctx))
-    return pd.DataFrame({name: computed[name] for name in plan.requested})
+    for extractor in extractors:
+        computed.update(
+            extractor(
+                acc_data,
+                gyr_data,
+                fs=fs,
+                dt=sample_interval,
+                lf_band=lf_band,
+                noise_floor=noise_floor,
+                near_zero_thr=near_zero_thr,
+                rolling_win=rolling_win,
+            )
+        )
+    return pd.DataFrame({name: computed[name] for name in requested})
