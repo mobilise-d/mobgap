@@ -105,6 +105,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Correct the docstring examples of `categorize_intervals`, `categorize_intervals_per_sample`,
+  `get_matching_intervals`, `extract_tp_matches`, `find_zero_crossings`, `categorize_ic_list` and `get_matching_ics`,
+  which raised errors or showed output that the functions do not return. `sec_centers` of `robust_step_para_to_sec` is
+  documented in seconds.
+  (https://github.com/mobilise-d/mobgap/pull/308)
+
 - **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
   `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
   `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
