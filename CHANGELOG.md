@@ -36,9 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_orientation_invariant`,
   `WtdMegaritisXGBoostTrainer.PredefinedParameters.sustain_weartime_orientation_invariant`, and
   `WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant`),
-  include it in wear-time retraining and SUSTAIN revalidation scripts, and add an
-  in-sample wear-time orientation-dependency validation page across the eight
-  simulated lower-back mounting flips.
+  include it in wear-time retraining and SUSTAIN revalidation scripts, unify
+  `WtdMegaritisSignal`'s gyroscope spectral-centroid threshold into a single
+  shared `gyr_centroid_thresh_hz` parameter (default `17.0` Hz) for exact
+  invariance across flat lower-back mounting flips, and add an in-sample
+  wear-time orientation-dependency validation page across the eight simulated
+  lower-back mounting flips.
 
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.

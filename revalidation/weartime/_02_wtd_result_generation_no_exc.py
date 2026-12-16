@@ -142,8 +142,7 @@ def _signal_study_params(seed: int) -> dict:
 
 
 def _create_signal_search_space(trial: optuna.Trial) -> None:
-    trial.suggest_float("algo__gyr_ml_centroid_thresh_hz", 10.0, 25.0)
-    trial.suggest_float("algo__gyr_is_centroid_thresh_hz", 10.0, 25.0)
+    trial.suggest_float("algo__gyr_centroid_thresh_hz", 10.0, 25.0)
     trial.suggest_float("algo__acc_pa_std_thresh_ms2", 0.05, 0.50)
     trial.suggest_float("algo__macro_nonwear_thresh", 0.20, 0.70)
 
