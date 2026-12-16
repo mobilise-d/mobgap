@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.fft import rfft
@@ -24,6 +24,7 @@ from mobgap.weartime.xgboost._features import (
     _batched_zero_crossing_rate,
     _safe_divide,
     _welch_frequencies_and_window,
+    _WindowBatch,
 )
 
 _ZERO_VAR_TOL = 1e-14
@@ -96,19 +97,12 @@ ORIENTATION_INVARIANT_FEATURES: tuple[str, ...] = (
     "rot3d_ag_cov_norm_frob",
 )
 
-_POINTWISE_FEATURES = tuple(name for name in ORIENTATION_INVARIANT_FEATURES if name.startswith("pw_"))
-_ROT3D_FEATURES = tuple(name for name in ORIENTATION_INVARIANT_FEATURES if name.startswith("rot3d_"))
-
-
-class _WindowContext(NamedTuple):
-    acc: np.ndarray
-    gyr: np.ndarray
-    acc_mean: np.ndarray
-    gyr_mean: np.ndarray
-    acc_centered: np.ndarray
-    gyr_centered: np.ndarray
-    up: np.ndarray
-    rate: float
+_PW_ACC_FEATURES = tuple(name for name in ORIENTATION_INVARIANT_FEATURES if name.startswith("pw_acc_norm_"))
+_PW_GYR_FEATURES = tuple(name for name in ORIENTATION_INVARIANT_FEATURES if name.startswith("pw_gyr_norm_"))
+_PW_COS_FEATURES = ("pw_acc_gyr_cos_iqr", "pw_acc_gyr_cos_range")
+_ROT3D_SPECTRAL_FEATURES = ORIENTATION_INVARIANT_FEATURES[:33]
+_ROT3D_DYNAMICS_FEATURES = ORIENTATION_INVARIANT_FEATURES[48:64]
+_ROT3D_DRIFT_COV_FEATURES = ORIENTATION_INVARIANT_FEATURES[64:]
 
 
 def _suppress_near_zero_psd(power: np.ndarray) -> np.ndarray:
@@ -161,37 +155,16 @@ def _batched_3d_welch(
     return frequencies, power_3d, power_vert, power_horiz
 
 
-def _extract_pointwise_invariant_features(
-    acc: np.ndarray,
-    gyr: np.ndarray,
-    *,
-    fs: float,
-    **_: object,
-) -> dict[str, np.ndarray]:
-    """Compute the 15 pointwise norm and acc-gyr alignment features."""
-    acc64 = np.asarray(acc, dtype=np.float64)
-    gyr64 = np.asarray(gyr, dtype=np.float64)
-    dt = 1.0 / fs
-    rolling_win = max(2, round(0.1 * fs))
-
-    acc_norm_raw = np.linalg.norm(acc64, axis=2)
-    gyr_norm_raw = np.linalg.norm(gyr64, axis=2)
-    acc_gyr_cos = _safe_divide(np.einsum("wnc,wnc->wn", acc64, gyr64), acc_norm_raw * gyr_norm_raw).round(
-        _ROUND_DECIMALS
-    )
-    acc_norm = acc_norm_raw.round(_ROUND_DECIMALS)
-    gyr_norm = gyr_norm_raw.round(_ROUND_DECIMALS)
-
+def _extract_pw_acc_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
+    """Compute the 8 pointwise accelerometer-norm features."""
+    dt = 1.0 / batch.fs
+    acc_norm = batch.acc_norm_64.round(_ROUND_DECIMALS)
     acc_stats = _batched_time_statistics(acc_norm, higher_moments=False)
-    gyr_stats = _batched_time_statistics(gyr_norm, higher_moments=False)
-    acc_jerk = np.diff(acc_norm, axis=1) / dt if acc_norm.shape[1] > 1 else np.zeros((len(acc), 1), dtype=np.float64)
-
-    f_acc, p_acc = _batched_welch(acc_norm, fs)
+    acc_jerk = (
+        np.diff(acc_norm, axis=1) / dt if acc_norm.shape[1] > 1 else np.zeros((len(acc_norm), 1), dtype=np.float64)
+    )
+    f_acc, p_acc = _batched_welch(acc_norm, batch.fs)
     p_acc = _suppress_near_zero_psd(p_acc)
-    f_gyr, p_gyr = _batched_welch(gyr_norm, fs)
-    p_gyr = _suppress_near_zero_psd(p_gyr)
-    lf_mask = (f_gyr > 0) & (f_gyr <= 0.5)
-
     return {
         "pw_acc_norm_mean": acc_stats.mean,
         "pw_acc_norm_std": acc_stats.std,
@@ -201,7 +174,18 @@ def _extract_pointwise_invariant_features(
         "pw_acc_norm_spectral_slope": _batched_spectral_slope(f_acc, p_acc),
         "pw_acc_norm_spectral_entropy": _batched_spectral_entropy(p_acc),
         "pw_acc_norm_perm_entropy": _batched_permutation_entropy_order3(acc_norm),
-        "pw_gyr_norm_mean": gyr_stats.mean,
+    }
+
+
+def _extract_pw_gyr_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
+    """Compute the 5 pointwise gyroscope-norm features."""
+    rolling_win = max(2, round(0.1 * batch.fs))
+    gyr_norm = batch.gyr_norm_64.round(_ROUND_DECIMALS)
+    f_gyr, p_gyr = _batched_welch(gyr_norm, batch.fs)
+    p_gyr = _suppress_near_zero_psd(p_gyr)
+    lf_mask = (f_gyr > 0) & (f_gyr <= 0.5)
+    return {
+        "pw_gyr_norm_mean": _batched_time_statistics(gyr_norm, higher_moments=False).mean,
         "pw_gyr_norm_moving_range_mean": _batched_moving_range_mean(gyr_norm, rolling_win),
         "pw_gyr_norm_lf_power": p_gyr[:, lf_mask].sum(axis=1),
         "pw_gyr_norm_burst_count": np.sum(
@@ -209,15 +193,24 @@ def _extract_pointwise_invariant_features(
             axis=1,
         ).astype(np.float64),
         "pw_gyr_norm_perm_entropy": _batched_permutation_entropy_order3(gyr_norm),
+    }
+
+
+def _extract_pw_cos_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
+    """Compute the 2 pointwise acc-gyr alignment cosine features."""
+    acc_gyr_cos = _safe_divide(
+        np.einsum("wnc,wnc->wn", batch.acc64, batch.gyr64), batch.acc_norm_64 * batch.gyr_norm_64
+    ).round(_ROUND_DECIMALS)
+    return {
         "pw_acc_gyr_cos_iqr": _batched_iqr(acc_gyr_cos),
         "pw_acc_gyr_cos_range": acc_gyr_cos.max(axis=1) - acc_gyr_cos.min(axis=1),
     }
 
 
-def _spectral_3d_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
+def _extract_3d_spectral_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
     """Compute the 33 unrectified 3D and gravity-frame Welch PSD features."""
-    freq, p_acc_3d, p_acc_vert, p_acc_horiz = _batched_3d_welch(ctx.acc_centered, ctx.up, ctx.rate)
-    _, p_gyr_3d, p_gyr_vert, p_gyr_horiz = _batched_3d_welch(ctx.gyr_centered, ctx.up, ctx.rate)
+    freq, p_acc_3d, p_acc_vert, p_acc_horiz = _batched_3d_welch(batch.acc_centered, batch.up, batch.fs)
+    _, p_gyr_3d, p_gyr_vert, p_gyr_horiz = _batched_3d_welch(batch.gyr_centered, batch.up, batch.fs)
 
     pos_mask = freq > 0
     lf_mask = pos_mask & (freq <= 0.5)
@@ -250,11 +243,12 @@ def _spectral_3d_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
     return features
 
 
-def _dynamics_and_autocorr_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
+def _extract_3d_dynamics_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
     """Compute the 16 gravity-frame dynamics, 3D vector jerk, and short-lag autocorr features."""
-    acc, gyr, _, _, acc_centered, gyr_centered, up, rate = ctx
+    acc, gyr = batch.acc64, batch.gyr64
+    acc_centered, gyr_centered, up = batch.acc_centered, batch.gyr_centered, batch.up
     n_windows, n_samples, _ = acc.shape
-    dt = 1.0 / rate
+    dt = 1.0 / batch.fs
     std_ddof = 1 if n_samples > 1 else 0
 
     acc_vert_c = np.einsum("wnc,wc->wn", acc_centered, up).round(_ROUND_DECIMALS)
@@ -287,15 +281,16 @@ def _dynamics_and_autocorr_features(ctx: _WindowContext) -> dict[str, np.ndarray
     }
 
     for label, lag_s in (("001", 0.01), ("005", 0.05)):
-        lag = max(1, round(lag_s * rate))
+        lag = max(1, round(lag_s * batch.fs))
         features[f"rot3d_acc_ac_{label}"] = _vector_autocorr(acc_centered, lag)
         features[f"rot3d_gyr_ac_{label}"] = _vector_autocorr(gyr_centered, lag)
     return features
 
 
-def _drift_and_cov_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
+def _extract_3d_drift_cov_features(batch: _WindowBatch) -> dict[str, np.ndarray]:
     """Compute the 10 5-block drift, covariance dominance, and cross-coupling features."""
-    acc, gyr, acc_mean, gyr_mean, acc_centered, gyr_centered, up, _ = ctx
+    acc, gyr = batch.acc64, batch.gyr64
+    acc_mean, gyr_mean, up = batch.acc_mean, batch.gyr_mean, batch.up
     n_windows, n_samples, _ = acc.shape
     splits = np.array_split(np.arange(n_samples), min(5, n_samples))
     acc_block_means = np.stack([acc[:, idx[0] : idx[-1] + 1].mean(axis=1) for idx in splits], axis=1)
@@ -325,9 +320,8 @@ def _drift_and_cov_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
         "rot3d_gyr_block_mean_drift": np.linalg.norm(gyr_block_means - gyr_mean[:, None, :], axis=2).mean(axis=1),
     }
 
-    cov_acc = acc_centered.swapaxes(1, 2) @ acc_centered / max(n_samples, 1)
-    cov_gyr = gyr_centered.swapaxes(1, 2) @ gyr_centered / max(n_samples, 1)
-    cov_ag = acc_centered.swapaxes(1, 2) @ gyr_centered / max(n_samples, 1)
+    cov_acc, cov_gyr = batch.cov_acc, batch.cov_gyr
+    cov_ag = batch.acc_centered.swapaxes(1, 2) @ batch.gyr_centered / max(n_samples, 1)
     for label, cov in (("acc", cov_acc), ("gyr", cov_gyr)):
         valid = np.isfinite(cov).all(axis=(1, 2))
         eigs = np.full((n_windows, 3), np.nan, dtype=np.float64)
@@ -338,8 +332,9 @@ def _drift_and_cov_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
         features[f"rot3d_{label}_eig_dominance"] = _safe_divide(eigs[:, 0], np.where(trace > _ZERO_VAR_TOL, trace, 0.0))
         features[f"rot3d_{label}_vert_var_frac"] = _safe_divide(vert_var, np.where(trace > _ZERO_VAR_TOL, trace, 0.0))
 
-    gyr_mean_norm = np.linalg.norm(gyr_mean, axis=1)
-    features["rot3d_gyr_resultant_ratio"] = _safe_divide(gyr_mean_norm, np.linalg.norm(gyr, axis=2).mean(axis=1))
+    features["rot3d_gyr_resultant_ratio"] = _safe_divide(
+        np.linalg.norm(gyr_mean, axis=1), batch.gyr_norm_64.mean(axis=1)
+    )
     ag_frob = np.sqrt(np.einsum("wij,wij->w", cov_ag, cov_ag))
     acc_trace = cov_acc.trace(axis1=1, axis2=2).clip(min=0.0)
     gyr_trace = cov_gyr.trace(axis1=1, axis2=2).clip(min=0.0)
@@ -349,39 +344,13 @@ def _drift_and_cov_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
     return features
 
 
-def _extract_3d_invariant_features(
-    acc: np.ndarray,
-    gyr: np.ndarray,
-    *,
-    fs: float,
-    **_: object,
-) -> dict[str, np.ndarray]:
-    """Compute the 59 fixed-window 3D and gravity-frame SO(3)-invariant features."""
-    acc64 = np.asarray(acc, dtype=np.float64)
-    gyr64 = np.asarray(gyr, dtype=np.float64)
-    acc_mean = acc64.mean(axis=1)
-    gyr_mean = gyr64.mean(axis=1)
-    up = _safe_divide(acc_mean, np.maximum(np.linalg.norm(acc_mean, axis=1, keepdims=True), 1e-12))
-    ctx = _WindowContext(
-        acc=acc64,
-        gyr=gyr64,
-        acc_mean=acc_mean,
-        gyr_mean=gyr_mean,
-        acc_centered=acc64 - acc_mean[:, None, :],
-        gyr_centered=gyr64 - gyr_mean[:, None, :],
-        up=up,
-        rate=fs,
-    )
-    return {
-        **_spectral_3d_features(ctx),
-        **_dynamics_and_autocorr_features(ctx),
-        **_drift_and_cov_features(ctx),
-    }
-
-
-ORIENTATION_INVARIANT_FEATURE_EXTRACTORS: dict[str, Callable[..., dict[str, np.ndarray]]] = {
-    **dict.fromkeys(_POINTWISE_FEATURES, _extract_pointwise_invariant_features),
-    **dict.fromkeys(_ROT3D_FEATURES, _extract_3d_invariant_features),
+ORIENTATION_INVARIANT_FEATURE_EXTRACTORS: dict[str, Callable[[_WindowBatch], dict[str, np.ndarray]]] = {
+    **dict.fromkeys(_PW_ACC_FEATURES, _extract_pw_acc_features),
+    **dict.fromkeys(_PW_GYR_FEATURES, _extract_pw_gyr_features),
+    **dict.fromkeys(_PW_COS_FEATURES, _extract_pw_cos_features),
+    **dict.fromkeys(_ROT3D_SPECTRAL_FEATURES, _extract_3d_spectral_features),
+    **dict.fromkeys(_ROT3D_DYNAMICS_FEATURES, _extract_3d_dynamics_features),
+    **dict.fromkeys(_ROT3D_DRIFT_COV_FEATURES, _extract_3d_drift_cov_features),
 }
 
 
@@ -396,7 +365,8 @@ def extract_orientation_invariant_features(
     unknown = set(requested) - ORIENTATION_INVARIANT_FEATURE_EXTRACTORS.keys()
     if unknown:
         raise ValueError(f"Unsupported orientation-invariant feature(s): {sorted(unknown)}")
+    batch = _WindowBatch(acc=acc, gyr=gyr, fs=rate, dt=1.0 / rate)
     computed: dict[str, np.ndarray] = {}
     for extractor in dict.fromkeys(ORIENTATION_INVARIANT_FEATURE_EXTRACTORS[name] for name in requested):
-        computed.update(extractor(acc, gyr, fs=rate))
+        computed.update(extractor(batch))
     return np.column_stack([computed[name] for name in requested]).astype(np.float32)
