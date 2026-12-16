@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,7 +16,9 @@ from mobgap.re_orientation.evaluation import MisorientedDataset
 from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
 from mobgap.utils.conversions import to_sensor_frame
 from mobgap.utils.rotations import flip_dataset
+from mobgap.weartime import WearTimeModelConfig
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost, WtdMegaritisXGBoostTrainer
+from mobgap.weartime.xgboost._features import FEATURE_ORDER_90PCT, FULL_FEATURE_ORDER, extract_features_batched
 from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
 
 
@@ -206,3 +210,82 @@ class TestInvariantXGBoost:
             out = detector.clone().detect(flip_dataset(test_day, rot), sampling_rate_hz=100.0)
             np.testing.assert_allclose(out.window_probabilities_, ref.window_probabilities_, rtol=0, atol=1e-6)
             pd.testing.assert_frame_equal(out.weartime_list_, ref.weartime_list_, obj=label)
+
+    @pytest.mark.parametrize(
+        "mixed_features",
+        [
+            ("acc_pa_mean", "rot3d_acc_3d_psd_total", "pw_acc_norm_mean", "gyr_ml_spectral_centroid"),
+            ("gyr_norm_range", "rot3d_gyr_3d_spectral_centroid", "acc_pa_mean", "pw_gyr_norm_mean"),
+        ],
+    )
+    def test_mixed_oriented_and_invariant_features_extract_and_train(self, mixed_features: tuple[str, ...]) -> None:
+        data = _synthetic_day(seed=11, duration_s=20)
+        full_oriented = WtdMegaritisXGBoost(
+            **{
+                **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
+                "model_config": WearTimeModelConfig(feature_names=tuple(FULL_FEATURE_ORDER)),
+            }
+        ).extract_features(data, sampling_rate_hz=100.0)
+        full_inv = WtdMegaritisXGBoost(
+            **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant
+        ).extract_features(data, sampling_rate_hz=100.0)
+
+        mixed_det = WtdMegaritisXGBoost(
+            **{
+                **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
+                "model_config": WearTimeModelConfig(feature_names=mixed_features),
+            }
+        )
+        with pytest.warns(UserWarning, match="Selected a subset of batched feature group"):
+            mixed = mixed_det.extract_features(data, sampling_rate_hz=100.0)
+
+        assert tuple(mixed.columns) == mixed_features
+        expected = pd.concat([full_oriented, full_inv], axis=1).loc[:, list(mixed_features)]
+        pd.testing.assert_frame_equal(mixed, expected)
+
+        ds = _ToyWearTimeDataset([_synthetic_day(seed=12, duration_s=30), _synthetic_day(seed=13, duration_s=30)])
+        trainer = WtdMegaritisXGBoostTrainer(algo=mixed_det).set_params(
+            algo__clf__n_estimators=10, algo__clf__max_depth=2
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            fitted = Optimize(trainer).optimize(ds).optimized_pipeline_
+            out = fitted.algo.clone().detect(data, sampling_rate_hz=100.0)
+        assert len(out.window_probabilities_) == len(mixed)
+
+    def test_partial_group_warning_fires_once_per_recording_and_not_for_full_groups(self) -> None:
+        data = _synthetic_day(seed=14, duration_s=20)
+        subset = ("acc_pa_mean", "rot3d_acc_3d_psd_total")
+        det = WtdMegaritisXGBoost(
+            **{
+                **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
+                "model_config": WearTimeModelConfig(feature_names=subset),
+                "window_chunk_size": 2,
+            }
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            feats = det.extract_features(data, sampling_rate_hz=100.0)
+        assert len(feats) > 4
+        subset_warnings = [w for w in caught if "Selected a subset of batched feature group" in str(w.message)]
+        assert len(subset_warnings) == 1
+        assert "1/79 from 'lightweight'" in str(subset_warnings[0].message)
+        assert "1/59 from 'orientation_invariant_3d'" in str(subset_warnings[0].message)
+
+        for full_set in (tuple(FEATURE_ORDER_90PCT), tuple(FULL_FEATURE_ORDER), ORIENTATION_INVARIANT_FEATURES):
+            full_det = WtdMegaritisXGBoost(
+                **{
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
+                    "model_config": WearTimeModelConfig(feature_names=full_set),
+                }
+            )
+            with warnings.catch_warnings(record=True) as full_caught:
+                warnings.simplefilter("always")
+                full_det.extract_features(data, sampling_rate_hz=100.0)
+            assert not [w for w in full_caught if "Selected a subset of batched feature group" in str(w.message)]
+
+    def test_unknown_feature_name_raises_value_error(self) -> None:
+        data = _synthetic_day(seed=15, duration_s=10)
+        windows = np.array([[0, 500]])
+        with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
+            extract_features_batched(data, windows, feature_names=("acc_pa_mean", "does_not_exist"))
