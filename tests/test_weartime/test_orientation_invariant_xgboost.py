@@ -13,7 +13,7 @@ from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
 from mobgap.utils.conversions import to_sensor_frame
 from mobgap.utils.rotations import flip_dataset
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost, WtdMegaritisXGBoostTrainer
-from mobgap.weartime.xgboost._invariant import INVARIANT_FEATURES
+from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
 
 
 def _synthetic_day(seed: int = 0, duration_s: int = 60, sampling_rate_hz: float = 100.0) -> pd.DataFrame:
@@ -110,8 +110,8 @@ class _ToyWearTimeDataset(Dataset):
 
 class TestInvariantXGBoost:
     def test_feature_count_and_uniqueness(self) -> None:
-        assert len(INVARIANT_FEATURES) == 74
-        assert len(set(INVARIANT_FEATURES)) == 74
+        assert len(ORIENTATION_INVARIANT_FEATURES) == 74
+        assert len(set(ORIENTATION_INVARIANT_FEATURES)) == 74
 
     @pytest.mark.parametrize(
         "rotation",
@@ -122,10 +122,10 @@ class TestInvariantXGBoost:
     )
     def test_features_exact_so3_invariance(self, rotation: Rotation) -> None:
         data = _synthetic_day(seed=7, duration_s=20)
-        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_invariant)
+        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant)
         base = detector.extract_features(data, sampling_rate_hz=100.0)
         rotated = detector.extract_features(_rotate_frame(data, rotation), sampling_rate_hz=100.0)
-        assert list(base.columns) == list(INVARIANT_FEATURES)
+        assert list(base.columns) == list(ORIENTATION_INVARIANT_FEATURES)
         np.testing.assert_allclose(base.to_numpy(), rotated.to_numpy(), rtol=1e-5, atol=1e-5)
 
     def test_constant_gravity_stationary_window_is_invariant(self) -> None:
@@ -133,7 +133,7 @@ class TestInvariantXGBoost:
         index = pd.date_range("2026-01-01", periods=n_samples, freq="10ms", tz="Europe/London")
         data = pd.DataFrame(np.zeros((n_samples, 6)), index=index, columns=BF_SENSOR_COLS)
         data["acc_is"] = 9.81
-        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_invariant)
+        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant)
         base = detector.extract_features(data, sampling_rate_hz=100.0)
         oblique = Rotation.from_euler("xyz", [41.0, 62.0, -28.0], degrees=True)
         rotated = detector.extract_features(_rotate_frame(data, oblique), sampling_rate_hz=100.0)
@@ -142,7 +142,9 @@ class TestInvariantXGBoost:
 
     def test_train_and_detect_end_to_end_rotation_invariance(self) -> None:
         ds = _ToyWearTimeDataset([_synthetic_day(seed=1, duration_s=40), _synthetic_day(seed=2, duration_s=40)])
-        trainer = WtdMegaritisXGBoostTrainer(**WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_invariant)
+        trainer = WtdMegaritisXGBoostTrainer(
+            **WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_orientation_invariant
+        )
         trainer = trainer.set_params(algo__clf__n_estimators=20, algo__clf__max_depth=3)
         fitted = Optimize(trainer).optimize(ds).optimized_pipeline_
         detector = fitted.algo
@@ -157,13 +159,18 @@ class TestInvariantXGBoost:
 
     def test_reordered_subset_matches_full_extraction(self) -> None:
         data = _synthetic_day(seed=3, duration_s=20)
-        full_det = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_invariant)
+        full_det = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant)
         full_feats = full_det.extract_features(data, sampling_rate_hz=100.0)
 
-        subset = (INVARIANT_FEATURES[50], INVARIANT_FEATURES[0], INVARIANT_FEATURES[35], INVARIANT_FEATURES[-1])
+        subset = (
+            ORIENTATION_INVARIANT_FEATURES[50],
+            ORIENTATION_INVARIANT_FEATURES[0],
+            ORIENTATION_INVARIANT_FEATURES[35],
+            ORIENTATION_INVARIANT_FEATURES[-1],
+        )
         sub_cfg = full_det.model_config.__class__(feature_names=subset)
         sub_det = WtdMegaritisXGBoost(
-            **{**WtdMegaritisXGBoost.PredefinedParameters.empty_invariant, "model_config": sub_cfg}
+            **{**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant, "model_config": sub_cfg}
         )
         sub_feats = sub_det.extract_features(data, sampling_rate_hz=100.0)
         pd.testing.assert_frame_equal(sub_feats, full_feats.loc[:, list(subset)])
@@ -177,6 +184,6 @@ class TestInvariantXGBoost:
             pd.testing.assert_frame_equal(dp.reference_nonwear_, ds[0].reference_nonwear_)
 
     def test_invariant_search_preset_has_expected_keys(self) -> None:
-        preset = WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_invariant
+        preset = WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant
         assert "create_search_space" in preset
         assert preset["n_trials"] == 50

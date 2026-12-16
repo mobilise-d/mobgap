@@ -29,7 +29,7 @@ evaluations):
 
 - ``WtdMegaritisSignal`` (default)
 - ``WtdMegaritisXGBoost`` (oriented, 79 axis-dependent features)
-- ``WtdMegaritisXGBoost`` (invariant, 74 SO(3)-invariant features)
+- ``WtdMegaritisXGBoost`` (orientation-invariant, 74 SO(3)-invariant features)
 - ``WtdMegaritisCNN`` (packaged SUSTAIN CNN)
 - ``WtdMegaritisCNNLSTM`` (packaged SUSTAIN CNN-LSTM)
 
@@ -57,8 +57,8 @@ from mobgap.utils.misc import get_env_var
 algorithms = {
     "WtdMegaritisSignal__default": "WtdMegaritisSignal (default)",
     "WtdMegaritisXGBoost__sustain_weartime": "WtdMegaritisXGBoost (oriented)",
-    "WtdMegaritisXGBoost__sustain_weartime_invariant": (
-        "WtdMegaritisXGBoost (invariant)"
+    "WtdMegaritisXGBoost__sustain_weartime_orientation_invariant": (
+        "WtdMegaritisXGBoost (orientation-invariant)"
     ),
     "WtdMegaritisCNN__sustain_weartime": "WtdMegaritisCNN (packaged)",
     "WtdMegaritisCNNLSTM__sustain_weartime": "WtdMegaritisCNNLSTM (packaged)",
