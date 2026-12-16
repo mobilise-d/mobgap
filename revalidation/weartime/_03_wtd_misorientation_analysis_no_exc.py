@@ -235,7 +235,8 @@ for ax, col, ylabel, title in (
     ax.set_title(title)
     ax.set_xlabel("")
     ax.set_ylabel(ylabel)
-    ax.set_ylim(-0.02, 1.04)
+    y_min = max(-0.02, float(np.floor(results[col].min() * 20) / 20) - 0.02)
+    ax.set_ylim(y_min, 1.015)
     ax.grid(True, axis="y", alpha=0.3)
 
 axes[-1].set_xlabel("Algorithm")
