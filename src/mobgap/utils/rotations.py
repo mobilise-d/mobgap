@@ -36,8 +36,8 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
     ValueError
         If ``rotation`` contains multiple rotations or is not a 90-degree-step rotation.
     AssertionError
-        If ``dataset`` does not contain at least one complete 3-axis sensor group of either the sensor or body frame,
-        or contains an incomplete axis set for a sensor.
+        If ``dataset`` does not contain at least one complete 3-axis sensor group of a single frame (sensor or body),
+        contains an incomplete axis set for a sensor, or mixes columns from multiple frames.
 
     """
     result = dataset.copy()

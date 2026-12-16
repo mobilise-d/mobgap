@@ -33,7 +33,7 @@ def test_flip_dataset_supports_sensor_frame_data():
     assert_frame_equal(result, expected)
 
 
-def test_flip_dataset_prefers_first_complete_frame_and_preserves_other_frame_columns():
+def test_flip_dataset_rejects_data_with_multiple_complete_frames():
     data = pd.DataFrame(
         {
             "acc_x": [1.0, 2.0],
@@ -51,14 +51,8 @@ def test_flip_dataset_prefers_first_complete_frame_and_preserves_other_frame_col
         }
     )
 
-    result = flip_dataset(data, Rotation.from_euler("z", 90, degrees=True))
-
-    expected = data.copy()
-    expected["acc_x"] = [-3.0, -4.0]
-    expected["acc_y"] = [1.0, 2.0]
-    expected["gyr_x"] = [-9.0, -10.0]
-    expected["gyr_y"] = [7.0, 8.0]
-    assert_frame_equal(result, expected)
+    with pytest.raises(AssertionError, match=r"multiple coordinate frames"):
+        flip_dataset(data, Rotation.from_euler("z", 90, degrees=True))
 
 
 def test_flip_dataset_still_supports_body_frame_data():
@@ -156,7 +150,7 @@ def test_flip_dataset_supports_single_sensor_subset(columns):
             ("acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y"),
             r"missing the following columns required by this algorithm: \['gyr_z'\]",
         ),
-        (("acc_x", "acc_y", "acc_z", "gyr_is", "gyr_ml", "gyr_pa"), r"does not match any of the potential frames"),
+        (("acc_x", "acc_y", "acc_z", "gyr_is", "gyr_ml", "gyr_pa"), r"multiple coordinate frames"),
         (("extra",), r"does not match any of the potential frames"),
     ],
 )
