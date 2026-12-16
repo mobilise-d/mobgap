@@ -235,6 +235,10 @@ def _get_frame_and_complete_sensor_groups(
             raise ValueError(f"Unknown frame {frame}. Must be one of {list(COLS_PER_FRAME.keys())}.")
 
     data_cols = set(data.columns)
+    complete_frame = next((frame for frame in potential_frames if set(COLS_PER_FRAME[frame]) <= data_cols), None)
+    if complete_frame is not None:
+        return complete_frame, _SENSOR_GROUPS_PER_FRAME[complete_frame]
+
     inferred_frame = _infer_single_matching_frame(data_cols, potential_frames)
     if inferred_frame is not None:
         present_groups = [group for group in _SENSOR_GROUPS_PER_FRAME[inferred_frame] if data_cols & set(group)]

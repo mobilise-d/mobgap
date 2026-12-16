@@ -33,6 +33,34 @@ def test_flip_dataset_supports_sensor_frame_data():
     assert_frame_equal(result, expected)
 
 
+def test_flip_dataset_prefers_first_complete_frame_and_preserves_other_frame_columns():
+    data = pd.DataFrame(
+        {
+            "acc_x": [1.0, 2.0],
+            "acc_y": [3.0, 4.0],
+            "acc_z": [5.0, 6.0],
+            "gyr_x": [7.0, 8.0],
+            "gyr_y": [9.0, 10.0],
+            "gyr_z": [11.0, 12.0],
+            "acc_is": [13.0, 14.0],
+            "acc_ml": [15.0, 16.0],
+            "acc_pa": [17.0, 18.0],
+            "gyr_is": [19.0, 20.0],
+            "gyr_ml": [21.0, 22.0],
+            "gyr_pa": [23.0, 24.0],
+        }
+    )
+
+    result = flip_dataset(data, Rotation.from_euler("z", 90, degrees=True))
+
+    expected = data.copy()
+    expected["acc_x"] = [-3.0, -4.0]
+    expected["acc_y"] = [1.0, 2.0]
+    expected["gyr_x"] = [-9.0, -10.0]
+    expected["gyr_y"] = [7.0, 8.0]
+    assert_frame_equal(result, expected)
+
+
 def test_flip_dataset_still_supports_body_frame_data():
     data = pd.DataFrame(
         {

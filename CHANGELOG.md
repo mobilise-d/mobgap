@@ -179,7 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame conversion, data rotation utilities (`flip_dataset`, `rotate_dataset_series`, `transform_to_global_frame`),
   and `ReorientationMethodDM` also support partial IMU inputs (requiring complete 3-axis sets for each present sensor
   in rotation utilities). (https://github.com/mobilise-d/mobgap/issues/172,
-  https://github.com/mobilise-d/mobgap/issues/46)
+  https://github.com/mobilise-d/mobgap/issues/46, https://github.com/mobilise-d/mobgap/pull/304)
 - Warnings and exceptions during tpcp validation and optimization can now include structured fold, parameter
   and datapoint context. Bounded hybrid caches now evict before loading a replacement by default.
   A failed load does not restore the old entry.
