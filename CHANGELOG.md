@@ -16,8 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sec_start_samples` and `sec_end_samples`, rejecting non-contiguous intervals or ungrouped multi-sequence tables.
   - **Custom calculators:** build outputs with `mobgap.utils.per_second.create_sec_grid(len(data), sampling_rate_hz=fs)`
     instead of `as_samples(..., fs)` indices.
-  - **Combining per-second tables:** use `mobgap.utils.per_second.combine_sec_parameters(...)` instead of
-    `pd.concat(..., axis=1)` to validate alignment and avoid duplicating bound columns.
+  - **Combining per-second tables and `WsNaive`:** use `mobgap.utils.per_second.combine_sec_parameters(...)` instead of
+    `pd.concat(..., axis=1)` to validate alignment and avoid duplicating bound columns. `WsNaive.calculate` now
+    requires `cadence_per_sec` and `stride_length_per_sec` to have identical index names, labels, row order, and
+    matching `sec_start_samples` / `sec_end_samples` bounds rather than relying on implicit pandas label alignment.
   - **Aggregating metric columns:** select metric columns explicitly (e.g., `df.groupby("wb_id")[["cadence_spm"]].mean()`)
     so bound columns are not averaged.
   - **Second centers:** compute exact float centers with `mobgap.utils.per_second.sec_id_to_center_samples(sec_id, sampling_rate_hz=fs, offset_samples=...)`
@@ -244,7 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-second gait parameter mapping to regions now uses exact floating-point sample boundaries
   (`sec_start_samples`, `sec_end_samples`), fixing boundary shifts, value/NaN leakage, and out-of-bounds
   `ValueError` crashes at odd and fractional sampling rates (such as 12.5, 25, 51.2, and 75 Hz).
-  100 Hz results are unchanged.
+  Nominal second boundaries at 100 Hz (and other even-integer rates) are unchanged, and existing 100 Hz regression
+  snapshots retain identical metric values.
   (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/264,
   https://github.com/mobilise-d/mobgap/pull/310)
 - Missing per-second cadence or stride-length values no longer erase estimates for later, nonoverlapping strides.

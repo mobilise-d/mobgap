@@ -40,13 +40,35 @@ class TestCreateSecGrid:
             assert_array_equal(grid["sec_start_samples"].to_numpy()[1:], grid["sec_end_samples"].to_numpy()[:-1])
 
     def test_exact_multiple_division_overshoot_does_not_add_extra_second(self):
-        # 969 / 32.3 == 30.000000000000004 in IEEE 754 float64, while 30 * 32.3 == 969.0 exactly.
+        # 969 / 32.3 == 30.000000000000004 and 30 * 32.3 == 968.9999999999999 in IEEE 754 float64.
         grid = create_sec_grid(969, sampling_rate_hz=32.3)
 
         assert len(grid) == 30
         assert grid["sec_start_samples"].iloc[0] == 0.0
         assert grid["sec_end_samples"].iloc[-1] == 969.0
         assert_array_equal(grid["sec_start_samples"].to_numpy()[1:], grid["sec_end_samples"].to_numpy()[:-1])
+
+    def test_interior_integral_edge_is_snapped_without_nan_leakage(self):
+        from mobgap.utils.interpolation import naive_sec_paras_to_regions
+
+        # Inside a 1000-sample recording at 32.3 Hz, edge 30 is mathematically 969 (not 968.9999999999999).
+        grid = create_sec_grid(1000, sampling_rate_hz=32.3)
+
+        assert len(grid) == 31
+        assert grid.loc[29, "sec_end_samples"] == 969.0
+        assert grid.loc[30, "sec_start_samples"] == 969.0
+        assert grid.loc[0, "sec_end_samples"] == pytest.approx(32.3, rel=0, abs=1e-12)
+
+        vals = np.full(len(grid), 100.0, dtype=np.float64)
+        vals[30] = np.nan
+        sec_paras = grid.assign(cadence_spm=vals)
+        regions = pd.DataFrame({"start": [940, 969, 940], "end": [969, 990, 970]})
+
+        mapped = naive_sec_paras_to_regions(regions, sec_paras)
+
+        assert mapped.loc[0, "cadence_spm"] == 100.0
+        assert np.isnan(mapped.loc[1, "cadence_spm"])
+        assert np.isnan(mapped.loc[2, "cadence_spm"])
 
     @pytest.mark.parametrize(
         ("bad_n", "exc_type"), [(-1, ValueError), (1.5, TypeError), (True, TypeError), ("10", TypeError)]

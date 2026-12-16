@@ -68,8 +68,9 @@ def create_sec_grid(n_samples: int, *, sampling_rate_hz: float) -> pd.DataFrame:
             n_seconds = int(np.ceil(duration_s))
 
     edges = np.arange(n_seconds + 1, dtype=np.float64) * rate
-    if n_seconds > 0 and edges[-1] < n_samples_int:
-        edges[-1] = float(n_samples_int)
+    nearest_edges = np.rint(edges)
+    # Snap edges that are mathematically integral sample positions (e.g. 30 * 32.3 == 968.9999999999999).
+    edges = np.where(np.isclose(edges, nearest_edges, rtol=1e-12, atol=0.0), nearest_edges, edges)
     return pd.DataFrame(
         {
             SEC_START_COL: edges[:-1],
@@ -145,7 +146,9 @@ def sec_id_to_center_samples(
     Returns
     -------
     float or np.ndarray or pd.Index or pd.Series
-        Exact ``float64`` center positions in samples, matching the container type of ``sec_id``.
+        Exact ``float64`` center positions in samples: integer scalars return ``float``, ordinary sequences and
+        NumPy arrays return ``np.ndarray``, and :class:`pandas.Index` / :class:`pandas.Series` inputs retain their
+        respective container types.
 
     """
     rate = _validate_finite_number(sampling_rate_hz, "sampling_rate_hz", strictly_positive=True)
@@ -184,9 +187,44 @@ def validate_sec_bounds(
     df: pd.DataFrame,
     *,
     require_sec_id: bool = True,
-    require_unique_index: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Validate per-second schema invariants and return ``(sec_start_samples, sec_end_samples)`` as ``float64``."""
+    """Validate per-second table schema and return ``(sec_start_samples, sec_end_samples)`` as ``float64`` arrays.
+
+    Checks that ``df`` is a DataFrame without duplicate column names, has a unique index, contains
+    ``sec_start_samples`` and ``sec_end_samples``, and has finite bounds with
+    ``sec_end_samples > sec_start_samples`` for every row.
+
+    Parameters
+    ----------
+    df
+        Per-second parameter DataFrame to validate.
+    require_sec_id
+        If True (default), require that ``df.index.names`` contains a ``sec_id`` level name.
+        This checks only the level name, not whether ordinals are zero-based or contiguous.
+
+    Returns
+    -------
+    sec_start_samples
+        1D ``float64`` array of inclusive interval starts in samples.
+    sec_end_samples
+        1D ``float64`` array of exclusive interval ends in samples.
+
+    Raises
+    ------
+    TypeError
+        If ``df`` is not a :class:`pandas.DataFrame`.
+    ValueError
+        If ``df`` has duplicate columns, a non-unique index, missing bound columns, a missing ``sec_id`` index
+        level (when ``require_sec_id=True``), non-numeric or non-finite bounds, or any row with
+        ``sec_end_samples <= sec_start_samples``.
+
+    Notes
+    -----
+    This validates row-level schema and bound validity only. Single-sequence ordering, contiguity, and outer-group
+    checks required for region mapping are performed by
+    :func:`~mobgap.utils.interpolation.naive_sec_paras_to_regions`.
+
+    """
     if not isinstance(df, pd.DataFrame):
         raise TypeError(f"Expected a pandas DataFrame, got {type(df).__name__}.")
     if df.columns.has_duplicates:
@@ -202,7 +240,7 @@ def validate_sec_bounds(
         raise ValueError(
             f"Per-second DataFrame index must contain a '{SEC_ID_INDEX_NAME}' level, got {list(df.index.names)}."
         )
-    if require_unique_index and not df.index.is_unique:
+    if not df.index.is_unique:
         raise ValueError("Per-second DataFrame index must be unique.")
 
     try:
@@ -274,18 +312,22 @@ def combine_sec_parameters(*frames: pd.DataFrame, atol: float = 1e-9) -> pd.Data
     seen_param_cols: set[str] = set()
     param_blocks: list[pd.DataFrame] = []
 
-    for i, frame in enumerate(frames):
+    ref_param_cols = [col for col in ref.columns if col not in SEC_BOUND_COLS]
+    seen_param_cols.update(ref_param_cols)
+    if ref_param_cols:
+        param_blocks.append(ref[ref_param_cols])
+
+    for frame in frames[1:]:
         starts, ends = validate_sec_bounds(frame)
-        if i > 0:
-            _check_aligned_with_ref(
-                frame,
-                starts,
-                ends,
-                ref_index=ref.index,
-                ref_starts=ref_starts,
-                ref_ends=ref_ends,
-                atol=tol,
-            )
+        _check_aligned_with_ref(
+            frame,
+            starts,
+            ends,
+            ref_index=ref.index,
+            ref_starts=ref_starts,
+            ref_ends=ref_ends,
+            atol=tol,
+        )
 
         param_cols = [col for col in frame.columns if col not in SEC_BOUND_COLS]
         overlapping = seen_param_cols.intersection(param_cols)

@@ -27,8 +27,7 @@ from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.turning import TdElGohary
 from mobgap.turning.base import BaseTurnDetector
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
-from mobgap.utils.interpolation import naive_sec_paras_to_regions
+from mobgap.utils.interpolation import _map_sec_paras_to_grouped_regions
 from mobgap.utils.intervals import map_intervals_to_regions
 from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
@@ -539,18 +538,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             stride_list = lr_ic_list.groupby("gs_id", group_keys=False).apply(strides_list_from_ic_lr_list)
         stride_list = stride_list.assign(stride_duration_s=lambda df_: (df_.end - df_.start) / sampling_rate_hz)
 
-        try:
-            stride_list = create_multi_groupby(
-                stride_list,
-                sec_level_paras,
-                "gs_id",
-                group_keys=False,
-            ).apply(naive_sec_paras_to_regions)
-        except MultiGroupByPrimaryDfEmptyError:
-            # If the stride_list is empty, we cannot create a multi-groupby
-            # We still return an empty dataframe with the correct metric columns
-            stride_list = naive_sec_paras_to_regions(stride_list, sec_level_paras)
-        return stride_list
+        return _map_sec_paras_to_grouped_regions(stride_list, sec_level_paras, "gs_id")
 
     def _aggregate_per_wb(self, per_stride_parameters: pd.DataFrame, wb_meta_parameters: pd.DataFrame) -> pd.DataFrame:
         # TODO: Make a class constant

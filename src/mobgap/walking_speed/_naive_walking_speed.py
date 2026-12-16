@@ -2,7 +2,7 @@ from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
 
-from mobgap.utils.per_second import SEC_BOUND_COLS, combine_sec_parameters, validate_sec_bounds
+from mobgap.utils.per_second import SEC_BOUND_COLS, combine_sec_parameters
 from mobgap.walking_speed.base import BaseWsCalculator, base_ws_docfiller
 
 
@@ -50,18 +50,35 @@ class WsNaive(BaseWsCalculator):
         ----------
         %(calculate_para)s
         %(calculate_return)s
+
+        Notes
+        -----
+        ``cadence_per_sec`` and ``stride_length_per_sec`` must have identical index names, labels, row order, and
+        matching ``sec_start_samples`` / ``sec_end_samples`` bounds (verified via
+        :func:`~mobgap.utils.per_second.combine_sec_parameters`).
         """
         if cadence_per_sec is None:
             raise ValueError("cadence_per_sec must be provided")
         if stride_length_per_sec is None:
             raise ValueError("stride_length_per_sec must be provided")
+        if cadence_per_sec.columns.has_duplicates:
+            dupes = cadence_per_sec.columns[cadence_per_sec.columns.duplicated()].unique().tolist()
+            raise ValueError(f"`cadence_per_sec` contains duplicate columns: {dupes}.")
+        if stride_length_per_sec.columns.has_duplicates:
+            dupes = stride_length_per_sec.columns[stride_length_per_sec.columns.duplicated()].unique().tolist()
+            raise ValueError(f"`stride_length_per_sec` contains duplicate columns: {dupes}.")
         if "cadence_spm" not in cadence_per_sec.columns:
             raise ValueError("`cadence_per_sec` must contain a 'cadence_spm' column.")
         if "stride_length_m" not in stride_length_per_sec.columns:
             raise ValueError("`stride_length_per_sec` must contain a 'stride_length_m' column.")
 
-        validate_sec_bounds(cadence_per_sec)
-        validate_sec_bounds(stride_length_per_sec)
+        cad_missing_bounds = [col for col in SEC_BOUND_COLS if col not in cadence_per_sec.columns]
+        if cad_missing_bounds:
+            raise ValueError(f"`cadence_per_sec` is missing required bound columns: {cad_missing_bounds}.")
+        sl_missing_bounds = [col for col in SEC_BOUND_COLS if col not in stride_length_per_sec.columns]
+        if sl_missing_bounds:
+            raise ValueError(f"`stride_length_per_sec` is missing required bound columns: {sl_missing_bounds}.")
+
         combined = combine_sec_parameters(
             cadence_per_sec[[*SEC_BOUND_COLS, "cadence_spm"]],
             stride_length_per_sec[[*SEC_BOUND_COLS, "stride_length_m"]],
@@ -74,6 +91,6 @@ class WsNaive(BaseWsCalculator):
         self.stride_length_per_sec = stride_length_per_sec
 
         self.walking_speed_per_sec_ = combined[list(SEC_BOUND_COLS)].assign(
-            walking_speed_mps=(combined["stride_length_m"] * combined["cadence_spm"] / (60 * 2)).astype(float)
+            walking_speed_mps=combined["stride_length_m"] * combined["cadence_spm"] / (60 * 2)
         )
         return self

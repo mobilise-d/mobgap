@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -176,7 +178,9 @@ class TestNaiveSecParasToRegions:
         sec_paras = create_sec_grid(20, sampling_rate_hz=10.0).assign(value=[10.0, 20.0])
         region_list = pd.DataFrame({"start": [5, 0], "end": [5, 10]})
 
-        result = naive_sec_paras_to_regions(region_list, sec_paras)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            result = naive_sec_paras_to_regions(region_list, sec_paras)
 
         assert_equal(result["value"].to_numpy(), [np.nan, 10.0])
 

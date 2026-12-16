@@ -43,6 +43,35 @@ class TestWsNaive:
         )
         assert_frame_equal(ws_naive.walking_speed_per_sec_, expected)
 
+    def test_preserves_float32_and_nullable_float64_metric_dtypes(self):
+        grid = create_sec_grid(150, sampling_rate_hz=75.0)
+
+        cad_f32 = grid.assign(cadence_spm=np.array([120.0, 60.0], dtype=np.float32))
+        sl_f32 = grid.assign(stride_length_m=np.array([1.2, 1.0], dtype=np.float32))
+        ws_f32 = WsNaive().calculate(
+            data=pd.DataFrame([]),
+            cadence_per_sec=cad_f32,
+            stride_length_per_sec=sl_f32,
+            sampling_rate_hz=75.0,
+        )
+        assert ws_f32.walking_speed_per_sec_["sec_start_samples"].dtype == np.float64
+        assert ws_f32.walking_speed_per_sec_["sec_end_samples"].dtype == np.float64
+        assert ws_f32.walking_speed_per_sec_["walking_speed_mps"].dtype == np.float32
+
+        cad_nullable = grid.assign(cadence_spm=pd.Series([120.0, pd.NA], index=grid.index, dtype="Float64"))
+        sl_nullable = grid.assign(stride_length_m=pd.Series([1.2, 1.0], index=grid.index, dtype="Float64"))
+        ws_nullable = WsNaive().calculate(
+            data=pd.DataFrame([]),
+            cadence_per_sec=cad_nullable,
+            stride_length_per_sec=sl_nullable,
+            sampling_rate_hz=75.0,
+        )
+        assert ws_nullable.walking_speed_per_sec_["sec_start_samples"].dtype == np.float64
+        assert ws_nullable.walking_speed_per_sec_["sec_end_samples"].dtype == np.float64
+        assert ws_nullable.walking_speed_per_sec_["walking_speed_mps"].dtype == pd.Float64Dtype()
+        assert ws_nullable.walking_speed_per_sec_["walking_speed_mps"].iloc[0] == pytest.approx(1.2)
+        assert pd.isna(ws_nullable.walking_speed_per_sec_["walking_speed_mps"].iloc[1])
+
     def test_empty_aligned_inputs(self):
         grid = create_sec_grid(0, sampling_rate_hz=75.0)
         cadence = grid.assign(cadence_spm=np.array([], dtype=float))

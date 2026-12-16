@@ -44,9 +44,11 @@ base_ws_docfiller = make_filldoc(
         The cadence per sec within the gait sequence.
         This should be a DataFrame indexed by ``sec_id`` with ``sec_start_samples``, ``sec_end_samples``, and
         ``cadence_spm`` columns containing one cadence value per second in the GS.
+        Its index names, labels, row order, and sample bounds must match ``stride_length_per_sec``.
     stride_length_per_sec
         This should be a DataFrame indexed by ``sec_id`` with ``sec_start_samples``, ``sec_end_samples``, and
         ``stride_length_m`` columns containing one stride length value per second in the GS.
+        Its index names, labels, row order, and sample bounds must match ``cadence_per_sec``.
     sampling_rate_hz
         The sampling rate of the IMU data in Hz.
     """,

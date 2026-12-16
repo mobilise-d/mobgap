@@ -6,6 +6,7 @@ from pandas.core.dtypes.common import is_float_dtype
 
 from mobgap.data_transform import HampelFilter
 from mobgap.data_transform.base import BaseFilter
+from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.intervals import interval_mean
 from mobgap.utils.per_second import SEC_BOUND_COLS, SEC_ID_INDEX_NAME, validate_sec_bounds
 
@@ -243,3 +244,20 @@ def naive_sec_paras_to_regions(region_list: pd.DataFrame, sec_paras: pd.DataFram
         sec_paras[value_cols].dtypes
     )
     return pd.concat([region_list, mean_df], axis=1)
+
+
+def _map_sec_paras_to_grouped_regions(
+    region_list: pd.DataFrame,
+    sec_paras: pd.DataFrame,
+    groupby: str,
+) -> pd.DataFrame:
+    """Group regions and per-second parameters by ``groupby`` and map each group via ``naive_sec_paras_to_regions``."""
+    try:
+        return create_multi_groupby(
+            region_list,
+            sec_paras,
+            groupby,
+            group_keys=False,
+        ).apply(naive_sec_paras_to_regions)
+    except MultiGroupByPrimaryDfEmptyError:
+        return naive_sec_paras_to_regions(region_list, sec_paras)

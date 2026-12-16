@@ -166,6 +166,8 @@ class TestGsIterator:
         )
 
     def test_empty(self):
+        from mobgap.utils.per_second import combine_sec_parameters
+
         dummy_sections = pd.DataFrame({"start": [], "end": [], "wb_id": []}).set_index("wb_id")
         dummy_data = pd.DataFrame({"data": []})
 
@@ -174,8 +176,37 @@ class TestGsIterator:
         for (s, d), r in iterator.iterate(dummy_data, dummy_sections):
             continue
 
-        for v in asdict(iterator.results_).values():
+        results = iterator.results_
+        for v in asdict(results).values():
             assert v.empty
+
+        assert list(results.cadence_per_sec.index.names) == ["gs_id", "sec_id"]
+        assert list(results.cadence_per_sec.columns) == ["sec_start_samples", "sec_end_samples", "cadence_spm"]
+        assert list(results.stride_length_per_sec.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "stride_length_m",
+        ]
+        assert list(results.walking_speed_per_sec.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "walking_speed_mps",
+        ]
+
+        combined = combine_sec_parameters(
+            results.cadence_per_sec,
+            results.stride_length_per_sec,
+            results.walking_speed_per_sec,
+        )
+        assert combined.empty
+        assert list(combined.index.names) == ["gs_id", "sec_id"]
+        assert list(combined.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "cadence_spm",
+            "stride_length_m",
+            "walking_speed_mps",
+        ]
 
     def test_default_aggregation_preserves_custom_result_types_without_reorientation(self):
         @dataclass
@@ -550,14 +581,15 @@ class TestAggregateDf:
                 rr.stride_length_per_sec = sl
                 rr.walking_speed_per_sec = ws
 
-        # Verify raw calculator outputs were not mutated in place
+        # Trigger lazy aggregation first, then verify raw calculator outputs were not mutated in place
+        results = iterator.results_
         for orig_cad, cad, orig_sl, sl, orig_ws, ws in raw_inputs:
             assert_frame_equal(cad, orig_cad)
             assert_frame_equal(sl, orig_sl)
             assert_frame_equal(ws, orig_ws)
 
         for attr_name in ("cadence_per_sec", "stride_length_per_sec", "walking_speed_per_sec"):
-            df = getattr(iterator.results_, attr_name)
+            df = getattr(results, attr_name)
             assert list(df.index.names) == ["gs_id", "r_gs_id", "sec_id"]
             assert df.loc[(0, 0)].index.tolist() == [0, 1, 2]
             assert df.loc[(1, 0)].index.tolist() == [0, 1, 2]

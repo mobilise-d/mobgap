@@ -178,6 +178,8 @@ class DummySlAlgo(BaseSlCalculator):
                 "We assume that the results of the old pipeline either have the same number of seconds, or 1 value less."
             )
 
+        # Legacy MATLAB stride2sec uses inclusive per-second estimation windows; assign its per-second estimates
+        # onto the common nominal mapping grid so downstream stride mapping matches the Python calculators.
         self.stride_length_per_sec_ = sec_grid.assign(
             stride_length_m=sl_per_sec
         )

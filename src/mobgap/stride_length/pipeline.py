@@ -11,8 +11,7 @@ from mobgap.initial_contacts import refine_gs
 from mobgap.pipeline import GsIterator, Region
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
-from mobgap.utils.interpolation import naive_sec_paras_to_regions
+from mobgap.utils.interpolation import _map_sec_paras_to_grouped_regions
 from mobgap.utils.per_second import _empty_sec_df
 
 
@@ -150,15 +149,7 @@ class SlEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
         stride_list = datapoint.reference_parameters_.stride_parameters
 
         stride_list = stride_list[~stride_list["length_m"].isna()][["start", "end", "lr_label"]]
-        try:
-            stride_list_with_approx_paras = create_multi_groupby(
-                stride_list,
-                stride_length_per_sec,
-                "wb_id",
-                group_keys=False,
-            ).apply(naive_sec_paras_to_regions)
-        except MultiGroupByPrimaryDfEmptyError:
-            stride_list_with_approx_paras = naive_sec_paras_to_regions(stride_list, stride_length_per_sec)
+        stride_list_with_approx_paras = _map_sec_paras_to_grouped_regions(stride_list, stride_length_per_sec, "wb_id")
 
         self.per_wb_algo_ = result_algo_list
         self.stride_length_per_sec_ = stride_length_per_sec
