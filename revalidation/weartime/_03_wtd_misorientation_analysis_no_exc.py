@@ -237,10 +237,6 @@ for ax, col, ylabel, title in (
     ax.set_ylabel(ylabel)
     ax.set_ylim(-0.02, 1.04)
     ax.grid(True, axis="y", alpha=0.3)
-    if ax is not axes[0]:
-        legend = ax.get_legend()
-        if legend is not None:
-            legend.remove()
 
 axes[-1].set_xlabel("Algorithm")
 axes[-1].tick_params(axis="x", rotation=18)
