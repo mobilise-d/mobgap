@@ -113,22 +113,17 @@ display(inspect.getsource(dt))
 #
 # In each iteration the iterator will give us a tuple of the gait sequence information, the data for the iteration, and
 # a new empty result object.
-from mobgap.utils.conversions import as_samples
+from mobgap.utils.per_second import create_sec_grid
 
 for (gs, data), result in iterator.iterate(long_trial.data_ss, long_trial_gs):
     # Now we can just "calculate" the initial contacts and set it on the result object.
     result.ic_list = pd.DataFrame(
         np.arange(0, len(data), 100, dtype="int64"), columns=["ic"]
     ).rename_axis(index="step_id")
-    # For cadence, we just set a dummy value to the wb_id for each 1 second bout of the data.
-    n_seconds = int(len(data) // long_trial.sampling_rate_hz)
-    result.cadence_per_sec = pd.DataFrame(
-        [gs.id] * n_seconds,
-        columns=["cadence_spm"],
-        index=as_samples(
-            np.arange(0, n_seconds) + 0.5, long_trial.sampling_rate_hz
-        ),
-    ).rename_axis(index="sec_center_samples")
+    # For cadence, we just set a dummy value to the wb_id for each nominal second of the data.
+    result.cadence_per_sec = create_sec_grid(
+        len(data), sampling_rate_hz=long_trial.sampling_rate_hz
+    ).assign(cadence_spm=float(gs.id))
 
 # %%
 # After the iteration, we can access the aggregated results using the `results_` property of the iterator
@@ -139,9 +134,10 @@ iterator.results_.ic_list
 # And all ICs are offset, so that they are relative to the start of the recording and not the start of the gait
 # sequence anymore.
 #
-# For the cadence value, the index represents the sample of the center of the second the cadence value belongs to.
-# This value was originally relative to the start of the GS.
-# We can see that in the aggregated results this is transformed back to be relative to the start of the recording.
+# For the cadence values, ``sec_id`` numbers each nominal second within the gait sequence, while
+# ``sec_start_samples`` and ``sec_end_samples`` store the exact half-open sample bounds of each second.
+# Those bounds were originally relative to the start of the GS, and in the aggregated results they are shifted
+# to be relative to the start of the recording.
 iterator.results_.cadence_per_sec
 
 

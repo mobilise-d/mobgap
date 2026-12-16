@@ -309,13 +309,12 @@ results.ic_list
 # Note, that we remove the ``r_gs_id`` index, as we don't need it anymore and each normal ``gs`` is mapped to a single
 # refined ``gs`` anyway.
 # In case we would have multiple refined ``gs`` per normal ``gs``, we might need to keep the ``r_gs_id`` index around.
-combined_results = pd.concat(
-    [
-        results.cadence_per_sec,
-        results.stride_length_per_sec,
-        results.walking_speed_per_sec,
-    ],
-    axis=1,
+from mobgap.utils.per_second import combine_sec_parameters
+
+combined_results = combine_sec_parameters(
+    results.cadence_per_sec,
+    results.stride_length_per_sec,
+    results.walking_speed_per_sec,
 ).reset_index("r_gs_id", drop=True)
 combined_results
 
@@ -349,7 +348,7 @@ stride_list_with_approx_paras = create_multi_groupby(
     combined_results,
     "gs_id",
     group_keys=False,
-).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
+).apply(naive_sec_paras_to_regions)
 
 stride_list_with_approx_paras
 # %%

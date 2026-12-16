@@ -523,3 +523,47 @@ class TestAggregateDf:
         test_2_agg = agg_test2(example_results)
 
         assert set(test_2_agg.index.get_level_values("gs_id")) == {"s1", "s2"}
+
+    @pytest.mark.parametrize("preset_name", ["default_aggregation", "default_aggregation_rel_to_gs"])
+    def test_per_sec_presets_offset_bounds_and_preserve_sec_id(self, preset_name):
+        from mobgap.utils.per_second import create_sec_grid
+
+        data = pd.DataFrame(np.zeros((600, 3)), columns=["acc_is", "acc_ml", "acc_pa"])
+        gs_list = pd.DataFrame({"start": [50, 300], "end": [250, 520]}, index=pd.Index([0, 1], name="gs_id"))
+        preset = getattr(GsIterator.PredefinedParameters, preset_name)
+        iterator = GsIterator(**preset)
+
+        raw_inputs = []
+        for (gs, gs_data), _r in iterator.iterate(data, gs_list):
+            refine_offset = 10 if gs.id == 0 else 25
+            refined_gs = pd.DataFrame(
+                {"start": [refine_offset], "end": [len(gs_data)]},
+                index=pd.Index([0], name="r_gs_id"),
+            )
+            with iterator.subregion(refined_gs) as ((_, refined_data), rr):
+                grid = create_sec_grid(len(refined_data), sampling_rate_hz=75.0)
+                cad = grid.assign(cadence_spm=float(100 + gs.id))
+                sl = grid.assign(stride_length_m=float(1.1 + 0.1 * gs.id))
+                ws = grid.assign(walking_speed_mps=float(0.9 + 0.1 * gs.id))
+                raw_inputs.append((cad.copy(deep=True), cad, sl.copy(deep=True), sl, ws.copy(deep=True), ws))
+                rr.cadence_per_sec = cad
+                rr.stride_length_per_sec = sl
+                rr.walking_speed_per_sec = ws
+
+        # Verify raw calculator outputs were not mutated in place
+        for orig_cad, cad, orig_sl, sl, orig_ws, ws in raw_inputs:
+            assert_frame_equal(cad, orig_cad)
+            assert_frame_equal(sl, orig_sl)
+            assert_frame_equal(ws, orig_ws)
+
+        for attr_name in ("cadence_per_sec", "stride_length_per_sec", "walking_speed_per_sec"):
+            df = getattr(iterator.results_, attr_name)
+            assert list(df.index.names) == ["gs_id", "r_gs_id", "sec_id"]
+            assert df.loc[(0, 0)].index.tolist() == [0, 1, 2]
+            assert df.loc[(1, 0)].index.tolist() == [0, 1, 2]
+            expected_start_0 = 60.0 if preset_name == "default_aggregation" else 0.0
+            expected_start_1 = 325.0 if preset_name == "default_aggregation" else 0.0
+            assert df.loc[(0, 0, 0), "sec_start_samples"] == expected_start_0
+            assert df.loc[(0, 0, 0), "sec_end_samples"] == expected_start_0 + 75.0
+            assert df.loc[(1, 0, 0), "sec_start_samples"] == expected_start_1
+            assert df.loc[(1, 0, 0), "sec_end_samples"] == expected_start_1 + 75.0

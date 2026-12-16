@@ -164,8 +164,9 @@ mobilised_pipeline_docfiller = make_filldoc(
         The raw output of the turn detection algorithm.
         This is a DataFrame with the detected turns (start, end, angle, ...).
     raw_per_sec_parameters_
-        A concatenated dataframe with all calculated per-second parameters.
-        The index represents the sample of the center of the second the parameter value belongs to.
+        A combined dataframe with all calculated per-second parameters.
+        The index is ``(gs_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
+        floating-point sample boundaries of each second relative to the start of the recording.
     raw_per_stride_parameters_
         A concatenated dataframe with all calculated per-stride parameters and the general stride information (start,
         end, laterality).

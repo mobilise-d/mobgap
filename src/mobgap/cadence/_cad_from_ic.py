@@ -13,8 +13,8 @@ from mobgap.data_transform import HampelFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.initial_contacts import IcdHKLeeImproved, IcdShinImproved
 from mobgap.initial_contacts.base import BaseIcDetector
-from mobgap.utils.conversions import as_samples
 from mobgap.utils.interpolation import robust_step_para_to_sec
+from mobgap.utils.per_second import create_sec_grid
 
 ic2cad_docfiller = make_filldoc(
     {
@@ -194,19 +194,16 @@ class CadFromIc(BaseCadCalculator):
         if not initial_contacts.is_monotonic_increasing:
             raise ValueError("Initial contacts must be sorted in ascending order.")
         initial_contacts_in_seconds = initial_contacts / sampling_rate_hz
-        n_secs = len(data) / sampling_rate_hz
-        sec_centers = np.arange(0, n_secs) + 0.5
-        self.cadence_per_sec_ = pd.DataFrame(
-            {
-                "cadence_spm": _robust_ic_to_cad_per_sec(
-                    initial_contacts_in_seconds,
-                    sec_centers,
-                    self.max_interpolation_gap_s,
-                    self.step_time_smoothing.reset(),
-                )
-            },
-            index=as_samples(sec_centers, sampling_rate_hz),
-        ).rename_axis(index="sec_center_samples")
+        sec_grid = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz)
+        sec_centers = sec_grid.index.to_numpy(dtype=np.float64) + 0.5
+        self.cadence_per_sec_ = sec_grid.assign(
+            cadence_spm=_robust_ic_to_cad_per_sec(
+                initial_contacts_in_seconds,
+                sec_centers,
+                self.max_interpolation_gap_s,
+                self.step_time_smoothing.reset(),
+            )
+        )
         return self
 
     def _get_ics(

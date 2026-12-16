@@ -20,10 +20,9 @@ base_sl_docfiller = make_filldoc(
         "stride_length_per_sec_": """
     stride_length_per_sec_
         The main output of the stride length calculation.
-        It provides a DataFrame with the column ``stride_length_m`` that contains the stride length values with one
-        value per full second of the provided data. The unit is ``m``.
-        The index of this dataframe is named ``sec_center_samples`` and contains the sample number of the center of the
-        each second.
+        It provides a DataFrame indexed by zero-based ``sec_id`` with exact floating-point sample-coordinate bounds
+        ``sec_start_samples`` and ``sec_end_samples`` and the column ``stride_length_m`` (unit: ``m``), containing
+        one value per nominal second of the provided data.
     """,
         "calculate_short": """
     Calculate per-sec stride length values in the passed data.

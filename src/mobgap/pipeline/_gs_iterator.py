@@ -390,8 +390,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             aggregate all results so that the time values in the final outputs are relative to the start of the
             recording.
         default_aggregation_rel_to_gs
-            Same as ``default_aggregation``, but the time values in the final outputs are relative to the start of the
-            respective gait-sequence (i.e. no modification of the time values is done).
+            Same as ``default_aggregation``, but the time values in the final outputs are left unmodified
+            (relative to the iterated gait sequence, or relative to the refined subregion when subiteration is used).
 
         """
 
@@ -402,14 +402,17 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                     [
                         ("ic_list", create_aggregate_df("ic_list", ["ic"])),
                         ("turn_list", create_aggregate_df("turn_list", ["start", "end", "center"])),
-                        ("cadence_per_sec", create_aggregate_df("cadence_per_sec", [], fix_offset_index=True)),
+                        (
+                            "cadence_per_sec",
+                            create_aggregate_df("cadence_per_sec", ["sec_start_samples", "sec_end_samples"]),
+                        ),
                         (
                             "stride_length_per_sec",
-                            create_aggregate_df("stride_length_per_sec", [], fix_offset_index=True),
+                            create_aggregate_df("stride_length_per_sec", ["sec_start_samples", "sec_end_samples"]),
                         ),
                         (
                             "walking_speed_per_sec",
-                            create_aggregate_df("walking_speed_per_sec", [], fix_offset_index=True),
+                            create_aggregate_df("walking_speed_per_sec", ["sec_start_samples", "sec_end_samples"]),
                         ),
                         ("reorientation", _aggregate_reorientation_corrections),
                         (
@@ -428,8 +431,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                         ("ic_list", create_aggregate_df("ic_list", [])),
                         ("turn_list", create_aggregate_df("turn_list", [])),
                         ("cadence_per_sec", create_aggregate_df("cadence_per_sec", [])),
-                        ("stride_length_per_sec", create_aggregate_df("stride_length", [])),
-                        ("walking_speed_per_sec", create_aggregate_df("gait_speed", [])),
+                        ("stride_length_per_sec", create_aggregate_df("stride_length_per_sec", [])),
+                        ("walking_speed_per_sec", create_aggregate_df("walking_speed_per_sec", [])),
                         ("reorientation", _aggregate_reorientation_corrections),
                     ]
                 ),

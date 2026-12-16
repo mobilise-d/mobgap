@@ -44,7 +44,7 @@ from mobgap.cadence.evaluation import cad_score
 from mobgap.cadence.pipeline import CadEmulationPipeline
 from mobgap.initial_contacts import IcdHKLeeImproved, IcdShinImproved
 from mobgap.pipeline import Region
-from mobgap.utils.conversions import as_samples
+from mobgap.utils.per_second import create_sec_grid
 from tpcp.caching import hybrid_cache
 
 # Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
@@ -125,8 +125,9 @@ class DummyCadAlgo(BaseCadCalculator):
         )
 
         unique_label = dp_group[:-2]
-        duration = data.shape[0] / sampling_rate_hz
-        sec_centers = np.arange(0, duration) + 0.5
+        sec_grid = create_sec_grid(
+            data.shape[0], sampling_rate_hz=sampling_rate_hz
+        )
 
         try:
             recording_results = all_results.loc[unique_label]
@@ -136,14 +137,7 @@ class DummyCadAlgo(BaseCadCalculator):
                 "We will replace results with NaNs.",
                 RuntimeWarning,
             )
-            cad_per_sec = np.full_like(sec_centers, np.nan)
-            index = pd.Index(
-                as_samples(sec_centers, sampling_rate_hz),
-                name="sec_center_samples",
-            )
-            self.cadence_per_sec_ = pd.DataFrame(
-                {"cadence_spm": cad_per_sec}, index=index
-            )
+            self.cadence_per_sec_ = sec_grid.assign(cadence_spm=np.nan)
             return self
 
         gs_start = current_gs_absolute.start
@@ -174,21 +168,16 @@ class DummyCadAlgo(BaseCadCalculator):
         # In this case we replicate the last value.
         # This is similar to what we do in the new pipeline.
 
-        if len(cad_per_sec) == len(sec_centers) - 1:
+        if len(cad_per_sec) == len(sec_grid) - 1:
             cad_per_sec = np.concatenate((cad_per_sec, [cad_per_sec[-1]]))
 
-        if len(cad_per_sec) != len(sec_centers):
+        if len(cad_per_sec) != len(sec_grid):
             raise ValueError(
-                f"Length mismatch between cadence per second and sec_centers: {len(cad_per_sec)} != {len(sec_centers)} "
+                f"Length mismatch between cadence per second and sec_grid: {len(cad_per_sec)} != {len(sec_grid)} "
                 "We assume that the results of the old pipeline either have the same number of seconds, or 1 value less."
             )
 
-        index = pd.Index(
-            as_samples(sec_centers, sampling_rate_hz), name="sec_center_samples"
-        )
-        self.cadence_per_sec_ = pd.DataFrame(
-            {"cadence_spm": cad_per_sec}, index=index
-        )
+        self.cadence_per_sec_ = sec_grid.assign(cadence_spm=cad_per_sec)
         return self
 
 

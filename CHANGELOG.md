@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Per-second gait parameter tables (`cadence_per_sec_`, `stride_length_per_sec_`, `step_length_per_sec_`,
+  `walking_speed_per_sec_`, `raw_per_sec_parameters_`, and `GsIterator` per-second results) are now indexed by
+  zero-based integer `sec_id` instead of rounded `sec_center_samples`, and include exact floating-point half-open
+  sample-bound columns `sec_start_samples` and `sec_end_samples` before the metric columns.
+  `naive_sec_paras_to_regions(region_list, sec_paras)` no longer accepts `sampling_rate_hz` and maps directly from
+  `sec_start_samples` and `sec_end_samples`, rejecting non-contiguous intervals or ungrouped multi-sequence tables.
+  - **Custom calculators:** build outputs with `mobgap.utils.per_second.create_sec_grid(len(data), sampling_rate_hz=fs)`
+    instead of `as_samples(..., fs)` indices.
+  - **Combining per-second tables:** use `mobgap.utils.per_second.combine_sec_parameters(...)` instead of
+    `pd.concat(..., axis=1)` to validate alignment and avoid duplicating bound columns.
+  - **Aggregating metric columns:** select metric columns explicitly (e.g., `df.groupby("wb_id")[["cadence_spm"]].mean()`)
+    so bound columns are not averaged.
+  - **Second centers:** compute exact float centers with `mobgap.utils.per_second.sec_id_to_center_samples(sec_id, sampling_rate_hz=fs, offset_samples=...)`
+    for a single sequence, or `df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2`
+    for any single- or multi-sequence table.
+  - **Callers of `naive_sec_paras_to_regions`:** remove the `sampling_rate_hz` keyword argument and pass per-second
+    tables containing `sec_start_samples` and `sec_end_samples` grouped per sequence.
+  (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/310)
+
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
   Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
   and `tpcp.time_action_methods` records individual action calls.
@@ -222,11 +241,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wear-time waking-hours totals now count only intervals within the configured window, including for short recordings
   without timestamps. The fallback to total wear-time has been removed; sample zero is assumed to be midnight.
 
-- Per-second cadence and stride-length values now retain their magnitude when mapped to regions at fractional sampling
-  rates. Previously, rounded second boundaries could make a constant value appear too high or too low.
-  This is unlikely to change existing results, since it matters when non-integer sampling rates make rounded second
-  intervals uneven; the 100 Hz TVS revalidation results were unchanged.
-  (https://github.com/mobilise-d/mobgap/pull/264)
+- Per-second gait parameter mapping to regions now uses exact floating-point sample boundaries
+  (`sec_start_samples`, `sec_end_samples`), fixing boundary shifts, value/NaN leakage, and out-of-bounds
+  `ValueError` crashes at odd and fractional sampling rates (such as 12.5, 25, 51.2, and 75 Hz).
+  100 Hz results are unchanged.
+  (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/264,
+  https://github.com/mobilise-d/mobgap/pull/310)
 - Missing per-second cadence or stride-length values no longer erase estimates for later, nonoverlapping strides.
   Strides that overlap a missing interval remain NaN. (https://github.com/mobilise-d/mobgap/issues/203,
   https://github.com/mobilise-d/mobgap/pull/261)

@@ -130,18 +130,28 @@ For more information see {py:mod}`~mobgap.lrd`.
 
 ### Per-Second Gait Parameters
 
-For the Cadence and Stride Length estimation (and potentially other parameters in the future) we expect the output to be
-on a per-second level (i.e. one parameter per second of data).
+For the Cadence, Stride Length, and Walking Speed estimation (and potentially other parameters in the future) we expect
+the output to be on a per-second level (i.e. one parameter per nominal second of data).
 Learn more about the reasoning behind this in the [Q&A](#q&a__sec_vals).
-These dataframes have one or multiple columns that contain the respective parameter (e.g. `cad_spm`).
-The name of the column should be the parameter name or a common abbreviation of it joined with the unit of the parameter
-(e.g. `cad_spm` for cadence in steps per minute).
+These dataframes are indexed by zero-based integer `sec_id` (`0, 1, 2, ...` within each gait sequence or walking bout)
+and include two exact floating-point sample-coordinate columns:
 
-The index of the dataframe contains the sample marking the center of the respective second relative to the start of the
-data used to calculate the parameter and usually has the name `sec_center_samples`.
+- `sec_start_samples`: Inclusive start of the second in samples.
+- `sec_end_samples`: Exclusive end of the second in samples.
 
-Having the actual sample in the index (instead of just numbering the seconds) allows us to easily align the per-second
-parameters with the original data or adjust the data offset if needed.
+Using `sec_start_samples` and `sec_end_samples` (instead of plain `start`/`end`) distinguishes continuous floating-point
+second intervals—which can fall between integer samples at fractional sampling rates such as 12.5 Hz or 51.2 Hz—from
+integer slice-index `start`/`end` columns used by gait sequences, turns, and strides.
+The remaining columns contain the respective parameter values (for example `cadence_spm`, `stride_length_m`,
+`walking_speed_mps`).
+The name of each parameter column should be the parameter name or a common abbreviation of it joined with the unit of
+the parameter.
+
+Use {py:func}`~mobgap.utils.per_second.create_sec_grid` to construct the canonical `sec_id` + bounds table,
+{py:func}`~mobgap.utils.per_second.combine_sec_parameters` to combine multiple aligned per-second tables, and
+{py:func}`~mobgap.utils.per_second.sec_id_to_center_samples` (for a single sequence) or
+`df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2` (for any single- or multi-sequence
+table) when you need exact floating-point second centers.
 
 ### Aggregated Parameters
 

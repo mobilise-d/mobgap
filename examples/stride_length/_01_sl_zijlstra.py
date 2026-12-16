@@ -67,8 +67,9 @@ sl_zijlstra.calculate(
 )
 
 # %%
-# We get an output that contains the stride length for each second of the gaits sequence.
-# The index represents the sample of the center of the second the stride length value belongs to.
+# We get an output that contains the stride length for each nominal second of the gait sequence.
+# The index ``sec_id`` is a zero-based ordinal within the gait sequence, and ``sec_start_samples`` /
+# ``sec_end_samples`` give the exact half-open sample bounds of each second.
 sl_zijlstra.stride_length_per_sec_
 
 # %%
@@ -131,8 +132,8 @@ sl_zijlstra_reoriented.calculate(
     sampling_rate_hz=short_trial.sampling_rate_hz,
 )
 # %%
-# As before, we get an output that contains the stride length for each second of the gaits sequence.
-# The index represents the sample of the center of the second the stride length value belongs to.
+# As before, we get an output that contains the stride length for each nominal second of the gait sequence,
+# indexed by ``sec_id`` with ``sec_start_samples`` and ``sec_end_samples`` columns.
 sl_zijlstra_reoriented.stride_length_per_sec_
 
 # %%

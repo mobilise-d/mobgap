@@ -3,11 +3,11 @@
 import numpy as np
 import pandas as pd
 from pandas.core.dtypes.common import is_float_dtype
-from scipy.interpolate import interp1d
 
 from mobgap.data_transform import HampelFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.utils.intervals import interval_mean
+from mobgap.utils.per_second import SEC_BOUND_COLS, SEC_ID_INDEX_NAME, validate_sec_bounds
 
 
 def robust_step_para_to_sec(
@@ -85,86 +85,161 @@ def robust_step_para_to_sec(
     return step_time_per_sec_smooth.to_numpy()
 
 
-def naive_sec_paras_to_regions(
-    region_list: pd.DataFrame, sec_paras: pd.DataFrame, *, sampling_rate_hz: float
-) -> pd.DataFrame:
-    """Map per-second parameters to regions.
+def _validate_single_sequence_index(sec_paras: pd.DataFrame) -> None:
+    if not isinstance(sec_paras.index, pd.MultiIndex) or sec_paras.index.nlevels <= 1:
+        return
+    outer_levels = [i for i, name in enumerate(sec_paras.index.names) if name != SEC_ID_INDEX_NAME]
+    if not outer_levels:
+        return
+    outer_index = sec_paras.index.droplevel([i for i in range(sec_paras.index.nlevels) if i not in outer_levels])
+    if len(outer_index.unique()) > 1:
+        outer_names = [sec_paras.index.names[i] for i in outer_levels]
+        raise ValueError(
+            f"`sec_paras` contains multiple groups across outer index level(s) {outer_names}. "
+            "Group `region_list` and `sec_paras` per sequence (for example with `create_multi_groupby`) "
+            "before calling `naive_sec_paras_to_regions`."
+        )
 
-    This will map the per-second parameters to the regions specified in the region list.
-    Each per-second value is treated as constant within its second. A region overlapping a NaN second receives NaN
-    for that parameter. Valid regions after a missing second are unaffected.
+
+def _validate_regions(region_list: pd.DataFrame, *, min_edge: float, max_edge: float) -> tuple[np.ndarray, np.ndarray]:
+    missing_cols = [col for col in ("start", "end") if col not in region_list.columns]
+    if missing_cols:
+        raise ValueError(f"`region_list` is missing required columns: {missing_cols}.")
+    try:
+        r_start = region_list["start"].to_numpy(dtype=np.float64, na_value=np.nan)
+        r_end = region_list["end"].to_numpy(dtype=np.float64, na_value=np.nan)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("`region_list` columns 'start' and 'end' must contain finite numeric coordinates.") from exc
+    if not (np.all(np.isfinite(r_start)) and np.all(np.isfinite(r_end))):
+        raise ValueError("`region_list` columns 'start' and 'end' must contain only finite values.")
+    if np.any(r_end < r_start):
+        raise ValueError("All regions in `region_list` must satisfy `end >= start`.")
+    positive = r_end > r_start
+    if np.any(positive):
+        below = r_start[positive] < min_edge
+        if np.any(below):
+            bad_val = r_start[positive][below][0]
+            raise ValueError(f"Region start ({bad_val}) is below the per-second coverage minimum ({min_edge}).")
+        above = r_end[positive] > max_edge
+        if np.any(above):
+            bad_val = r_end[positive][above][0]
+            raise ValueError(f"Region end ({bad_val}) is above the per-second coverage maximum ({max_edge}).")
+    return r_start, r_end
+
+
+def _overlap_weighted_region_means(
+    edges: np.ndarray,
+    sec_values: np.ndarray,
+    r_start: np.ndarray,
+    r_end: np.ndarray,
+) -> np.ndarray:
+    n_regions = len(r_start)
+    n_cols = sec_values.shape[1]
+    result = np.full((n_regions, n_cols), np.nan, dtype=np.float64)
+    if n_cols == 0:
+        return result
+
+    positive = r_end > r_start
+    if not np.any(positive):
+        return result
+
+    a = r_start[positive]
+    b = r_end[positive]
+    # Because edges are strictly increasing and edges[0] <= a < b <= edges[-1],
+    # lo is the first bin with edges[lo + 1] > a and hi is the exclusive last bin with edges[hi - 1] < b.
+    lo = np.searchsorted(edges[1:], a, side="right")
+    hi = np.searchsorted(edges[:-1], b, side="left")
+
+    is_nan = np.isnan(sec_values)
+    safe_vals = np.where(is_nan, 0.0, sec_values)
+    widths = np.diff(edges)
+    nan_prefix = np.vstack([np.zeros((1, n_cols), dtype=np.int64), np.cumsum(is_nan, axis=0)])
+    area_prefix = np.vstack([np.zeros((1, n_cols), dtype=np.float64), np.cumsum(safe_vals * widths[:, None], axis=0)])
+
+    out = np.empty((len(a), n_cols), dtype=np.float64)
+    single_bin = (hi - lo) == 1
+    if np.any(single_bin):
+        out[single_bin] = sec_values[lo[single_bin]]
+
+    multi_bin = ~single_bin
+    if np.any(multi_bin):
+        m_lo = lo[multi_bin]
+        m_hi = hi[multi_bin]
+        m_a = a[multi_bin]
+        m_b = b[multi_bin]
+        left_w = edges[m_lo + 1] - m_a
+        right_w = m_b - edges[m_hi - 1]
+        interior = area_prefix[m_hi - 1] - area_prefix[m_lo + 1]
+        total = left_w[:, None] * safe_vals[m_lo] + interior + right_w[:, None] * safe_vals[m_hi - 1]
+        means = total / (m_b - m_a)[:, None]
+        has_missing = (nan_prefix[m_hi] - nan_prefix[m_lo]) > 0
+        means[has_missing] = np.nan
+        out[multi_bin] = means
+
+    result[positive] = out
+    return result
+
+
+def naive_sec_paras_to_regions(region_list: pd.DataFrame, sec_paras: pd.DataFrame) -> pd.DataFrame:
+    """Map per-second parameters to regions using exact sample-coordinate overlap weighting.
+
+    Each row of ``sec_paras`` is treated as constant across its half-open interval
+    ``[sec_start_samples, sec_end_samples)``. For each region ``[start, end)`` in ``region_list``,
+    this calculates the overlap-weighted mean of every parameter column in ``sec_paras``.
+    A region with positive overlap with a ``NaN`` interval receives ``NaN`` for that parameter, while
+    non-overlapping regions and exact boundary touches remain unaffected.
 
     Parameters
     ----------
     region_list
         The list of regions.
-        The dataframe must have a "start" and "end" column specifying the start and end indices of the regions.
-        The values are specified as samples after the start of the recording (i.e. the start of the ``data``).
+        Must contain ``start`` and ``end`` columns in the same sample coordinate system as ``sec_paras``
+        with ``end >= start``. Regions with ``start == end`` receive ``NaN`` for all parameters.
     sec_paras
-        The per-second parameter.
-        Must have the same length as the number of seconds in the recording.
-        The index have a level called ``sec_center_samples`` that contains the center of the second in samples for each
-        row.
-    sampling_rate_hz
-        The sampling rate of the recording in Hz.
-        This is required to calculate the maximum extrapolation range.
+        Per-second parameter table for a single contiguous gait sequence or walking bout.
+        Must contain ``sec_start_samples`` and ``sec_end_samples`` columns describing contiguous,
+        strictly increasing half-open intervals, along with float parameter columns.
+        Pass grouped sequences (for example via :func:`~mobgap.utils.df_operations.create_multi_groupby`)
+        when mapping multiple gait sequences or walking bouts.
 
     Returns
     -------
     region_list_with_paras
-        The region list with all columns from ``sec_paras`` interpolated to seconds added to it.
+        ``region_list`` with all parameter columns from ``sec_paras`` (excluding ``sec_start_samples``
+        and ``sec_end_samples``) appended.
 
     """
+    value_cols = [col for col in sec_paras.columns if col not in SEC_BOUND_COLS]
+
     if region_list.empty:
-        return region_list.reindex(columns=[*region_list.columns, *sec_paras.columns])
+        return region_list.reindex(columns=[*region_list.columns, *value_cols])
 
     if sec_paras.empty:
-        # If no second parameters are available, we return NaNs for all regions
-        return pd.concat([region_list, pd.DataFrame(index=region_list.index, columns=sec_paras.columns)], axis=1)
+        empty_paras = pd.DataFrame(np.nan, index=region_list.index, columns=value_cols, dtype=np.float64)
+        return pd.concat([region_list, empty_paras], axis=1)
 
-    if non_float_dtypes := [k for k, v in sec_paras.dtypes.items() if not is_float_dtype(v)]:
+    _validate_single_sequence_index(sec_paras)
+    sec_starts, sec_ends = validate_sec_bounds(sec_paras, require_sec_id=False)
+
+    if len(sec_starts) > 1 and not np.allclose(sec_starts[1:], sec_ends[:-1], rtol=0.0, atol=1e-9):
         raise ValueError(
-            f"The following columns of sec_paras are not of float dytpe: {non_float_dtypes}. "
+            "`sec_paras` intervals must be sorted and contiguous (`sec_start_samples[i + 1] == sec_end_samples[i]`). "
+            "Group separate gait sequences or walking bouts before calling `naive_sec_paras_to_regions`."
+        )
+
+    if non_float_dtypes := [k for k, v in sec_paras[value_cols].dtypes.items() if not is_float_dtype(v)]:
+        raise ValueError(
+            f"The following columns of sec_paras are not of float dtype: {non_float_dtypes}. "
             "Cast to float dtype before interpolation."
         )
-    region_start_end = region_list[["start", "end"]].to_numpy().T
-    sec_index = sec_paras.index.get_level_values("sec_center_samples").to_numpy()
-    sec_values = sec_paras.to_numpy()
-    # We use an interpolation trick here.
-    # By integrating (cumsum) the values and then using linear interpolation, we can get the average
-    # value per region, even if the region is not exactly aligned with the second.
-    # We will basically linear interpolate between the second values.
-    # For this we need to shift the second values, so that they mark the end and not the start of the second.
-    sec_index = sec_index + sampling_rate_hz * 0.5
-    # The problem is, that the approach does not work when we have only a single second or regions that start in the
-    # second before the first value.
-    # Hence, we pad the left edge.
-    sec_values = np.pad(sec_values, ((1, 0), (0, 0)), mode="edge")
-    sec_index = np.pad(sec_index, (1, 0), mode="constant", constant_values=(sec_index[0] - sampling_rate_hz))
-    valid_values = ~np.isnan(sec_values)
-    interval_widths = np.diff(sec_index, prepend=sec_index[0] - sampling_rate_hz)
-    inter_vals = interp1d(
-        sec_index,
-        np.cumsum(np.where(valid_values, sec_values, 0) * interval_widths[:, None], axis=0),
-        axis=0,
-    )(region_start_end)
-    missing_duration_per_interval = np.diff(sec_index)[:, None] * ~valid_values[1:]
-    cumulative_missing_duration = np.vstack(
-        [np.zeros(sec_values.shape[1]), np.cumsum(missing_duration_per_interval, axis=0)]
-    )
-    missing_duration = interp1d(
-        sec_index,
-        cumulative_missing_duration,
-        axis=0,
-    )(region_start_end)
-    # This gives us the values for all start and end values. The shape is (2, n_regions, n_columns)
-    # We can now calculate the mean per region by subtracting the values at the start from the values at the end and
-    # dividing by the duration of the region.
-    region_duration = np.diff(region_start_end, axis=0)[0][:, None]
-    mean_per_region = np.diff(inter_vals, axis=0)[0] / region_duration
-    mean_per_region[~np.isclose(np.diff(missing_duration, axis=0)[0], 0, rtol=0, atol=1e-8)] = np.nan
 
-    mean_per_region = pd.DataFrame(mean_per_region, columns=sec_paras.columns, index=region_list.index).astype(
-        sec_paras.dtypes
+    edges = np.concatenate([sec_starts[:1], sec_ends])
+    r_start, r_end = _validate_regions(region_list, min_edge=float(edges[0]), max_edge=float(edges[-1]))
+
+    sec_values = sec_paras[value_cols].to_numpy(dtype=np.float64, na_value=np.nan)
+    mean_per_region = _overlap_weighted_region_means(edges, sec_values, r_start, r_end)
+
+    mean_df = pd.DataFrame(mean_per_region, columns=value_cols, index=region_list.index).astype(
+        sec_paras[value_cols].dtypes
     )
-    return pd.concat([region_list, mean_per_region], axis=1)
+    return pd.concat([region_list, mean_df], axis=1)

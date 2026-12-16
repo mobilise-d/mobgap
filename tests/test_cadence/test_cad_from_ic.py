@@ -10,6 +10,7 @@ from mobgap.data import LabExampleDataset
 from mobgap.data_transform import HampelFilter
 from mobgap.initial_contacts.base import BaseIcDetector
 from mobgap.pipeline import GsIterator
+from mobgap.utils.per_second import create_sec_grid
 
 
 class TestMetaCadFromIc(TestAlgorithmMixin):
@@ -78,19 +79,12 @@ class TestCadFromIc:
         cad = CadFromIc().calculate(data, initial_contacts=initial_contacts, sampling_rate_hz=sampling_rate_hz)
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(
+            cadence_spm=np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
+        )
 
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
-        assert_frame_equal(
-            cadence,
-            pd.DataFrame(
-                {"cadence_spm": np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60},
-                index=expected_index,
-            ),
-        )
+        assert_frame_equal(cadence, expected)
 
     def test_large_gap_no_interpolation(self):
         sampling_rate_hz = 40.0
@@ -113,16 +107,12 @@ class TestCadFromIc:
         )
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
         expected_output = np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
         expected_output[1:3] = np.nan
 
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_small_gap_interpolation(self):
         sampling_rate_hz = 40.0
@@ -148,14 +138,10 @@ class TestCadFromIc:
         )
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
         expected_output = np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_no_extrapolation(self):
         # We also test the warning here
@@ -187,12 +173,8 @@ class TestCadFromIc:
         expected_output[0] = np.nan
         expected_output[-2:] = np.nan
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_not_enough_ics(self):
         data = pd.DataFrame(np.zeros((100, 6)), columns=BF_SENSOR_COLS)
@@ -290,19 +272,12 @@ class TestCadFromIcDetector:
         )
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(
+            cadence_spm=np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
+        )
 
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
-        assert_frame_equal(
-            cadence,
-            pd.DataFrame(
-                {"cadence_spm": np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60},
-                index=expected_index,
-            ),
-        )
+        assert_frame_equal(cadence, expected)
 
     def test_large_gap_no_interpolation(self):
         sampling_rate_hz = 40.0
@@ -326,16 +301,12 @@ class TestCadFromIcDetector:
         )
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
         expected_output = np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
         expected_output[1:3] = np.nan
 
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_small_gap_interpolation(self):
         sampling_rate_hz = 40.0
@@ -362,14 +333,10 @@ class TestCadFromIcDetector:
         )
         cadence = cad.cadence_per_sec_
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
         expected_output = np.ones(len(cadence)) * 1 / (fixed_step_size / sampling_rate_hz) * 60
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_no_extrapolation(self):
         # We also test the warning here
@@ -400,12 +367,8 @@ class TestCadFromIcDetector:
         expected_output[0] = np.nan
         expected_output[-2:] = np.nan
 
-        expected_index = pd.Index(
-            np.arange(0.5 * sampling_rate_hz, n_samples + 0.5 * sampling_rate_hz, sampling_rate_hz),
-            name="sec_center_samples",
-        ).astype("int64")
-
-        assert_frame_equal(cadence, pd.DataFrame({"cadence_spm": expected_output}, index=expected_index))
+        expected = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(cadence_spm=expected_output)
+        assert_frame_equal(cadence, expected)
 
     def test_not_enough_ics(self):
         data = pd.DataFrame(np.zeros((100, 6)), columns=BF_SENSOR_COLS)

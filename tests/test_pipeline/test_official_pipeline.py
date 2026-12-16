@@ -24,6 +24,7 @@ from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.re_orientation.base import BaseReorientationCorrector
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.utils.df_operations import flatten_multiindex
+from mobgap.utils.per_second import create_sec_grid
 from mobgap.wba import StrideSelection, WbAssembly
 
 
@@ -90,11 +91,9 @@ class _MeanAccIsSlCalculator(BaseSlCalculator):
         self.data = data
         self.initial_contacts = initial_contacts
         self.sampling_rate_hz = sampling_rate_hz
-        sec_center_samples = pd.Index(
-            range(int(sampling_rate_hz // 2), len(data) + int(sampling_rate_hz // 2) + 1, int(sampling_rate_hz)),
-            name="sec_center_samples",
+        self.stride_length_per_sec_ = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz).assign(
+            stride_length_m=float(data["acc_is"].mean())
         )
-        self.stride_length_per_sec_ = pd.DataFrame({"stride_length_m": data["acc_is"].mean()}, index=sec_center_samples)
         return self
 
 
@@ -447,7 +446,17 @@ class TestFullPipelineEdgeCases:
 
         assert result.raw_ic_list_.empty
         assert result.raw_per_sec_parameters_.empty
+        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(result.raw_per_sec_parameters_.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "cadence_spm",
+            "stride_length_m",
+            "walking_speed_mps",
+        ]
         assert result.raw_per_stride_parameters_.empty
+        assert "sec_start_samples" not in result.raw_per_stride_parameters_.columns
+        assert "sec_end_samples" not in result.raw_per_stride_parameters_.columns
         assert result.per_stride_parameters_.empty
         assert result.per_wb_parameters_.empty
         assert list(result.iter_preprocessed_gs(intersections=result.per_wb_parameters_)) == []
@@ -646,3 +655,49 @@ class TestIntermediateRetention:
         assert dataset_ref() is None
         for name in ("datapoint", "gait_sequence_detection_", "gs_iterator_", "stride_selection_", "wba_"):
             assert not hasattr(pipeline, name)
+
+    @pytest.mark.parametrize("target_fs", [51.2, 75.0])
+    def test_healthy_pipeline_handles_fractional_and_odd_sampling_rates(self, target_fs):
+        from mobgap.data_transform import Resample
+
+        dp = LabExampleDataset(reference_system="INDIP").get_subset(cohort="HA", participant_id="001")[0]
+        resampled = (
+            Resample(target_sampling_rate_hz=target_fs)
+            .transform(dp.data_ss, sampling_rate_hz=dp.sampling_rate_hz)
+            .transformed_data_
+        )
+        dataset = GaitDatasetFromData(
+            {"resampled": {"LowerBack": resampled}},
+            target_fs,
+            _participant_metadata={"resampled": dp.participant_metadata},
+            _recording_metadata={"resampled": dp.recording_metadata},
+        )[0]
+
+        result = MobilisedPipelineHealthy().run(dataset)
+
+        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(result.raw_per_sec_parameters_.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "cadence_spm",
+            "stride_length_m",
+            "walking_speed_mps",
+        ]
+        assert not result.per_stride_parameters_.empty
+        assert "sec_start_samples" not in result.per_stride_parameters_.columns
+        assert "sec_end_samples" not in result.per_stride_parameters_.columns
+        assert not result.per_wb_parameters_.empty
+
+    def test_all_per_sec_calculators_disabled_produces_bounds_only_empty_schema(self):
+        dataset = _sensor_frame_test_dataset()
+        pipeline = _minimal_pipeline(
+            cadence_calculation=None,
+            stride_length_calculation=None,
+            walking_speed_calculation=None,
+        ).run(dataset)
+
+        assert pipeline.raw_per_sec_parameters_.empty
+        assert list(pipeline.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(pipeline.raw_per_sec_parameters_.columns) == ["sec_start_samples", "sec_end_samples"]
+        assert "sec_start_samples" not in pipeline.raw_per_stride_parameters_.columns
+        assert "sec_end_samples" not in pipeline.raw_per_stride_parameters_.columns

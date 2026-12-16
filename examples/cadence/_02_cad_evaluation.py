@@ -101,7 +101,7 @@ cadence_result
 # with the reference cadence values.
 # For this purpose, as there are is only one reference cadence value per gait sequence, we will first average the
 # calculated cadence values per gait sequence.
-avg_cadence_per_gs = cadence_result.groupby("wb_id").mean()
+avg_cadence_per_gs = cadence_result.groupby("wb_id")[["cadence_spm"]].mean()
 avg_cadence_per_gs
 
 # %%

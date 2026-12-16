@@ -6,335 +6,511 @@
                 "type":"integer"
             },
             {
-                "name":"sec_center_samples",
+                "name":"sec_id",
                 "type":"integer"
             },
             {
+                "name":"sec_start_samples",
+                "type":"number"
+            },
+            {
+                "name":"sec_end_samples",
+                "type":"number"
+            },
+            {
                 "name":"cadence_spm",
-                "type":"integer"
+                "type":"number"
             }
         ],
         "primaryKey":[
             "wb_id",
-            "sec_center_samples"
+            "sec_id"
         ],
         "pandas_version":"1.4.0"
     },
     "data":[
         {
             "wb_id":0,
-            "sec_center_samples":1069,
-            "cadence_spm":0
+            "sec_id":0,
+            "sec_start_samples":1019.0,
+            "sec_end_samples":1119.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1169,
-            "cadence_spm":0
+            "sec_id":1,
+            "sec_start_samples":1119.0,
+            "sec_end_samples":1219.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1269,
-            "cadence_spm":0
+            "sec_id":2,
+            "sec_start_samples":1219.0,
+            "sec_end_samples":1319.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1369,
-            "cadence_spm":0
+            "sec_id":3,
+            "sec_start_samples":1319.0,
+            "sec_end_samples":1419.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1469,
-            "cadence_spm":0
+            "sec_id":4,
+            "sec_start_samples":1419.0,
+            "sec_end_samples":1519.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1569,
-            "cadence_spm":0
+            "sec_id":5,
+            "sec_start_samples":1519.0,
+            "sec_end_samples":1619.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":0,
-            "sec_center_samples":1669,
-            "cadence_spm":0
+            "sec_id":6,
+            "sec_start_samples":1619.0,
+            "sec_end_samples":1719.0,
+            "cadence_spm":0.0
+        },
+        {
+            "wb_id":0,
+            "sec_id":7,
+            "sec_start_samples":1719.0,
+            "sec_end_samples":1819.0,
+            "cadence_spm":0.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":4584,
-            "cadence_spm":1
+            "sec_id":0,
+            "sec_start_samples":4534.0,
+            "sec_end_samples":4634.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":4684,
-            "cadence_spm":1
+            "sec_id":1,
+            "sec_start_samples":4634.0,
+            "sec_end_samples":4734.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":4784,
-            "cadence_spm":1
+            "sec_id":2,
+            "sec_start_samples":4734.0,
+            "sec_end_samples":4834.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":4884,
-            "cadence_spm":1
+            "sec_id":3,
+            "sec_start_samples":4834.0,
+            "sec_end_samples":4934.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":4984,
-            "cadence_spm":1
+            "sec_id":4,
+            "sec_start_samples":4934.0,
+            "sec_end_samples":5034.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":5084,
-            "cadence_spm":1
+            "sec_id":5,
+            "sec_start_samples":5034.0,
+            "sec_end_samples":5134.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":5184,
-            "cadence_spm":1
+            "sec_id":6,
+            "sec_start_samples":5134.0,
+            "sec_end_samples":5234.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":5284,
-            "cadence_spm":1
+            "sec_id":7,
+            "sec_start_samples":5234.0,
+            "sec_end_samples":5334.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":5384,
-            "cadence_spm":1
+            "sec_id":8,
+            "sec_start_samples":5334.0,
+            "sec_end_samples":5434.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":1,
-            "sec_center_samples":5484,
-            "cadence_spm":1
+            "sec_id":9,
+            "sec_start_samples":5434.0,
+            "sec_end_samples":5534.0,
+            "cadence_spm":1.0
+        },
+        {
+            "wb_id":1,
+            "sec_id":10,
+            "sec_start_samples":5534.0,
+            "sec_end_samples":5634.0,
+            "cadence_spm":1.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":9715,
-            "cadence_spm":2
+            "sec_id":0,
+            "sec_start_samples":9665.0,
+            "sec_end_samples":9765.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":9815,
-            "cadence_spm":2
+            "sec_id":1,
+            "sec_start_samples":9765.0,
+            "sec_end_samples":9865.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":9915,
-            "cadence_spm":2
+            "sec_id":2,
+            "sec_start_samples":9865.0,
+            "sec_end_samples":9965.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10015,
-            "cadence_spm":2
+            "sec_id":3,
+            "sec_start_samples":9965.0,
+            "sec_end_samples":10065.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10115,
-            "cadence_spm":2
+            "sec_id":4,
+            "sec_start_samples":10065.0,
+            "sec_end_samples":10165.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10215,
-            "cadence_spm":2
+            "sec_id":5,
+            "sec_start_samples":10165.0,
+            "sec_end_samples":10265.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10315,
-            "cadence_spm":2
+            "sec_id":6,
+            "sec_start_samples":10265.0,
+            "sec_end_samples":10365.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10415,
-            "cadence_spm":2
+            "sec_id":7,
+            "sec_start_samples":10365.0,
+            "sec_end_samples":10465.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":2,
-            "sec_center_samples":10515,
-            "cadence_spm":2
+            "sec_id":8,
+            "sec_start_samples":10465.0,
+            "sec_end_samples":10565.0,
+            "cadence_spm":2.0
+        },
+        {
+            "wb_id":2,
+            "sec_id":9,
+            "sec_start_samples":10565.0,
+            "sec_end_samples":10665.0,
+            "cadence_spm":2.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12387,
-            "cadence_spm":3
+            "sec_id":0,
+            "sec_start_samples":12337.0,
+            "sec_end_samples":12437.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12487,
-            "cadence_spm":3
+            "sec_id":1,
+            "sec_start_samples":12437.0,
+            "sec_end_samples":12537.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12587,
-            "cadence_spm":3
+            "sec_id":2,
+            "sec_start_samples":12537.0,
+            "sec_end_samples":12637.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12687,
-            "cadence_spm":3
+            "sec_id":3,
+            "sec_start_samples":12637.0,
+            "sec_end_samples":12737.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12787,
-            "cadence_spm":3
+            "sec_id":4,
+            "sec_start_samples":12737.0,
+            "sec_end_samples":12837.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12887,
-            "cadence_spm":3
+            "sec_id":5,
+            "sec_start_samples":12837.0,
+            "sec_end_samples":12937.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":12987,
-            "cadence_spm":3
+            "sec_id":6,
+            "sec_start_samples":12937.0,
+            "sec_end_samples":13037.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13087,
-            "cadence_spm":3
+            "sec_id":7,
+            "sec_start_samples":13037.0,
+            "sec_end_samples":13137.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13187,
-            "cadence_spm":3
+            "sec_id":8,
+            "sec_start_samples":13137.0,
+            "sec_end_samples":13237.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13287,
-            "cadence_spm":3
+            "sec_id":9,
+            "sec_start_samples":13237.0,
+            "sec_end_samples":13337.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13387,
-            "cadence_spm":3
+            "sec_id":10,
+            "sec_start_samples":13337.0,
+            "sec_end_samples":13437.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13487,
-            "cadence_spm":3
+            "sec_id":11,
+            "sec_start_samples":13437.0,
+            "sec_end_samples":13537.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13587,
-            "cadence_spm":3
+            "sec_id":12,
+            "sec_start_samples":13537.0,
+            "sec_end_samples":13637.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13687,
-            "cadence_spm":3
+            "sec_id":13,
+            "sec_start_samples":13637.0,
+            "sec_end_samples":13737.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13787,
-            "cadence_spm":3
+            "sec_id":14,
+            "sec_start_samples":13737.0,
+            "sec_end_samples":13837.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13887,
-            "cadence_spm":3
+            "sec_id":15,
+            "sec_start_samples":13837.0,
+            "sec_end_samples":13937.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":13987,
-            "cadence_spm":3
+            "sec_id":16,
+            "sec_start_samples":13937.0,
+            "sec_end_samples":14037.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":14087,
-            "cadence_spm":3
+            "sec_id":17,
+            "sec_start_samples":14037.0,
+            "sec_end_samples":14137.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":14187,
-            "cadence_spm":3
+            "sec_id":18,
+            "sec_start_samples":14137.0,
+            "sec_end_samples":14237.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":14287,
-            "cadence_spm":3
+            "sec_id":19,
+            "sec_start_samples":14237.0,
+            "sec_end_samples":14337.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":14387,
-            "cadence_spm":3
+            "sec_id":20,
+            "sec_start_samples":14337.0,
+            "sec_end_samples":14437.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":3,
-            "sec_center_samples":14487,
-            "cadence_spm":3
+            "sec_id":21,
+            "sec_start_samples":14437.0,
+            "sec_end_samples":14537.0,
+            "cadence_spm":3.0
+        },
+        {
+            "wb_id":3,
+            "sec_id":22,
+            "sec_start_samples":14537.0,
+            "sec_end_samples":14637.0,
+            "cadence_spm":3.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20201,
-            "cadence_spm":4
+            "sec_id":0,
+            "sec_start_samples":20151.0,
+            "sec_end_samples":20251.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20301,
-            "cadence_spm":4
+            "sec_id":1,
+            "sec_start_samples":20251.0,
+            "sec_end_samples":20351.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20401,
-            "cadence_spm":4
+            "sec_id":2,
+            "sec_start_samples":20351.0,
+            "sec_end_samples":20451.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20501,
-            "cadence_spm":4
+            "sec_id":3,
+            "sec_start_samples":20451.0,
+            "sec_end_samples":20551.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20601,
-            "cadence_spm":4
+            "sec_id":4,
+            "sec_start_samples":20551.0,
+            "sec_end_samples":20651.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20701,
-            "cadence_spm":4
+            "sec_id":5,
+            "sec_start_samples":20651.0,
+            "sec_end_samples":20751.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20801,
-            "cadence_spm":4
+            "sec_id":6,
+            "sec_start_samples":20751.0,
+            "sec_end_samples":20851.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":4,
-            "sec_center_samples":20901,
-            "cadence_spm":4
+            "sec_id":7,
+            "sec_start_samples":20851.0,
+            "sec_end_samples":20951.0,
+            "cadence_spm":4.0
+        },
+        {
+            "wb_id":4,
+            "sec_id":8,
+            "sec_start_samples":20951.0,
+            "sec_end_samples":21051.0,
+            "cadence_spm":4.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21428,
-            "cadence_spm":5
+            "sec_id":0,
+            "sec_start_samples":21378.0,
+            "sec_end_samples":21478.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21528,
-            "cadence_spm":5
+            "sec_id":1,
+            "sec_start_samples":21478.0,
+            "sec_end_samples":21578.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21628,
-            "cadence_spm":5
+            "sec_id":2,
+            "sec_start_samples":21578.0,
+            "sec_end_samples":21678.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21728,
-            "cadence_spm":5
+            "sec_id":3,
+            "sec_start_samples":21678.0,
+            "sec_end_samples":21778.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21828,
-            "cadence_spm":5
+            "sec_id":4,
+            "sec_start_samples":21778.0,
+            "sec_end_samples":21878.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":21928,
-            "cadence_spm":5
+            "sec_id":5,
+            "sec_start_samples":21878.0,
+            "sec_end_samples":21978.0,
+            "cadence_spm":5.0
         },
         {
             "wb_id":5,
-            "sec_center_samples":22028,
-            "cadence_spm":5
+            "sec_id":6,
+            "sec_start_samples":21978.0,
+            "sec_end_samples":22078.0,
+            "cadence_spm":5.0
+        },
+        {
+            "wb_id":5,
+            "sec_id":7,
+            "sec_start_samples":22078.0,
+            "sec_end_samples":22178.0,
+            "cadence_spm":5.0
         }
     ]
 }

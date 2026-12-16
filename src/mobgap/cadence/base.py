@@ -20,10 +20,9 @@ base_cad_docfiller = make_filldoc(
         "cadence_per_sec_": """
     cadence_per_sec_
         The main output of the cadence calculation.
-        It provides a DataFrame with the column ``cadence_spm`` that contains the cadence values with one value per full
-        second of the provided data. The unit is ``1/min``.
-        The index of this dataframe is named ``sec_center_samples`` and contains the sample number of the center of the
-        each second.
+        It provides a DataFrame indexed by zero-based ``sec_id`` with exact floating-point sample-coordinate bounds
+        ``sec_start_samples`` and ``sec_end_samples`` and the column ``cadence_spm`` (unit: ``1/min``), containing
+        one value per nominal second of the provided data.
     """,
         "calculate_short": """
     Calculate cadence from the passed data and initial contacts.
