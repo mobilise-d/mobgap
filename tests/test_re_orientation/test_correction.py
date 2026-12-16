@@ -52,3 +52,22 @@ def test_dm_unresolved_fallback(gravity):
     if gravity != 0:
         expected[["acc_is", "acc_ml", "gyr_is", "gyr_ml"]] *= -1
     assert_frame_equal(algo.corrected_data_, expected)
+
+
+def test_dm_corrects_acc_only_data():
+    from mobgap.utils.rotations import flip_dataset
+
+    time = np.arange(1000) / 100
+    nominal = pd.DataFrame(
+        {
+            "acc_x": 9.81 + np.sin(2 * np.pi * 1.2 * time),
+            "acc_y": np.zeros(1000),
+            "acc_z": np.cos(2 * np.pi * 1.2 * time),
+        }
+    )
+    raw = flip_dataset(nominal, Rotation.from_euler("x", 180, degrees=True))
+    raw = flip_dataset(raw, Rotation.from_euler("z", -90, degrees=True))
+
+    algo = ReorientationMethodDM(correction_mode="full").detect_correct(raw, sampling_rate_hz=100)
+
+    assert_frame_equal(algo.corrected_data_, to_body_frame(nominal))

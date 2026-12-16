@@ -93,8 +93,9 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
         90-degree and 180-degree mounting orientations described in Notes.
 
     **Data Requirements:** Uses sensor-frame accelerometer channels ``acc_x``, ``acc_y``, and ``acc_z`` to detect the
-    orientation, and rotates all six sensor-frame IMU columns (``acc_x``, ``acc_y``, ``acc_z``, ``gyr_x``, ``gyr_y``,
-    ``gyr_z``) via :func:`~mobgap.utils.rotations.flip_dataset` before converting to body-frame names.
+    orientation, and rotates all present complete sensor-frame IMU column sets (``acc_x``, ``acc_y``, ``acc_z``, and
+    when present ``gyr_x``, ``gyr_y``, ``gyr_z``) via :func:`~mobgap.utils.rotations.flip_dataset` before converting
+    to body-frame names.
 
     Parameters
     ----------

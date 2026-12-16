@@ -9,7 +9,7 @@ from scipy.spatial.transform import Rotation
 
 from mobgap._gaitmap.utils.rotations import rotate_dataset_series
 from mobgap.consts import COLS_PER_FRAME, GF_SENSOR_COLS, SF_SENSOR_COLS
-from mobgap.utils.dtypes import get_frame_definition
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups, get_frame_definition
 
 T = TypeVar("T", float, int, Sequence[float], Sequence[int])
 _Frame = Literal["sensor", "body", "global", "global_body"]
@@ -65,7 +65,8 @@ def transform_to_global_frame(data: pd.DataFrame, orientations: Rotation) -> pd.
     Parameters
     ----------
     data
-        The data to transform.
+        The data to transform. Must contain at least one complete 3-axis sensor group (acceleration and/or gyroscope)
+        in either the sensor or body frame. Partial axis sets for a present sensor are rejected.
     orientations
         The global frame orientations estimated by the orientation estimation algorithm.
 
@@ -81,7 +82,7 @@ def transform_to_global_frame(data: pd.DataFrame, orientations: Rotation) -> pd.
             "Some orientation methods return n+1 orientations. "
             "In this case, use `orientations[:-1]`."
         )
-    frame = get_frame_definition(data, ["sensor", "body"])
+    frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
     if frame == "body":
         # If the data was provided in body frame coordinates, we need to convert it to the sensor frame first
         # because the rotation function expects this to correctly define the internal vectors.

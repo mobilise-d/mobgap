@@ -23,7 +23,7 @@ from mobgap.re_orientation.pipeline import (
     ReorientationEmulationPipeline,
 )
 from mobgap.utils.conversions import to_body_frame, to_sensor_frame
-from mobgap.utils.dtypes import get_frame_definition
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 from mobgap.utils.rotations import flip_dataset
 
 OrientationSpec = Optional[Union[Mapping[str, Rotation], Sequence[str]]]
@@ -114,7 +114,7 @@ class MisorientedDataset(
         return expanded_index
 
     def _rotate_imu_data(self, data: pd.DataFrame) -> pd.DataFrame:
-        frame = get_frame_definition(data, ["sensor", "body"])
+        frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
         body_frame_data = to_body_frame(data) if frame == "sensor" else data
         rotated = flip_dataset(body_frame_data, self.orientation_rotation)
         # Consumers should still see the same frame as the wrapped dataset. The
