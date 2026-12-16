@@ -8,14 +8,18 @@ This script analyses the unpublished participant-LOSO results on the SUSTAIN
 human recordings together with a fixed held-out half of the simulated non-wear
 recordings (keeping only days with at least eight hours of data).
 
-We compare five detector setups:
+We compare six detector setups:
 
 - ``WtdMegaritisSignal`` (default) runs the shipped defaults without any
   per-fold tuning.
 - ``WtdMegaritisSignal`` (threshold-optimized) retunes its decision thresholds
   inside each outer training fold using ``OptunaSearch``.
 - ``WtdMegaritisXGBoost`` (optimized and retrained) tunes its hyperparameters
-  and fits its trees inside each outer training fold.
+  and fits its trees inside each outer training fold using the 79 oriented
+  features.
+- ``WtdMegaritisXGBoost`` (invariant, optimized and retrained) tunes its
+  hyperparameters and fits its trees inside each outer training fold using the
+  74 SO(3)-invariant features.
 - ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` (retrained) train fresh
   weights on each outer training fold, but keep the fixed hyperparameters
   selected on the full SUSTAIN dataset in
@@ -41,12 +45,13 @@ We compare five detector setups:
     - ``WtdMegaritisSignal`` (default) is a direct case of double-dipping
       (overhyping): its shipped defaults, along with its three features and
       heuristic design, were originally optimized on SUSTAIN.
-    - ``WtdMegaritisSignal`` (threshold-optimized) and ``WtdMegaritisXGBoost``
-      still have a multistep-pipeline (feature-selection) leak. Even though
-      Signal's thresholds and XGBoost's hyperparameters and trees are tuned
-      inside each outer fold, the underlying feature sets (Signal's three
-      features and heuristic rules, and XGBoost's fixed 79-feature SHAP list)
-      were developed and selected on the full SUSTAIN cohort.
+    - ``WtdMegaritisSignal`` (threshold-optimized) and both
+      ``WtdMegaritisXGBoost`` setups still have a multistep-pipeline
+      (feature-selection) leak. Even though Signal's thresholds and XGBoost's
+      hyperparameters and trees are tuned inside each outer fold, the underlying
+      feature sets (Signal's three features and heuristic rules, XGBoost's fixed
+      79-feature SHAP list, and the 74-feature rotation-invariant subset) were
+      developed and selected on the full SUSTAIN cohort.
 
     These results are still useful as a ballpark estimate and a rough relative
     comparison of which approach is likely to work best. That said, all of the
@@ -92,6 +97,10 @@ algorithms = {
         "WtdMegaritisXGBoost",
         "optimized and retrained",
     ),
+    "WtdMegaritisXGBoost__invariant_optimized_and_retrained": (
+        "WtdMegaritisXGBoost",
+        "invariant, optimized and retrained",
+    ),
     "WtdMegaritisCNN__retrained": ("WtdMegaritisCNN", "retrained"),
     "WtdMegaritisCNNLSTM__retrained": ("WtdMegaritisCNNLSTM", "retrained"),
 }
@@ -123,7 +132,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "main"
+__RESULT_VERSION = "feat/rotation-invariant-weartime"
 loader = ValidationResultLoader(
     "weartime_loso_no_exc_min8h",
     result_path=local_data_path,

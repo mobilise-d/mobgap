@@ -35,7 +35,7 @@ from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS
 from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
@@ -52,7 +52,13 @@ from mobgap.weartime.utils.windows_to_weartime import (
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
     _prepare_lightweight_recording,
+    _windowed_sensor_arrays,
     extract_features_batched,
+)
+from mobgap.weartime.xgboost._invariant import (
+    INVARIANT_FEATURE_SET,
+    INVARIANT_FEATURES,
+    extract_invariant_features,
 )
 
 _SklearnWearTimeClassifier = BaseEstimator
@@ -103,6 +109,11 @@ def _extract_recording_feature_batches(
     )
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
+        if feature_names and INVARIANT_FEATURE_SET.issuperset(feature_names):
+            acc, gyr = _windowed_sensor_arrays(
+                sensor_data, batch_start_end[:, 0], window_samples, tuple(BF_ACC_COLS), tuple(BF_GYR_COLS)
+            )
+            return extract_invariant_features(acc, gyr, sampling_rate_hz, feature_names)
         return extract_features_batched(
             sensor_data,
             batch_start_end,
@@ -137,8 +148,10 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
 
     The detector extracts time-domain and frequency-domain features from overlapping windows and classifies
     each window with a sklearn-compatible classifier. The full extractor computes 230 features; the lightweight
-    extractor uses 79 features selected from 90%% SHAP importance. Supply a fitted classifier for detection.
-    ``PredefinedParameters.sustain_weartime`` loads the packaged fitted classifier and its input configuration.
+    extractor uses 79 features selected from 90%% SHAP importance; the orientation-invariant extractor uses
+    74 SO(3)-invariant 3D IMU features that do not depend on how the sensor is mounted. Supply a fitted classifier
+    for detection. ``PredefinedParameters.sustain_weartime`` loads the packaged oriented classifier, and
+    ``PredefinedParameters.sustain_weartime_invariant`` loads the packaged orientation-invariant classifier.
 
     **Data Requirements:** Requires the body-frame channels listed in ``model_config.sensor_cols`` (by default all
     six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
@@ -222,18 +235,37 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                 }
             )
 
-        @classproperty
-        def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load the fitted classifier and its exact trained input requirements."""
-            with (
-                files("mobgap.weartime.xgboost._models")
-                .joinpath("xgboost_sustain_weartime_model_config.json")
-                .open() as file
-            ):
+        @staticmethod
+        def _load_packaged_preset(prefix: str) -> MappingProxyType[str, Any]:
+            with files("mobgap.weartime.xgboost._models").joinpath(f"{prefix}_model_config.json").open() as file:
                 config = WearTimeModelConfig.from_dict(json.load(file))
             return MappingProxyType(
-                {"clf": clone(_load_pickle_resource("xgboost_sustain_weartime_model.pkl")), "model_config": config}
+                {"clf": clone(_load_pickle_resource(f"{prefix}_model.pkl")), "model_config": config}
             )
+
+        @classproperty
+        def empty_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Create a fresh orientation-invariant XGBoost classifier with 74 SO(3)-invariant features.
+
+            Uses unrectified 3D and gravity-frame Welch spectra, pointwise norm/angle statistics,
+            gravity-frame dynamics and 3D vector jerk, short-lag 3D autocorrelations, 5-block
+            sub-window drift ratios, and 3D covariance/coupling invariants. Invariant to any fixed
+            mounting rotation within a window. Fit with :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`
+            at the intended native sampling rate before detection.
+            """
+            return MappingProxyType(
+                {**cls.empty_xgboost, "model_config": WearTimeModelConfig(feature_names=INVARIANT_FEATURES)}
+            )
+
+        @classproperty
+        def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load the fitted oriented classifier and its exact trained input requirements."""
+            return cls._load_packaged_preset("xgboost_sustain_weartime")
+
+        @classproperty
+        def sustain_weartime_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load the fitted orientation-invariant classifier and its exact trained input requirements."""
+            return cls._load_packaged_preset("xgboost_sustain_weartime_invariant")
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_xgboost.items()})
     def __init__(

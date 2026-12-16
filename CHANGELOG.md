@@ -30,6 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add an orientation-invariant 74-feature XGBoost wear-time detector variant
+  (`WtdMegaritisXGBoost.PredefinedParameters.empty_invariant`,
+  `WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_invariant`,
+  `WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_invariant`,
+  `WtdMegaritisXGBoostTrainer.PredefinedParameters.sustain_weartime_invariant`, and
+  `WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_invariant`),
+  include it in wear-time retraining and SUSTAIN revalidation scripts, and add an
+  in-sample wear-time orientation-dependency validation page across the eight
+  simulated lower-back mounting flips.
+
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
   Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use
