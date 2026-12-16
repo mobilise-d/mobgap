@@ -14,3 +14,4 @@ Utility functions
     evaluation
     tables
     intervals
+    per_second
