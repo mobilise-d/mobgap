@@ -11,7 +11,8 @@ from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.initial_contacts import refine_gs
 from mobgap.pipeline import GsIterator, Region
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.interpolation import _map_sec_paras_to_grouped_regions
+from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
+from mobgap.utils.interpolation import naive_sec_paras_to_regions
 from mobgap.utils.per_second import _empty_sec_df
 
 
@@ -148,7 +149,15 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
         stride_list = datapoint.reference_parameters_.stride_parameters
 
         stride_list = stride_list[~stride_list["duration_s"].isna()][["start", "end", "lr_label"]]
-        stride_list_with_approx_paras = _map_sec_paras_to_grouped_regions(stride_list, cadence_per_sec, "wb_id")
+        try:
+            stride_list_with_approx_paras = create_multi_groupby(
+                stride_list,
+                cadence_per_sec,
+                "wb_id",
+                group_keys=False,
+            ).apply(naive_sec_paras_to_regions)
+        except MultiGroupByPrimaryDfEmptyError:
+            stride_list_with_approx_paras = naive_sec_paras_to_regions(stride_list, cadence_per_sec)
 
         self.per_wb_algo_ = result_algo_list
         self.cadence_per_sec_ = cadence_per_sec
