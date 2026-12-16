@@ -37,9 +37,6 @@ from mobgap.weartime.utils.windows_to_weartime import (
 )
 from mobgap.weartime.xgboost._features import (
     FEATURE_ORDER_90PCT,
-    _plan_feature_extraction,
-    _prepare_recording,
-    _warn_partial_feature_groups,
     extract_features_batched,
 )
 from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
@@ -74,8 +71,6 @@ def _extract_recording_feature_batches(
     feature_names: tuple[str, ...],
 ) -> list[np.ndarray]:
     """Extract float32 batches with shared signals, compensated moments and wide quartile interpolation."""
-    plan = _plan_feature_extraction(feature_names)
-    _warn_partial_feature_groups(plan, stacklevel=3)
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
@@ -85,7 +80,6 @@ def _extract_recording_feature_batches(
     sensor_data = sensor_frame.to_numpy(copy=False)
     if sensor_data.dtype not in (np.float32, np.float64):
         sensor_data = sensor_frame.to_numpy(dtype=float, copy=False, na_value=np.nan)
-    prepared = _prepare_recording(sensor_data, window_samples, step_samples, dt, plan.requested)
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
         return extract_features_batched(
@@ -94,8 +88,6 @@ def _extract_recording_feature_batches(
             fs=sampling_rate_hz,
             dt=dt,
             feature_names=feature_names,
-            _prepared=prepared,
-            _plan=plan,
         ).to_numpy(dtype=np.float32, copy=False)
 
     return Parallel()(

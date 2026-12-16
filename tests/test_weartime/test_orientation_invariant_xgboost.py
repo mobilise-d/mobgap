@@ -19,9 +19,8 @@ from mobgap.utils.rotations import flip_dataset
 from mobgap.weartime import WearTimeModelConfig
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost, WtdMegaritisXGBoostTrainer
 from mobgap.weartime.xgboost._features import (
-    FEATURE_ORDER_90PCT,
     FULL_FEATURE_ORDER,
-    _feature_registry,
+    _feature_extractors,
     extract_features_batched,
 )
 from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
@@ -241,8 +240,7 @@ class TestInvariantXGBoost:
                 "model_config": WearTimeModelConfig(feature_names=mixed_features),
             }
         )
-        with pytest.warns(UserWarning, match="Selected a subset of batched feature group"):
-            mixed = mixed_det.extract_features(data, sampling_rate_hz=100.0)
+        mixed = mixed_det.extract_features(data, sampling_rate_hz=100.0)
 
         assert tuple(mixed.columns) == mixed_features
         expected = pd.concat([full_oriented, full_inv], axis=1).loc[:, list(mixed_features)]
@@ -258,43 +256,23 @@ class TestInvariantXGBoost:
             out = fitted.algo.clone().detect(data, sampling_rate_hz=100.0)
         assert len(out.window_probabilities_) == len(mixed)
 
-    def test_partial_group_warning_fires_once_per_recording_and_not_for_full_groups(self) -> None:
-        data = _synthetic_day(seed=14, duration_s=20)
-        subset = ("acc_pa_mean", "rot3d_acc_3d_psd_total")
-        det = WtdMegaritisXGBoost(
-            **{
-                **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
-                "model_config": WearTimeModelConfig(feature_names=subset),
-                "window_chunk_size": 2,
-            }
-        )
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            feats = det.extract_features(data, sampling_rate_hz=100.0)
-        assert len(feats) > 4
-        subset_warnings = [w for w in caught if "Selected a subset of batched feature group" in str(w.message)]
-        assert len(subset_warnings) == 1
-        assert "1/11 from 'acc_pa_time'" in str(subset_warnings[0].message)
-        assert "1/16 from 'rot3d_acc_spectral'" in str(subset_warnings[0].message)
-
-        for full_set in (tuple(FEATURE_ORDER_90PCT), tuple(FULL_FEATURE_ORDER), ORIENTATION_INVARIANT_FEATURES):
-            full_det = WtdMegaritisXGBoost(
-                **{
-                    **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
-                    "model_config": WearTimeModelConfig(feature_names=full_set),
-                }
-            )
-            with warnings.catch_warnings(record=True) as full_caught:
-                warnings.simplefilter("always")
-                full_det.extract_features(data, sampling_rate_hz=100.0)
-            assert not [w for w in full_caught if "Selected a subset of batched feature group" in str(w.message)]
-
-    def test_declarative_registry_covers_all_features_without_overlap(self) -> None:
-        all_groups, feature_to_group = _feature_registry()
-        total_group_features = sum(len(group.features) for group in all_groups)
+    def test_feature_extractor_dict_covers_all_features(self) -> None:
         expected = set(FULL_FEATURE_ORDER) | set(ORIENTATION_INVARIANT_FEATURES)
-        assert total_group_features == len(expected)
-        assert set(feature_to_group) == expected
+        assert set(_feature_extractors()) == expected
+
+    def test_nondefault_sampling_rate_derives_dt_from_fs(self) -> None:
+        data = _synthetic_day(seed=16, duration_s=10, sampling_rate_hz=50.0)
+        windows = np.array([[0, 250], [250, 500]])
+        jerk_features = (
+            "acc_is_jerk_rms",
+            "pw_acc_norm_jerk_rms",
+            "rot3d_acc_vec_jerk_rms",
+            "rot3d_acc_vec_jerk_peak",
+            "rot3d_gyr_vec_jerk_rms",
+        )
+        omitted_dt = extract_features_batched(data, windows, fs=50.0, feature_names=jerk_features)
+        explicit_dt = extract_features_batched(data, windows, fs=50.0, dt=1.0 / 50.0, feature_names=jerk_features)
+        pd.testing.assert_frame_equal(omitted_dt, explicit_dt)
 
     def test_unknown_feature_name_raises_value_error(self) -> None:
         data = _synthetic_day(seed=15, duration_s=10)
