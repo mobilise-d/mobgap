@@ -235,15 +235,15 @@ def _get_frame_and_complete_sensor_groups(
             raise ValueError(f"Unknown frame {frame}. Must be one of {list(COLS_PER_FRAME.keys())}.")
 
     data_cols = set(data.columns)
-    present_frames = [frame for frame in potential_frames if data_cols & set(COLS_PER_FRAME[frame])]
-    if len(present_frames) > 1:
+    all_present_frames = [frame for frame, cols in COLS_PER_FRAME.items() if data_cols & set(cols)]
+    if len(all_present_frames) > 1:
         raise AssertionError(
-            f"The passed data contains columns from multiple coordinate frames ({present_frames}), "
+            f"The passed data contains columns from multiple coordinate frames ({all_present_frames}), "
             "which is ambiguous. Pass columns from a single coordinate frame."
         )
 
-    if len(present_frames) == 1:
-        frame = present_frames[0]
+    if len(all_present_frames) == 1 and all_present_frames[0] in potential_frames:
+        frame = all_present_frames[0]
         present_groups = [group for group in _SENSOR_GROUPS_PER_FRAME[frame] if data_cols & set(group)]
         missing_cols = sorted(col for group in present_groups for col in group if col not in data_cols)
         if missing_cols:

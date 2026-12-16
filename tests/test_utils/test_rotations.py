@@ -151,6 +151,7 @@ def test_flip_dataset_supports_single_sensor_subset(columns):
             r"missing the following columns required by this algorithm: \['gyr_z'\]",
         ),
         (("acc_x", "acc_y", "acc_z", "gyr_is", "gyr_ml", "gyr_pa"), r"multiple coordinate frames"),
+        (("acc_x", "acc_y", "acc_z", "acc_gx", "acc_gy", "acc_gz"), r"multiple coordinate frames"),
         (("extra",), r"does not match any of the potential frames"),
     ],
 )
@@ -182,4 +183,14 @@ def test_rotate_dataset_series_rejects_incomplete_sensor_columns():
         AssertionError,
         match=r"in the sensor frame, as it is missing the following columns required by this algorithm: \['gyr_y', 'gyr_z'\]",
     ):
+        rotate_dataset_series(data, rotations)
+
+
+def test_rotate_dataset_series_rejects_mixed_frames():
+    data = pd.DataFrame(
+        {"acc_x": [1.0], "acc_y": [2.0], "acc_z": [3.0], "acc_is": [4.0], "acc_ml": [5.0], "acc_pa": [6.0]}
+    )
+    rotations = Rotation.from_euler("z", [[90]], degrees=True)
+
+    with pytest.raises(AssertionError, match=r"multiple coordinate frames"):
         rotate_dataset_series(data, rotations)
