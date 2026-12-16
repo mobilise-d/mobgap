@@ -232,12 +232,12 @@ def categorize_ic_list(
     ... )
     >>> result
       ic_id_detected ic_id_reference match_type
-    0    0                 0         tp
-    1    1               NaN         fp
-    2    2                 2         tp
-    3    3               NaN         fp
-    4  NaN                 1         fn
-    5  NaN                 3         fn
+    0              0               0         tp
+    1              1             NaN         fp
+    2              2               2         tp
+    3              3             NaN         fp
+    4            NaN               1         fn
+    5            NaN               3         fn
     """
     if tolerance_samples < 0:
         raise ValueError("`tolerance_samples` must be larger or equal to 0.")
@@ -362,12 +362,11 @@ def get_matching_ics(
     ...     metrics_reference=ic_reference,
     ...     matches=matches,
     ... )
-    >>> match_ics
-            ic
-            detected reference
-    id
-    0       11        10
-    1       30        32
+    >>> match_ics  # doctest: +NORMALIZE_WHITESPACE
+            ic           orig_index
+      detected reference   detected reference
+    0       11        10          0         0
+    2       30        32          2         2
 
     """
     matches = _check_matches_sanity(matches)

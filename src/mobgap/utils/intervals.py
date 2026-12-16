@@ -118,9 +118,10 @@ def categorize_intervals_per_sample(
     >>> from mobgap.gait_sequences.evaluation import categorize_intervals_per_sample
     >>> detected = pd.DataFrame([[0, 10], [20, 30]], columns=["start", "end"])
     >>> reference = pd.DataFrame([[0, 10], [15, 25]], columns=["start", "end"])
-    >>> result = categorize_intervals_per_sample(detected, reference)
-    >>> result.tp_intervals
-           start  end match_type
+    >>> categorize_intervals_per_sample(
+    ...     gsd_list_detected=detected, gsd_list_reference=reference
+    ... )  # doctest: +NORMALIZE_WHITESPACE
+       start  end match_type
     0      0   10         tp
     1     15   20         fn
     2     20   25         tp
@@ -311,11 +312,14 @@ def categorize_intervals(
     >>> reference = pd.DataFrame(
     ...     [[0, 10, 0], [15, 25, 1]], columns=["start", "end", "id"]
     ... ).set_index("id")
-    >>> result = categorize_intervals(detected, reference)
-       gsd_id_detected  gs_id_reference match_type
-    0               0               0         tp
-    1               1               NaN       fp
-    2               NaN             1         fn
+    >>> categorize_intervals(
+    ...     gsd_list_detected=detected, gsd_list_reference=reference
+    ... )  # doctest: +NORMALIZE_WHITESPACE
+             gs_id_detected gs_id_reference match_type
+    match_id
+    0                     0               0         tp
+    1                     1             NaN         fp
+    2                   NaN               1         fn
     """
     detected, reference = _check_input_sanity(gsd_list_detected, gsd_list_reference)
     detected, is_multindex_detected = _sanitize_index(detected, "detected")
@@ -484,12 +488,12 @@ def get_matching_intervals(
     ...     metrics_reference=reference_metrics,
     ...     matches=matches,
     ... )
-        metric metric_1           metric_2
-        origin detected reference detected reference
-    id
-    0             1         2        2         3
-    1             1         2        2         3
-
+    >>> matched_gs  # doctest: +NORMALIZE_WHITESPACE
+             metric_1           metric_2           orig_index
+             detected reference detected reference   detected reference
+    match_id
+    0               1         2        2         3          0         0
+    1               1         2        2         3          1         1
     """
     matches = _check_gs_level_matches_sanity(matches)
 
@@ -582,12 +586,11 @@ def extract_tp_matches(metrics: pd.DataFrame, match_indices: pd.Series) -> pd.Da
 
     Examples
     --------
-    >>> metrics = pd.DataFrame({
-    >>>     'step_id': [0, 1, 2, 3],
-    >>>     'metric': [597, 660, 720, 797]
-    >>> }).set_index("step_id")
+    >>> metrics = pd.DataFrame(
+    ...     {"step_id": [0, 1, 2, 3], "metric": [597, 660, 720, 797]}
+    ... ).set_index("step_id")
     >>> match_indices = pd.Series([0, 2])
-    >>> extract_tp_matches(metrics, match_indices)
+    >>> extract_tp_matches(metrics, match_indices)  # doctest: +NORMALIZE_WHITESPACE
                 metric
     step_id
     0            597
