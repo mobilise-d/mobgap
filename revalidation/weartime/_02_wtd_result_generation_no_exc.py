@@ -10,7 +10,7 @@ a fixed, seeded train/test split of the simulated non-wear recordings that is
 reused across every human fold. All days from a given simulated recording stay
 in the same half.
 
-We run five detector setups:
+We run six detector setups:
 
 - ``WtdMegaritisSignal__default`` evaluates the shipped defaults without tuning
   using ``DummyOptimize``.
@@ -19,6 +19,9 @@ We run five detector setups:
 - ``WtdMegaritisXGBoost__optimized_and_retrained`` uses the SUSTAIN Optuna
   preset to tune hyperparameters on human-only inner validation and refit on
   each outer training fold.
+- ``WtdMegaritisXGBoost__invariant_optimized_and_retrained`` uses the 74-feature
+  SO(3)-invariant XGBoost preset and its expanded Optuna search space on the
+  same outer and inner folds.
 - ``WtdMegaritisCNN__retrained`` and ``WtdMegaritisCNNLSTM__retrained`` train
   freshly initialized weights on each outer training fold via ``Optimize``,
   reusing the fixed hyperparameters selected on the full SUSTAIN dataset in
@@ -46,13 +49,15 @@ We run five detector setups:
     - ``WtdMegaritisSignal__default`` is a direct case of double-dipping
       (overhyping): its shipped defaults, along with its three features and
       heuristic design, were originally optimized on SUSTAIN.
-    - ``WtdMegaritisSignal__threshold_optimized`` and
-      ``WtdMegaritisXGBoost__optimized_and_retrained`` still have a
+    - ``WtdMegaritisSignal__threshold_optimized``,
+      ``WtdMegaritisXGBoost__optimized_and_retrained``, and
+      ``WtdMegaritisXGBoost__invariant_optimized_and_retrained`` still have a
       multistep-pipeline (feature-selection) leak. Even though Signal's
       thresholds and XGBoost's hyperparameters and trees are tuned inside each
       outer fold, the underlying feature sets (Signal's three features and
-      heuristic rules, and XGBoost's fixed 79-feature SHAP list) were developed
-      and selected on the full SUSTAIN cohort.
+      heuristic rules, XGBoost's fixed 79-feature SHAP list, and the 74-feature
+      rotation-invariant subset) were developed and selected on the full SUSTAIN
+      cohort.
 
     These results are still useful as a ballpark estimate and a rough relative
     comparison of which approach is likely to work best. That said, all of the
@@ -192,6 +197,17 @@ optimizers = {
             ),
         ),
         **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
+    ),
+    "WtdMegaritisXGBoost__invariant_optimized_and_retrained": WearTimeOptunaSearch(
+        WtdMegaritisXGBoostTrainer(
+            algo=WtdMegaritisXGBoost(
+                **{
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_invariant,
+                    "memory": Memory(cache_dir, compress=3, verbose=0),
+                }
+            ),
+        ),
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_invariant,
     ),
     "WtdMegaritisCNN__retrained": Optimize(
         WtdMegaritisCNNTrainer(

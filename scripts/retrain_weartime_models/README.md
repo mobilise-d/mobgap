@@ -1,7 +1,7 @@
 # Wear-time revalidation and retraining
 
-Use this guide to run wear-time revalidation on the SUSTAIN dataset or to retrain the packaged XGBoost, CNN, and
-CNN-LSTM wear-time models.
+Use this guide to run wear-time revalidation on the SUSTAIN dataset or to retrain the packaged XGBoost (oriented and
+orientation-invariant), CNN, and CNN-LSTM wear-time models.
 
 Run these commands from the repository root with Python 3.11 or 3.12.
 The `weartime` extra installs Optuna, XGBoost, and the AX6 reader.
@@ -46,6 +46,13 @@ uv run python revalidation/weartime/_02_wtd_result_generation_no_exc.py
 uv run python revalidation/weartime/_01_wtd_analysis_no_exc.py
 ```
 
+To run the orientation-dependency check across the eight simulated lower-back mounting flips on a four-day human sample:
+
+```bash
+uv run python revalidation/weartime/_04_wtd_misorientation_result_generation_no_exc.py
+uv run python revalidation/weartime/_03_wtd_misorientation_analysis_no_exc.py
+```
+
 To run selected algorithms, temporarily comment out the other entries in the
 generation script and align the analysis selection with the available outputs.
 Restore those edits afterward. Reuse the existing hyperparameter-search presets.
@@ -68,7 +75,7 @@ artifacts directly into the package's model directories:
 
 | Algorithm | Destination |
 | --- | --- |
-| XGBoost | `src/mobgap/weartime/xgboost/_models/` |
+| XGBoost (oriented and invariant) | `src/mobgap/weartime/xgboost/_models/` |
 | CNN and CNN-LSTM | `src/mobgap/weartime/cnn/_models/` |
 
 The script overwrites existing files with matching names. Back up any production
