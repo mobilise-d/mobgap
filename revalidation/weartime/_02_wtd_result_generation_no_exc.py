@@ -19,9 +19,9 @@ We run six detector setups:
 - ``WtdMegaritisXGBoost__optimized_and_retrained`` uses the SUSTAIN Optuna
   preset to tune hyperparameters on human-only inner validation and refit on
   each outer training fold.
-- ``WtdMegaritisXGBoost__invariant_optimized_and_retrained`` uses the 74-feature
-  SO(3)-invariant XGBoost preset and its expanded Optuna search space on the
-  same outer and inner folds.
+- ``WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained`` uses
+  the 74-feature SO(3)-invariant XGBoost preset and its expanded Optuna search
+  space on the same outer and inner folds.
 - ``WtdMegaritisCNN__retrained`` and ``WtdMegaritisCNNLSTM__retrained`` train
   freshly initialized weights on each outer training fold via ``Optimize``,
   reusing the fixed hyperparameters selected on the full SUSTAIN dataset in
@@ -51,8 +51,8 @@ We run six detector setups:
       heuristic design, were originally optimized on SUSTAIN.
     - ``WtdMegaritisSignal__threshold_optimized``,
       ``WtdMegaritisXGBoost__optimized_and_retrained``, and
-      ``WtdMegaritisXGBoost__invariant_optimized_and_retrained`` still have a
-      multistep-pipeline (feature-selection) leak. Even though Signal's
+      ``WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained``
+      still have a multistep-pipeline (feature-selection) leak. Even though Signal's
       thresholds and XGBoost's hyperparameters and trees are tuned inside each
       outer fold, the underlying feature sets (Signal's three features and
       heuristic rules, XGBoost's fixed 79-feature SHAP list, and the 74-feature
@@ -198,16 +198,16 @@ optimizers = {
         ),
         **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
     ),
-    "WtdMegaritisXGBoost__invariant_optimized_and_retrained": WearTimeOptunaSearch(
+    "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
             algo=WtdMegaritisXGBoost(
                 **{
-                    **WtdMegaritisXGBoost.PredefinedParameters.empty_invariant,
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant,
                     "memory": Memory(cache_dir, compress=3, verbose=0),
                 }
             ),
         ),
-        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_invariant,
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant,
     ),
     "WtdMegaritisCNN__retrained": Optimize(
         WtdMegaritisCNNTrainer(

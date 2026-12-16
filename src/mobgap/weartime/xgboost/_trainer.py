@@ -172,12 +172,12 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             )
 
         @classproperty
-        def empty_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+        def empty_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Configure a fresh orientation-invariant XGBoost detector and initial fitting settings."""
             return MappingProxyType(
                 {
                     **cls.empty_xgboost,
-                    "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_invariant),
+                    "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant),
                 }
             )
 
@@ -192,11 +192,11 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
                 return MappingProxyType(json.load(file))
 
         @classproperty
-        def sustain_weartime_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load fitting settings for the orientation-invariant SUSTAIN model without loading weights."""
             with (
                 files("mobgap.weartime.xgboost._models")
-                .joinpath("xgboost_sustain_weartime_invariant_training_params.json")
+                .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType(json.load(file))
@@ -217,7 +217,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
                 trial.suggest_categorical(f"algo__clf__{name}", choices)
 
         @staticmethod
-        def _create_invariant_search_space(trial: Any) -> None:
+        def _create_orientation_invariant_search_space(trial: Any) -> None:
             for name, choices in {
                 "n_estimators": [50, 100, 200, 350, 500],
                 "max_depth": [2, 3, 4, 5, 6, 7],
@@ -241,11 +241,11 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             )
 
         @classproperty
-        def sustain_weartime_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Search over tree and regularization hyperparameters for the orientation-invariant XGBoost model."""
             return MappingProxyType(
                 {
-                    "create_search_space": cls._create_invariant_search_space,
+                    "create_search_space": cls._create_orientation_invariant_search_space,
                     **_sustain_weartime_optimization_defaults(),
                 }
             )

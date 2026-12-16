@@ -87,10 +87,10 @@ pipelines = {
         ),
         n_jobs,
     ),
-    "WtdMegaritisXGBoost__sustain_weartime_invariant": (
+    "WtdMegaritisXGBoost__sustain_weartime_orientation_invariant": (
         WtdEmulationPipeline(
             WtdMegaritisXGBoost(
-                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_invariant
+                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant
             )
         ),
         n_jobs,

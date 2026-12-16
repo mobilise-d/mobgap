@@ -29,7 +29,7 @@ from mobgap.weartime.xgboost._features import (
 _ZERO_VAR_TOL = 1e-14
 _ROUND_DECIMALS = 8
 
-INVARIANT_FEATURES: tuple[str, ...] = (
+ORIENTATION_INVARIANT_FEATURES: tuple[str, ...] = (
     # 3D and gravity-frame unrectified Welch PSDs (33)
     *(
         f"rot3d_{spec}_{stat}"
@@ -96,8 +96,8 @@ INVARIANT_FEATURES: tuple[str, ...] = (
     "rot3d_ag_cov_norm_frob",
 )
 
-INVARIANT_FEATURE_SET = frozenset(INVARIANT_FEATURES)
-_POINTWISE_FEATURE_SET = frozenset(name for name in INVARIANT_FEATURES if name.startswith("pw_"))
+ORIENTATION_INVARIANT_FEATURE_SET = frozenset(ORIENTATION_INVARIANT_FEATURES)
+_POINTWISE_FEATURE_SET = frozenset(name for name in ORIENTATION_INVARIANT_FEATURES if name.startswith("pw_"))
 
 
 class _WindowContext(NamedTuple):
@@ -339,11 +339,11 @@ def _drift_and_cov_features(ctx: _WindowContext) -> dict[str, np.ndarray]:
     return features
 
 
-def extract_invariant_features(
+def extract_orientation_invariant_features(
     acc: np.ndarray,
     gyr: np.ndarray,
     rate: float,
-    feature_names: Sequence[str] = INVARIANT_FEATURES,
+    feature_names: Sequence[str] = ORIENTATION_INVARIANT_FEATURES,
 ) -> np.ndarray:
     """Extract requested SO(3)-invariant wear-time features from paired ``(W, N, 3)`` IMU windows.
 

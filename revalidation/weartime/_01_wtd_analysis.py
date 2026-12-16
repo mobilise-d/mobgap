@@ -17,9 +17,9 @@ We compare six detector setups:
 - ``WtdMegaritisXGBoost`` (optimized and retrained) tunes its hyperparameters
   and fits its trees inside each outer training fold using the 79 oriented
   features.
-- ``WtdMegaritisXGBoost`` (invariant, optimized and retrained) tunes its
-  hyperparameters and fits its trees inside each outer training fold using the
-  74 SO(3)-invariant features.
+- ``WtdMegaritisXGBoost`` (orientation-invariant, optimized and retrained) tunes
+  its hyperparameters and fits its trees inside each outer training fold using
+  the 74 SO(3)-invariant features.
 - ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` (retrained) train fresh
   weights on each outer training fold, but keep the fixed hyperparameters
   selected on the full SUSTAIN dataset in
@@ -97,9 +97,9 @@ algorithms = {
         "WtdMegaritisXGBoost",
         "optimized and retrained",
     ),
-    "WtdMegaritisXGBoost__invariant_optimized_and_retrained": (
+    "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained": (
         "WtdMegaritisXGBoost",
-        "invariant, optimized and retrained",
+        "orientation-invariant, optimized and retrained",
     ),
     "WtdMegaritisCNN__retrained": ("WtdMegaritisCNN", "retrained"),
     "WtdMegaritisCNNLSTM__retrained": ("WtdMegaritisCNNLSTM", "retrained"),

@@ -75,7 +75,7 @@ artifacts directly into the package's model directories:
 
 | Algorithm | Destination |
 | --- | --- |
-| XGBoost (oriented and invariant) | `src/mobgap/weartime/xgboost/_models/` |
+| XGBoost (oriented and orientation-invariant) | `src/mobgap/weartime/xgboost/_models/` |
 | CNN and CNN-LSTM | `src/mobgap/weartime/cnn/_models/` |
 
 The script overwrites existing files with matching names. Back up any production
