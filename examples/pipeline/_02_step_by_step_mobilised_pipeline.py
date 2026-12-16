@@ -487,7 +487,11 @@ pipeline.safe_run(long_trial)
 # The results are stored in the pipeline object.
 # And basically all the individual results that are shown above are also available in the pipeline object.
 #
-# For example the per stride parameters:
+# For example the per-second parameters:
+pipeline.raw_per_sec_parameters_
+
+# %%
+# The per-stride parameters:
 pipeline.raw_per_stride_parameters_
 
 # %%

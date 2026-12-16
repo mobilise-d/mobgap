@@ -36,8 +36,10 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     cadence_per_sec_
         Dataframe containing the cadence for each second of each WB.
         This is the combined output of all algorithm results run on each WB.
+        The index is ``(wb_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
+        floating-point sample boundaries of each second relative to the start of the recording.
     cadence_per_stride_
-        The interpolated cadence for each stride of each WB.
+        The overlap-weighted cadence mapped from ``cadence_per_sec_`` onto each stride of each WB.
         The reference system is used to define the strides.
         Only strides that are considered valid by the reference system (cadence not NaN) are considered.
         This means that this output can be compared directly to the reference data on a stride level.
