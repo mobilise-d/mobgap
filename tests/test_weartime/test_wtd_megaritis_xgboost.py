@@ -30,9 +30,7 @@ from mobgap.weartime.xgboost._features import (
     _batched_time_statistics,
     _batched_top_peak_freqs,
     _batched_welch,
-    extract_features_90pct_batched,
     extract_features_batched,
-    extract_full_features_batched,
 )
 
 if TYPE_CHECKING:
@@ -208,23 +206,22 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         for actual, target in zip(_batched_time_statistics(values), expected):
             assert_allclose(actual, target, rtol=1e-8, atol=1e-8)
 
-    @pytest.mark.parametrize("version", ["lightweight", "full"])
-    def test_feature_axes_follow_names_under_reordered_channels(self, version: str, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("include_full_only", [False, True])
+    def test_feature_axes_follow_names_under_reordered_channels(self, include_full_only: bool, tmp_path: Path) -> None:
         """Reordered native inputs retain anatomical features, including cached recording intermediates."""
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(1000, 6)).astype(np.float32), columns=BF_SENSOR_COLS)
         columns = ("acc_pa", "acc_ml", "acc_is", "gyr_pa", "gyr_is", "gyr_ml")
         names = ("acc_pa_std", "gyr_is_mean", "acc_is_acc_pa_psd_ratio", "gyr_is_gyr_pa_energy_ratio")
-        if version == "full":
+        if include_full_only:
             names += ("gyr_norm_range",)
         windows = np.array([[0, 500], [500, 1000]])
-        expected = extract_features_batched(data, windows, feature_names=names, version=version)
+        expected = extract_features_batched(data, windows, feature_names=names)
         reordered = extract_features_batched(
             data[list(columns)].to_numpy(),
             windows,
             acc_axes=columns[:3],
             gyr_axes=columns[3:],
             feature_names=names,
-            version=version,
         )
         assert_frame_equal(reordered, expected)
         algo = WtdMegaritisXGBoost(
@@ -237,8 +234,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         for _ in range(2):
             assert_frame_equal(algo.extract_features(data, 100), expected.astype(np.float32))
 
-    @pytest.mark.parametrize("version", ["lightweight", "full"])
-    def test_symmetric_gyro_mean_preserves_dominant_axis_ratio(self, version: str) -> None:
+    def test_symmetric_gyro_mean_preserves_dominant_axis_ratio(self) -> None:
         """Do not amplify summation residuals through a near-zero dominant-axis denominator."""
         amplitude = 1024 + 2**-39
         values = np.zeros((500, 6), dtype=np.float64)
@@ -247,13 +243,11 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             values,
             np.array([[0, 500]]),
             feature_names=("gyr_is_mean", "time_gyr_norm_to_dominant_ratio"),
-            version=version,
         )
         assert features.iloc[0, 0] == 0
         assert_allclose(features.iloc[0, 1], amplitude / 1e-12, rtol=1e-12)
 
-    @pytest.mark.parametrize("version", ["lightweight", "full"])
-    def test_small_axis_motion_survives_float32_storage(self, version: str) -> None:
+    def test_small_axis_motion_survives_float32_storage(self) -> None:
         """Calculate norms wide enough to retain representable low-intensity axis movements."""
         values = np.zeros((500, 6), dtype=np.float32)
         values[:, 3] = 1
@@ -262,19 +256,15 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             values,
             np.array([[0, 500]]),
             feature_names=("gyr_norm_perm_entropy", "burst_count_norm"),
-            version=version,
         )
         assert_allclose(features.iloc[0], [1 / np.log2(6), 249], rtol=1e-12)
 
-    @pytest.mark.parametrize("version", ["lightweight", "full"])
-    def test_near_constant_float32_moments_match_float64_reference(self, version: str) -> None:
+    def test_near_constant_float32_moments_match_float64_reference(self) -> None:
         """Retain finite corrected moments for small motion around a large gyroscope baseline."""
         values = np.zeros((500, 6), dtype=np.float32)
         values[:, 3] = 100
         values[0, 3] += 2**-17
-        features = extract_features_batched(
-            values, np.array([[0, 500]]), feature_names=("gyr_is_kurtosis",), version=version
-        )
+        features = extract_features_batched(values, np.array([[0, 500]]), feature_names=("gyr_is_kurtosis",))
         expected = kurtosis(values[:, 3].astype(np.float64), fisher=False, bias=False)
         assert_allclose(features.iloc[0, 0], expected, rtol=1e-8)
 
@@ -321,7 +311,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         def unexpected_extraction(*_args: object, **_kwargs: object) -> None:
             pytest.fail("Worker count must not invalidate the recording cache")
 
-        monkeypatch.setattr(xgb_module, "_prepare_lightweight_recording", unexpected_extraction)
+        monkeypatch.setattr(xgb_module, "_prepare_recording", unexpected_extraction)
         assert_frame_equal(algo.clone().set_params(n_jobs_features=2).extract_features(data, 100), expected)
 
     def test_threaded_extraction_preserves_warning_context_under_process_preference(self) -> None:
@@ -342,20 +332,20 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         assert all("recording: id='sample'" in record.context for record in context.records)
         assert any("Input window duration" in str(record.message) for record in context.records)
 
-    def test_batched_lightweight_features_match_full_subset(self) -> None:
-        """Keep the lightweight extractor equivalent to the full batched extractor for shared features."""
+    def test_batched_90pct_features_match_full_subset(self) -> None:
+        """Extracting FEATURE_ORDER_90PCT directly matches slicing it from FULL_FEATURE_ORDER."""
         rng = np.random.default_rng(42)
         data = pd.DataFrame(rng.normal(size=(875, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         window_start_end = np.array([[0, 500], [125, 625], [250, 750], [375, 875]])
 
-        lightweight = extract_features_90pct_batched(data, window_start_end, fs=100.0, dt=0.01)
-        full_subset = extract_full_features_batched(
+        lightweight = extract_features_batched(data, window_start_end, fs=100.0, dt=0.01)
+        full_subset = extract_features_batched(
             data,
             window_start_end,
             fs=100.0,
             dt=0.01,
-            feature_names=FEATURE_ORDER_90PCT,
-        )
+            feature_names=FULL_FEATURE_ORDER,
+        )[FEATURE_ORDER_90PCT]
 
         assert list(lightweight.columns) == FEATURE_ORDER_90PCT
         assert_allclose(lightweight.to_numpy(), full_subset.to_numpy(), rtol=1e-10, atol=1e-10)
@@ -383,7 +373,7 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         gyr_windows = np.lib.stride_tricks.sliding_window_view(values[:, 3].astype(np.float64), 10)
         acc_windows = np.lib.stride_tricks.sliding_window_view(values[:, 0].astype(np.float64), 10)
         expected = [np.var(gyr_windows, axis=1, ddof=1).mean(), np.var(acc_windows, axis=1, ddof=1).std(ddof=1)]
-        features = extract_full_features_batched(
+        features = extract_features_batched(
             values,
             np.array([[0, 500]]),
             feature_names=("rolling_var_mean_norm", "rolling_var_std_norm"),
@@ -402,7 +392,6 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
             fs=100.0,
             dt=0.01,
             feature_names=FULL_FEATURE_ORDER,
-            version="full",
         )
 
         assert list(full_features.columns) == FULL_FEATURE_ORDER

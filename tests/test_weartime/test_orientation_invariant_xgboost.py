@@ -18,7 +18,12 @@ from mobgap.utils.conversions import to_sensor_frame
 from mobgap.utils.rotations import flip_dataset
 from mobgap.weartime import WearTimeModelConfig
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost, WtdMegaritisXGBoostTrainer
-from mobgap.weartime.xgboost._features import FEATURE_ORDER_90PCT, FULL_FEATURE_ORDER, extract_features_batched
+from mobgap.weartime.xgboost._features import (
+    FEATURE_ORDER_90PCT,
+    FULL_FEATURE_ORDER,
+    _feature_registry,
+    extract_features_batched,
+)
 from mobgap.weartime.xgboost._orientation_invariant import ORIENTATION_INVARIANT_FEATURES
 
 
@@ -269,8 +274,8 @@ class TestInvariantXGBoost:
         assert len(feats) > 4
         subset_warnings = [w for w in caught if "Selected a subset of batched feature group" in str(w.message)]
         assert len(subset_warnings) == 1
-        assert "1/79 from 'lightweight'" in str(subset_warnings[0].message)
-        assert "1/59 from 'orientation_invariant_3d'" in str(subset_warnings[0].message)
+        assert "1/11 from 'acc_pa_time'" in str(subset_warnings[0].message)
+        assert "1/16 from 'rot3d_acc_spectral'" in str(subset_warnings[0].message)
 
         for full_set in (tuple(FEATURE_ORDER_90PCT), tuple(FULL_FEATURE_ORDER), ORIENTATION_INVARIANT_FEATURES):
             full_det = WtdMegaritisXGBoost(
@@ -283,6 +288,13 @@ class TestInvariantXGBoost:
                 warnings.simplefilter("always")
                 full_det.extract_features(data, sampling_rate_hz=100.0)
             assert not [w for w in full_caught if "Selected a subset of batched feature group" in str(w.message)]
+
+    def test_declarative_registry_covers_all_features_without_overlap(self) -> None:
+        all_groups, feature_to_group = _feature_registry()
+        total_group_features = sum(len(group.features) for group in all_groups)
+        expected = set(FULL_FEATURE_ORDER) | set(ORIENTATION_INVARIANT_FEATURES)
+        assert total_group_features == len(expected)
+        assert set(feature_to_group) == expected
 
     def test_unknown_feature_name_raises_value_error(self) -> None:
         data = _synthetic_day(seed=15, duration_s=10)
