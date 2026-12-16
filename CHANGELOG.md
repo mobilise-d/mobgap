@@ -192,6 +192,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix `naive_sec_paras_to_regions` for integer `sec_center_samples` at sampling rates where half a second is not a
+  whole number of samples (e.g. 12.5, 25 and 75 Hz). Cadence, stride length and walking speed of strides that overlap a
+  second boundary change at these rates. Regions that start with the first or end with the last second no longer raise
+  a `ValueError`, which `MobilisedPipelineHealthy` raised at 51.2 and 75 Hz.
+  (https://github.com/mobilise-d/mobgap/pull/309)
+
 - Include zero-bout groups in walking-bout counts and totals. Grouped sums stay missing when there are
   bouts but every measurement is missing. Duration-only tables support counts and walking time.
   (https://github.com/mobilise-d/mobgap/pull/301)
