@@ -105,6 +105,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Fix failing docstring examples across `src/mobgap` (including `categorize_intervals`,
+  `categorize_intervals_per_sample`, `get_matching_intervals`, `extract_tp_matches`, `find_zero_crossings`,
+  `categorize_ic_list`, `get_matching_ics`, `start_end_array_to_bool_array`, `groupfind`, `MadgwickAHRS`,
+  `GsIterator.with_subregion`, `GsIterator.subregion`, `ReorientationMethodDM`, `SlZijlstra.PredefinedParameters`,
+  and `EvaluationCV.run`), document `sec_centers` of `robust_step_para_to_sec` in seconds, and run doctests during
+  CI test jobs (`poe test`, `poe test_ci`, `poe test_ci_no_coverage`, and `poe doctest`).
+  (https://github.com/mobilise-d/mobgap/pull/308)
+
 - **Breaking for custom walking-bout assemblers:** The Mobilise-D pipelines always pass `raw_turn_list` to
   `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
   `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in

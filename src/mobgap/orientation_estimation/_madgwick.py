@@ -81,11 +81,16 @@ class MadgwickAHRS(BaseOrientationEstimation):
 
     Examples
     --------
-    Your data must be a pd.DataFrame with columns defined by :obj:`~gaitmap.utils.consts.SF_COLS`.
+    Your data must be a pd.DataFrame with columns defined by :obj:`~mobgap.consts.SF_SENSOR_COLS` (or
+    :obj:`~mobgap.consts.BF_SENSOR_COLS`).
 
+    >>> import numpy as np
     >>> import pandas as pd
-    >>> from gaitmap.utils.consts import SF_COLS
-    >>> data = pd.DataFrame(..., columns=SF_COLS)
+    >>> from mobgap.consts import SF_SENSOR_COLS
+    >>> data = pd.DataFrame(
+    ...     np.tile([0.0, 0.0, 9.81, 0.0, 0.0, 0.0], (3, 1)),
+    ...     columns=SF_SENSOR_COLS,
+    ... )
     >>> sampling_rate_hz = 100
     >>> # Create an algorithm instance
     >>> mad = MadgwickAHRS(beta=0.2, initial_orientation=np.array([0, 0, 0, 1.0]))
@@ -93,9 +98,14 @@ class MadgwickAHRS(BaseOrientationEstimation):
     >>> mad = mad.estimate(data, sampling_rate_hz=sampling_rate_hz)
     >>> # Inspect the results
     >>> mad.orientation_
-    <pd.Dataframe with resulting quaternions>
-    >>> mad.orientation_object_
-    <scipy.Rotation object>
+            q_x  q_y  q_z  q_w
+    sample
+    0       0.0  0.0  0.0  1.0
+    1       0.0  0.0  0.0  1.0
+    2       0.0  0.0  0.0  1.0
+    3       0.0  0.0  0.0  1.0
+    >>> len(mad.orientation_object_)
+    4
 
     """
 

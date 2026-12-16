@@ -126,11 +126,11 @@ def start_end_array_to_bool_array(start_end_array: np.ndarray, pad_to_length: Op
     >>> import numpy as np
     >>> example_array = np.array([[3, 5], [7, 8]])
     >>> start_end_array_to_bool_array(example_array, pad_to_length=12)
-    array([False, False, False,  True,  True,  True, False,  True,  True,
+    array([False, False, False,  True,  True, False, False,  True, False,
            False, False, False])
     >>> example_array = np.array([[3, 5], [7, 8]])
     >>> start_end_array_to_bool_array(example_array, pad_to_length=None)
-    array([False, False, False,  True,  True,  True, False,  True,  True])
+    array([False, False, False,  True,  True, False, False,  True])
 
     """
     start_end_array = np.atleast_2d(start_end_array)

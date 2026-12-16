@@ -175,6 +175,7 @@ class SlZijlstra(BaseSlCalculator):
         ...     max_interpolation_gap_s=2,
         ...     **SlZijlstra.PredefinedParameters.step_length_scaling_factor_ms_ms,
         ... )
+        SlZijlstra(max_interpolation_gap_s=2)
 
         """
 

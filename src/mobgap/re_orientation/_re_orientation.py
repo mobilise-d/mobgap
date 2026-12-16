@@ -139,9 +139,21 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
 
     Examples
     --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> time = np.arange(1000) / 100.0
+    >>> wb_data = pd.DataFrame(
+    ...     {
+    ...         "acc_x": 9.81 + np.sin(2 * np.pi * 1.2 * time),
+    ...         "acc_y": np.zeros(1000),
+    ...         "acc_z": np.cos(2 * np.pi * 1.2 * time),
+    ...     }
+    ... )
     >>> algo = ReorientationMethodDM(correction_mode="trust_gravity")
     >>> algo = algo.detect_correct(wb_data, sampling_rate_hz=100.0)
     >>> corrected = algo.corrected_data_
+    >>> algo.result_.family
+    'is_up'
 
 
     Notes

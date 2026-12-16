@@ -33,7 +33,7 @@ def robust_step_para_to_sec(
         For the interpolation, we assume that the position the "step_para" is measured at is the start of the step.
     sec_centers
         The center of each second expected in the final output.
-        That should be provided in samples
+        That must be provided in seconds, in the same time base as ``ics_in_sec`` (e.g. 0.5, 1.5, ...).
     max_interpolation_gap_s
         The maximum gap in seconds that is interpolated.
         If the gap is larger than this value, the second is filled with NaNs.

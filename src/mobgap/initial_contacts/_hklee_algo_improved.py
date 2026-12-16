@@ -262,8 +262,8 @@ def groupfind(bool_array: np.ndarray) -> np.ndarray:
     >>> example_array = np.array([0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0])
     >>> start_end_list = groupfind(example_array)
     >>> start_end_list
-    array[[ 5  6]
-        [ 9 11]]
+    array([[ 5,  6],
+           [ 9, 11]])
     """
     if not isinstance(bool_array, np.ndarray):
         raise TypeError("Input must be a numpy array")

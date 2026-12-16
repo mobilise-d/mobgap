@@ -609,17 +609,18 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
 
         Examples
         --------
+        >>> data = pd.DataFrame({"acc_x": range(30)})
         >>> gs_list = pd.DataFrame({"start": [0, 10, 20], "end": [10, 20, 30]}).rename_axis(
         ...     "gs_id"
         ... )
         >>> gs_iterator = GsIterator()
-        >>> for (gs, data), r in gs_iterator.iterate(data, gs_list):
+        >>> for (gs, gs_data), r in gs_iterator.iterate(data, gs_list):
         ...     sub_region = pd.DataFrame(
-        ...         {"start": [3], "end": [len(data) - 3]}
+        ...         {"start": [3], "end": [len(gs_data) - 3]}
         ...     ).rename_axis("gs_id")
         ...     (sub_gs, sub_data), sub_r = gs_iterator.with_subregion(sub_region)
         ...     # Do something with the subregion data
-        ...     sub_r.my_result = pd.DataFrame({"my_col": [1, 2, 3]})
+        ...     sub_r.ic_list = pd.DataFrame({"ic": [1, 2, 3]})
 
         """
         if len(sub_region_list) != 1:
@@ -666,17 +667,18 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
 
         Examples
         --------
+        >>> data = pd.DataFrame({"acc_x": range(30)})
         >>> gs_list = pd.DataFrame({"start": [0, 10, 20], "end": [10, 20, 30]}).rename_axis(
         ...     "gs_id"
         ... )
         >>> gs_iterator = GsIterator()
-        >>> for (gs, data), r in gs_iterator.iterate(data, gs_list):
+        >>> for (gs, gs_data), r in gs_iterator.iterate(data, gs_list):
         ...     sub_region = pd.DataFrame(
-        ...         {"start": [3], "end": [len(data) - 3]}
+        ...         {"start": [3], "end": [len(gs_data) - 3]}
         ...     ).rename_axis("gs_id")
         ...     with gs_iterator.subregion(sub_region) as ((sub_gs, sub_data), sub_r):
         ...         # Do something with the subregion data
-        ...         sub_r.my_result = pd.DataFrame({"my_col": [1, 2, 3]})
+        ...         sub_r.ic_list = pd.DataFrame({"ic": [1, 2, 3]})
 
         """
         # TODO: We could use that in the future to perform some more checks. For example we could block writing to the

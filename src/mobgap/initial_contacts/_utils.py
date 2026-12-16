@@ -44,7 +44,7 @@ def find_zero_crossings(
     --------
     >>> signal = np.array([1, -1, 1, -1, 1])
     >>> find_zero_crossings(signal, mode="both")
-    array([0, 1, 2, 3])
+    array([0.5, 1.5, 2.5, 3.5])
 
     Notes
     -----
