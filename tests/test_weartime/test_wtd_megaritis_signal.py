@@ -8,7 +8,9 @@ from tpcp.testing import TestAlgorithmMixin
 
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS, GRAV_MS2
 from mobgap.data import LabExampleDataset
+from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
 from mobgap.utils.conversions import to_body_frame
+from mobgap.utils.rotations import flip_dataset
 from mobgap.weartime import WtdMegaritisSignal
 
 
@@ -313,3 +315,15 @@ class TestWtdMegaritisSignal:
         assert not hasattr(result, "total_weartime_minutes_")
         assert not hasattr(result, "total_weartime_hours_")
         assert not hasattr(result, "total_weartime_hours_during_waking_")
+
+    def test_flat_lower_back_flips_produce_identical_predictions(self):
+        data = _semi_simulated_wear_nonwear_data()
+        detector = WtdMegaritisSignal(
+            macro_win_size_min=1, macro_win_step_min=0.25, micro_win_size_s=5, waking_hours=(time(0), time(0, 1))
+        )
+        baseline = detector.clone().detect(data, sampling_rate_hz=100.0)
+        for label, rot in REORIENTATION_ROTATIONS.items():
+            rotated = flip_dataset(data, rot)
+            out = detector.clone().detect(rotated, sampling_rate_hz=100.0)
+            assert_frame_equal(out.weartime_list_, baseline.weartime_list_, obj=label)
+            assert_frame_equal(out.diagnostics_["macro"], baseline.diagnostics_["macro"], obj=label)
