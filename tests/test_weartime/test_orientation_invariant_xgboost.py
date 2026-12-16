@@ -187,3 +187,20 @@ class TestInvariantXGBoost:
         preset = WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant
         assert "create_search_space" in preset
         assert preset["n_trials"] == 50
+
+    def test_packaged_orientation_invariant_preset_loads_and_is_rotation_invariant(self) -> None:
+        detector = WtdMegaritisXGBoost(
+            **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant
+        )
+        assert list(detector.model_config.feature_names) == list(ORIENTATION_INVARIANT_FEATURES)
+        assert detector.model_config.sampling_rate_hz == 100.0
+        training_params = WtdMegaritisXGBoostTrainer.PredefinedParameters.sustain_weartime_orientation_invariant
+        assert training_params["training_overlap"] == 0.75
+
+        test_day = _synthetic_day(seed=17, duration_s=30)
+        ref = detector.clone().detect(test_day, sampling_rate_hz=100.0)
+        assert len(ref.window_probabilities_) > 0
+        for label, rot in REORIENTATION_ROTATIONS.items():
+            out = detector.clone().detect(flip_dataset(test_day, rot), sampling_rate_hz=100.0)
+            np.testing.assert_allclose(out.window_probabilities_, ref.window_probabilities_, rtol=0, atol=1e-6)
+            pd.testing.assert_frame_equal(out.weartime_list_, ref.weartime_list_, obj=label)
