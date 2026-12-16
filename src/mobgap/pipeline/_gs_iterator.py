@@ -21,7 +21,7 @@ from tpcp import cf
 from tpcp.misc import BaseTypedIterator, TypedIteratorResultTuple, custom_hash, set_defaults
 from tpcp.misc._typed_iterator import _NotSet
 
-from mobgap.utils.per_second import SEC_BOUND_COLS, SEC_ID_INDEX_NAME, _empty_sec_df
+from mobgap.utils.per_second import SEC_BOUND_COLS, _empty_sec_df
 
 _setup_snapshot = ContextVar("gs_iterator_setup_snapshot", default=None)
 
@@ -205,11 +205,37 @@ def _validate_iter_type(iter_type: str, parent_region: Optional[Region]) -> None
         raise RuntimeError("Sub-iteration without parent region.")
 
 
+def _build_empty_aggregated_df(
+    empty_df: pd.DataFrame,
+    values: list["GsIterator.IteratorResult[Any]"],
+) -> pd.DataFrame:
+    outer_names = (
+        _build_id_cols(values[0].input.region, values[0].iteration_context.get("parent_region", None))
+        if values
+        else ["gs_id"]
+    )
+    outer_levels = [pd.Index([], dtype="int64", name=name) for name in outer_names]
+    inner_levels = (
+        [empty_df.index.get_level_values(i)[:0] for i in range(empty_df.index.nlevels)]
+        if isinstance(empty_df.index, pd.MultiIndex)
+        else [empty_df.index[:0]]
+    )
+    empty_index = pd.MultiIndex.from_arrays(
+        [*outer_levels, *inner_levels],
+        names=[*outer_names, *empty_df.index.names],
+    )
+    return pd.DataFrame(
+        {col: pd.Series(dtype=dtype) for col, dtype in empty_df.dtypes.items()},
+        index=empty_index,
+    )
+
+
 def create_aggregate_df(
     result_name: str,
     fix_offset_cols: Sequence[str] = ("start", "end"),
     *,
     fix_offset_index: bool = False,
+    empty_df: Optional[pd.DataFrame] = None,
     _null_value: _NotSet = BaseTypedIterator.NULL_VALUE,
 ) -> Callable[[list["GsIterator.IteratorResult[Any]"]], T][pd.DataFrame]:
     """Create an aggregator for the GS iterator that aggregates dataframe results into a single dataframe.
@@ -228,6 +254,10 @@ def create_aggregate_df(
     fix_offset_index
         If True, the index of the dataframes will be adapted to be relative to the start of the recording.
         This only makes sense, if the index represents sample values relative to the start of the gs.
+    empty_df
+        Optional template DataFrame describing the single-sequence columns, dtypes, and inner index level(s) to use
+        when no non-null results were produced. When provided, an empty DataFrame with the outer region ID level(s)
+        prepended to ``empty_df.index`` is returned instead of a bare ``pd.DataFrame()``.
     _null_value
         A fixed value that should indicate that no results were produced.
         You don't need to change this, unless you are doing very advanced stuff.
@@ -246,6 +276,8 @@ def create_aggregate_df(
             values, result_name, _null_value
         )
         if len(non_null_results) == 0:
+            if empty_df is not None:
+                return _build_empty_aggregated_df(empty_df, values)
             # Note: We don't have a way to properly know the names of the index cols or the cols themselve here...
             return pd.DataFrame()
 
@@ -281,28 +313,6 @@ def create_aggregate_df(
         return pd.concat(to_concat, names=[*iter_index_name, *next(iter(to_concat.values())).index.names])
 
     return aggregate_df
-
-
-def _create_aggregate_per_sec_df(
-    result_name: str,
-    metric_col: str,
-    fix_offset_cols: Sequence[str] = (),
-) -> Callable[[list["GsIterator.IteratorResult[Any]"]], pd.DataFrame]:
-    base_agg = create_aggregate_df(result_name, fix_offset_cols)
-
-    def aggregate_per_sec_df(values: list["GsIterator.IteratorResult[Any]"]) -> pd.DataFrame:
-        non_null_results = GsIterator.filter_iterator_results(values, result_name, BaseTypedIterator.NULL_VALUE)
-        if len(non_null_results) == 0:
-            if values:
-                first_val = values[0]
-                parent_region = first_val.iteration_context.get("parent_region", None)
-                index_names = (*_build_id_cols(first_val.input.region, parent_region), SEC_ID_INDEX_NAME)
-            else:
-                index_names = ("gs_id", SEC_ID_INDEX_NAME)
-            return _empty_sec_df([metric_col], index_names=index_names)
-        return base_agg(values)
-
-    return aggregate_per_sec_df
 
 
 def _aggregate_reorientation_corrections(results: list["GsIterator.IteratorResult[Any]"]) -> pd.DataFrame:
@@ -369,8 +379,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         When an iteration is empty or a per-second field is unset across all iterations, the predefined per-second
         aggregations return typed empty DataFrames with ``sec_id``, ``sec_start_samples``, ``sec_end_samples``, and
         the respective metric column so they can still be passed to
-        :func:`~mobgap.utils.per_second.combine_sec_parameters`. Unrelated custom aggregations created with
-        :func:`create_aggregate_df` continue to return an empty ``pd.DataFrame()`` when no results are present.
+        :func:`~mobgap.utils.per_second.combine_sec_parameters`. Custom aggregations created with
+        :func:`create_aggregate_df` return a bare ``pd.DataFrame()`` unless ``empty_df`` is provided.
     DefaultAggregators
         (Class attribute) Class that holds some aggregator functions that can be used to create custom aggregations.
     IteratorResult
@@ -443,15 +453,21 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                         ("turn_list", create_aggregate_df("turn_list", ["start", "end", "center"])),
                         (
                             "cadence_per_sec",
-                            _create_aggregate_per_sec_df("cadence_per_sec", "cadence_spm", SEC_BOUND_COLS),
+                            create_aggregate_df(
+                                "cadence_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["cadence_spm"])
+                            ),
                         ),
                         (
                             "stride_length_per_sec",
-                            _create_aggregate_per_sec_df("stride_length_per_sec", "stride_length_m", SEC_BOUND_COLS),
+                            create_aggregate_df(
+                                "stride_length_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["stride_length_m"])
+                            ),
                         ),
                         (
                             "walking_speed_per_sec",
-                            _create_aggregate_per_sec_df("walking_speed_per_sec", "walking_speed_mps", SEC_BOUND_COLS),
+                            create_aggregate_df(
+                                "walking_speed_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["walking_speed_mps"])
+                            ),
                         ),
                         ("reorientation", _aggregate_reorientation_corrections),
                         (
@@ -469,14 +485,21 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                     [
                         ("ic_list", create_aggregate_df("ic_list", [])),
                         ("turn_list", create_aggregate_df("turn_list", [])),
-                        ("cadence_per_sec", _create_aggregate_per_sec_df("cadence_per_sec", "cadence_spm")),
+                        (
+                            "cadence_per_sec",
+                            create_aggregate_df("cadence_per_sec", [], empty_df=_empty_sec_df(["cadence_spm"])),
+                        ),
                         (
                             "stride_length_per_sec",
-                            _create_aggregate_per_sec_df("stride_length_per_sec", "stride_length_m"),
+                            create_aggregate_df(
+                                "stride_length_per_sec", [], empty_df=_empty_sec_df(["stride_length_m"])
+                            ),
                         ),
                         (
                             "walking_speed_per_sec",
-                            _create_aggregate_per_sec_df("walking_speed_per_sec", "walking_speed_mps"),
+                            create_aggregate_df(
+                                "walking_speed_per_sec", [], empty_df=_empty_sec_df(["walking_speed_mps"])
+                            ),
                         ),
                         ("reorientation", _aggregate_reorientation_corrections),
                     ]

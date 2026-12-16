@@ -599,3 +599,34 @@ class TestAggregateDf:
             assert df.loc[(0, 0, 0), "sec_end_samples"] == expected_start_0 + 75.0
             assert df.loc[(1, 0, 0), "sec_start_samples"] == expected_start_1
             assert df.loc[(1, 0, 0), "sec_end_samples"] == expected_start_1 + 75.0
+
+    def test_create_aggregate_df_empty_df_template(self):
+        template = pd.DataFrame(
+            {"val": pd.Series(dtype="float64")},
+            index=pd.Index([], dtype="int64", name="item_id"),
+        )
+        agg = create_aggregate_df("test", [], empty_df=template)
+
+        empty_no_values = agg([])
+        assert empty_no_values.empty
+        assert list(empty_no_values.index.names) == ["gs_id", "item_id"]
+        assert list(empty_no_values.columns) == ["val"]
+        assert empty_no_values["val"].dtype == np.float64
+
+        @dataclass
+        class DummyResult:
+            test: Any
+
+        unset_values = [
+            TypedIteratorResultTuple(
+                "__main__",
+                RegionDataTuple(Region(0, 0, 10, "wb_id"), pd.DataFrame()),
+                DummyResult(GsIterator.NULL_VALUE),
+                {},
+            )
+        ]
+        empty_with_wb = agg(unset_values)
+        assert empty_with_wb.empty
+        assert list(empty_with_wb.index.names) == ["wb_id", "item_id"]
+        assert list(empty_with_wb.columns) == ["val"]
+        assert empty_with_wb["val"].dtype == np.float64
