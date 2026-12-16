@@ -26,6 +26,37 @@ def test_frame_definition_can_use_frame_specific_required_columns():
     assert frame == "global_body"
 
 
+def test_frame_definition_reports_missing_columns_for_inferred_frame():
+    data = pd.DataFrame({"acc_is": [1.0], "acc_ml": [2.0], "acc_pa": [3.0]})
+
+    with pytest.raises(
+        AssertionError,
+        match=r"in the body frame, as it is missing the following columns required by this algorithm: \['gyr_is'\]",
+    ):
+        get_frame_definition(
+            data,
+            ["body", "global_body"],
+            required_columns={"body": ["gyr_is"], "global_body": ["gyr_gis"]},
+        )
+
+
+def test_frame_definition_reports_missing_columns_per_frame_when_unrecognized():
+    data = pd.DataFrame({"foo": [1.0]})
+
+    with pytest.raises(
+        AssertionError,
+        match=(
+            r"Missing columns required by this algorithm per frame: "
+            r"\{'body': \['gyr_is'\], 'global_body': \['gyr_gis'\]\}"
+        ),
+    ):
+        get_frame_definition(
+            data,
+            ["body", "global_body"],
+            required_columns={"body": ["gyr_is"], "global_body": ["gyr_gis"]},
+        )
+
+
 class TestDflikeAs2dArray:
     def test_invalid_dflike(self):
         with pytest.raises(TypeError):

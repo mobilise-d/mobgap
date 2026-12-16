@@ -3,7 +3,7 @@ import pytest
 from pandas._testing import assert_frame_equal
 from scipy.spatial.transform import Rotation
 
-from mobgap.utils.rotations import flip_dataset
+from mobgap.utils.rotations import flip_dataset, rotate_dataset_series
 
 
 def test_flip_dataset_supports_sensor_frame_data():
@@ -98,3 +98,66 @@ def test_flip_dataset_rejects_rotations_that_cannot_be_applied_as_axis_flips(rot
 
     with pytest.raises(ValueError, match="Only"):
         flip_dataset(data, rotation)
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        ("acc_x", "acc_y", "acc_z"),
+        ("gyr_x", "gyr_y", "gyr_z"),
+        ("acc_is", "acc_ml", "acc_pa"),
+        ("gyr_is", "gyr_ml", "gyr_pa"),
+    ],
+)
+def test_flip_dataset_supports_single_sensor_subset(columns):
+    data = pd.DataFrame({columns[0]: [1.0, 2.0], columns[1]: [3.0, 4.0], columns[2]: [5.0, 6.0], "extra": ["a", "b"]})
+
+    result = flip_dataset(data, Rotation.from_euler("z", 90, degrees=True))
+
+    expected = pd.DataFrame(
+        {columns[0]: [-3.0, -4.0], columns[1]: [1.0, 2.0], columns[2]: [5.0, 6.0], "extra": ["a", "b"]}
+    )
+    assert_frame_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    ("columns", "match"),
+    [
+        (("acc_x", "acc_y"), r"missing the following columns required by this algorithm: \['acc_z'\]"),
+        (
+            ("acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y"),
+            r"missing the following columns required by this algorithm: \['gyr_z'\]",
+        ),
+        (("acc_x", "acc_y", "acc_z", "gyr_is", "gyr_ml", "gyr_pa"), r"does not match any of the potential frames"),
+        (("extra",), r"does not match any of the potential frames"),
+    ],
+)
+def test_flip_dataset_rejects_incomplete_or_mixed_sensor_columns(columns, match):
+    data = pd.DataFrame({col: [1.0] for col in columns})
+
+    with pytest.raises(AssertionError, match=match):
+        flip_dataset(data, Rotation.from_euler("z", 90, degrees=True))
+
+
+@pytest.mark.parametrize("columns", [("acc_x", "acc_y", "acc_z"), ("gyr_x", "gyr_y", "gyr_z")])
+def test_rotate_dataset_series_supports_single_sensor_subset(columns):
+    data = pd.DataFrame({columns[0]: [1.0, 2.0], columns[1]: [3.0, 4.0], columns[2]: [5.0, 6.0], "extra": ["a", "b"]})
+    rotations = Rotation.from_euler("z", [[90], [90]], degrees=True)
+
+    result = rotate_dataset_series(data, rotations)
+
+    expected = pd.DataFrame(
+        {columns[0]: [-3.0, -4.0], columns[1]: [1.0, 2.0], columns[2]: [5.0, 6.0], "extra": ["a", "b"]}
+    )
+    assert_frame_equal(result, expected)
+
+
+def test_rotate_dataset_series_rejects_incomplete_sensor_columns():
+    data = pd.DataFrame({"acc_x": [1.0], "acc_y": [2.0], "acc_z": [3.0], "gyr_x": [4.0]})
+    rotations = Rotation.from_euler("z", [[90]], degrees=True)
+
+    with pytest.raises(
+        AssertionError,
+        match=r"in the sensor frame, as it is missing the following columns required by this algorithm: \['gyr_y', 'gyr_z'\]",
+    ):
+        rotate_dataset_series(data, rotations)

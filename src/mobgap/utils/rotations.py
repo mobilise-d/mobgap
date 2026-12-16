@@ -7,8 +7,7 @@ import pandas as pd
 from scipy.spatial.transform import Rotation
 
 from mobgap._gaitmap.utils.rotations import rotate_dataset_series
-from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, SF_ACC_COLS, SF_GYR_COLS
-from mobgap.utils.dtypes import get_frame_definition
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 
 
 def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.DataFrame:
@@ -20,7 +19,8 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
     Parameters
     ----------
     dataset
-        Dataframe with acceleration and gyroscope columns in the sensor or body frame.
+        Dataframe with at least one complete 3-axis sensor group (acceleration and/or gyroscope)
+        in the sensor or body frame. Partial axis sets for a present sensor are rejected.
     rotation
         A single SciPy rotation whose matrix contains only 0, 1, and -1 (within
         floating-point tolerance). Use ``None`` to return a copy without rotation.
@@ -28,7 +28,7 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
     Returns
     -------
     pd.DataFrame
-        A copy with the rotation applied to acceleration and gyroscope data.
+        A copy with the rotation applied to all present sensor groups.
         The index, column order, and any other columns are preserved.
 
     Raises
@@ -36,7 +36,8 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
     ValueError
         If ``rotation`` contains multiple rotations or is not a 90-degree-step rotation.
     AssertionError
-        If ``dataset`` does not contain all six acceleration and gyroscope columns of either the sensor or body frame.
+        If ``dataset`` does not contain at least one complete 3-axis sensor group of either the sensor or body frame,
+        or contains an incomplete axis set for a sensor.
 
     """
     result = dataset.copy()
@@ -50,8 +51,7 @@ def flip_dataset(dataset: pd.DataFrame, rotation: Optional[Rotation]) -> pd.Data
         raise ValueError("Only rotations in 90-degree steps around the axes are allowed.")
     matrix = np.round(matrix).astype(int)
 
-    frame = get_frame_definition(dataset, ["sensor", "body"])
-    column_groups = (SF_ACC_COLS, SF_GYR_COLS) if frame == "sensor" else (BF_ACC_COLS, BF_GYR_COLS)
+    _, column_groups = _get_frame_and_complete_sensor_groups(dataset, ["sensor", "body"])
     for columns in column_groups:
         for output_axis, row in enumerate(matrix):
             source_axis = np.flatnonzero(row)[0]

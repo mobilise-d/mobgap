@@ -4,7 +4,21 @@ import pytest
 from pandas.testing import assert_frame_equal
 from scipy.spatial.transform import Rotation
 
-from mobgap.consts import BF_SENSOR_COLS, BGF_SENSOR_COLS, GF_SENSOR_COLS, INITIAL_MOBILISED_ORIENTATION, SF_SENSOR_COLS
+from mobgap.consts import (
+    BF_ACC_COLS,
+    BF_GYR_COLS,
+    BF_SENSOR_COLS,
+    BGF_ACC_COLS,
+    BGF_GYR_COLS,
+    BGF_SENSOR_COLS,
+    GF_ACC_COLS,
+    GF_GYR_COLS,
+    GF_SENSOR_COLS,
+    INITIAL_MOBILISED_ORIENTATION,
+    SF_ACC_COLS,
+    SF_GYR_COLS,
+    SF_SENSOR_COLS,
+)
 from mobgap.utils.conversions import to_body_frame, to_normal_frame, to_sensor_frame, transform_to_global_frame
 
 
@@ -121,3 +135,36 @@ class TestTransformToGlobalFrame:
         assert_frame_equal(df.T.reset_index(drop=True).T, rotated.T.reset_index(drop=True).T)
 
         assert set(rotated.columns) == set(BGF_SENSOR_COLS)
+
+    @pytest.mark.parametrize(
+        ("in_cols", "out_cols"),
+        [(SF_ACC_COLS, GF_ACC_COLS), (SF_GYR_COLS, GF_GYR_COLS)],
+    )
+    def test_transform_to_global_frame_sensor_single_sensor(self, in_cols, out_cols):
+        df = pd.DataFrame(np.random.random((10, 3)), columns=in_cols)
+        dummy_rotations = Rotation.from_quat(np.repeat([[0, 0, 0, 1]], 10, axis=0))
+
+        rotated = transform_to_global_frame(df, dummy_rotations)
+
+        assert list(rotated.columns) == out_cols
+        assert_frame_equal(df.T.reset_index(drop=True).T, rotated.T.reset_index(drop=True).T)
+
+    @pytest.mark.parametrize(
+        ("in_cols", "out_cols"),
+        [(BF_ACC_COLS, BGF_ACC_COLS), (BF_GYR_COLS, BGF_GYR_COLS)],
+    )
+    def test_transform_to_global_frame_body_single_sensor(self, in_cols, out_cols):
+        df = pd.DataFrame(np.random.random((10, 3)), columns=in_cols)
+        dummy_rotations = Rotation.from_quat(INITIAL_MOBILISED_ORIENTATION.as_quat()[None, :].repeat(10, axis=0))
+
+        rotated = transform_to_global_frame(df, dummy_rotations)
+
+        assert list(rotated.columns) == out_cols
+        assert_frame_equal(df.T.reset_index(drop=True).T, rotated.T.reset_index(drop=True).T)
+
+    def test_transform_to_global_frame_rejects_partial_sensor(self):
+        df = pd.DataFrame({"acc_x": [1.0], "acc_y": [2.0]})
+        rotations = Rotation.from_quat([[0, 0, 0, 1]])
+
+        with pytest.raises(AssertionError, match=r"\['acc_z'\]"):
+            transform_to_global_frame(df, rotations)

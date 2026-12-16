@@ -4,20 +4,21 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.transform import Rotation
 
-from mobgap.consts import SF_ACC_COLS, SF_GYR_COLS
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 
 
 def _rotate_sensor(data: pd.DataFrame, rotation: Optional[Rotation]) -> pd.DataFrame:
-    """Rotate the data of a single sensor with acc and gyro."""
+    """Rotate the data of a single sensor for all present complete 3-axis sensor groups."""
     data = data.copy()
     if rotation is None:
         return data
-    data[SF_GYR_COLS] = rotation.apply(data[SF_GYR_COLS].to_numpy(copy=True))
-    data[SF_ACC_COLS] = rotation.apply(data[SF_ACC_COLS].to_numpy(copy=True))
+    _, column_groups = _get_frame_and_complete_sensor_groups(data, ["sensor"])
+    for cols in column_groups:
+        data[cols] = rotation.apply(data[cols].to_numpy(copy=True))
     return data
 
 
-# Slighly modified from the original. We don't perform input datatype checks
+# Slightly modified from the original to rotate any complete present sensor groups.
 def rotate_dataset_series(dataset: pd.DataFrame, rotations: Rotation) -> pd.DataFrame:
     """Rotate data of a single sensor using a series of rotations.
 
@@ -26,9 +27,10 @@ def rotate_dataset_series(dataset: pd.DataFrame, rotations: Rotation) -> pd.Data
     Parameters
     ----------
     dataset
-        Data with axes names as ["acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y", "gyr_z"].
-        If your data is defined in the body frame, use :func:`mobgap.utils.dtypes.to_sensor_frame` to convert it to the
-        sensor frame first, as rotations are only defined for the sensor frame.
+        Data with at least one complete 3-axis sensor-frame group (``["acc_x", "acc_y", "acc_z"]`` and/or
+        ``["gyr_x", "gyr_y", "gyr_z"]``). Partial axis sets for a present sensor are rejected.
+        If your data is defined in the body frame, use :func:`mobgap.utils.conversions.to_sensor_frame` to convert it
+        to the sensor frame first, as rotations are only defined for the sensor frame.
     rotations
         Rotation object that contains as many rotations as there are datapoints
 
