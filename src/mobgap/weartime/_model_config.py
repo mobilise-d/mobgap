@@ -28,6 +28,11 @@ class WearTimeModelConfig:
 
     def validate_sampling_rate(self, sampling_rate_hz: float) -> None:
         """Require the model's native sampling rate; data is never resampled implicitly."""
+        if self.sampling_rate_hz is None:
+            raise ValueError(
+                "The wear-time model has no configured native sampling rate. "
+                "Fit the model with a trainer or set `model_config.sampling_rate_hz` explicitly."
+            )
         if not np.isclose(sampling_rate_hz, self.sampling_rate_hz):
             raise ValueError(
                 f"The wear-time model requires {self.sampling_rate_hz} Hz, but received {sampling_rate_hz} Hz. "
