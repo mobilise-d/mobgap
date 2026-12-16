@@ -274,6 +274,14 @@ class TestInvariantXGBoost:
         explicit_dt = extract_features_batched(data, windows, fs=50.0, dt=1.0 / 50.0, feature_names=jerk_features)
         pd.testing.assert_frame_equal(omitted_dt, explicit_dt)
 
+    def test_single_sample_window_time_feature_extraction(self) -> None:
+        data = _synthetic_day(seed=18, duration_s=1)
+        windows = np.array([[0, 1], [1, 2]])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            feats = extract_features_batched(data, windows, fs=100.0, feature_names=("acc_is_mean",))
+        np.testing.assert_allclose(feats["acc_is_mean"].to_numpy(), data["acc_is"].iloc[:2].to_numpy())
+
     def test_unknown_feature_name_raises_value_error(self) -> None:
         data = _synthetic_day(seed=15, duration_s=10)
         windows = np.array([[0, 500]])
