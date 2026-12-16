@@ -7,6 +7,7 @@ from scipy.interpolate import interp1d
 
 from mobgap.data_transform import HampelFilter
 from mobgap.data_transform.base import BaseFilter
+from mobgap.utils.conversions import as_samples
 from mobgap.utils.intervals import interval_mean
 
 
@@ -85,6 +86,29 @@ def robust_step_para_to_sec(
     return step_time_per_sec_smooth.to_numpy()
 
 
+def _sec_edges(sec_index: np.ndarray, sampling_rate_hz: float) -> np.ndarray:
+    """Get the start of the first second and the end of every second in samples from the ``sec_center_samples`` index.
+
+    ``as_samples`` rounds the centers. If half a second is not a whole number of samples, the rounding error differs
+    from second to second, and half a second after a center is not the end of its second.
+    Integer centers are then placed on a grid of whole seconds, which starts at the first second of each run of seconds.
+    A new run, e.g. of the next gait sequence in the same table, starts where two centers are not a whole number of
+    seconds apart.
+    """
+    half_sec = as_samples(0.5, sampling_rate_hz)
+    if half_sec == 0.5 * sampling_rate_hz or not np.issubdtype(sec_index.dtype, np.integer):
+        ends = sec_index + sampling_rate_hz * 0.5
+        return np.concatenate([[ends[0] - sampling_rate_hz], ends])
+    steps = np.diff(sec_index)
+    # Within a run, the rounding errors of two centers differ by at most one sample.
+    is_run_start = np.concatenate([[True], np.abs(steps - np.round(steps / sampling_rate_hz) * sampling_rate_hz) > 1])
+    first_center = sec_index[np.maximum.accumulate(np.where(is_run_start, np.arange(len(sec_index)), 0))]
+    sec_number = np.round((sec_index - first_center) / sampling_rate_hz)
+    # Rounding to 6 decimals removes float noise, so that edges which are whole samples stay exact.
+    ends = first_center - half_sec + np.round((sec_number + 1) * sampling_rate_hz, 6)
+    return np.concatenate([[sec_index[0] - half_sec], ends])
+
+
 def naive_sec_paras_to_regions(
     region_list: pd.DataFrame, sec_paras: pd.DataFrame, *, sampling_rate_hz: float
 ) -> pd.DataFrame:
@@ -105,6 +129,8 @@ def naive_sec_paras_to_regions(
         Must have the same length as the number of seconds in the recording.
         The index have a level called ``sec_center_samples`` that contains the center of the second in samples for each
         row.
+        Integer centers are read as rounded by ``as_samples``, float centers as exact.
+        The first second of each gait sequence must be present.
     sampling_rate_hz
         The sampling rate of the recording in Hz.
         This is required to calculate the maximum extrapolation range.
@@ -135,12 +161,11 @@ def naive_sec_paras_to_regions(
     # value per region, even if the region is not exactly aligned with the second.
     # We will basically linear interpolate between the second values.
     # For this we need to shift the second values, so that they mark the end and not the start of the second.
-    sec_index = sec_index + sampling_rate_hz * 0.5
     # The problem is, that the approach does not work when we have only a single second or regions that start in the
     # second before the first value.
-    # Hence, we pad the left edge.
+    # Hence, we pad the left edge with the start of the first second.
+    sec_index = _sec_edges(sec_index, sampling_rate_hz)
     sec_values = np.pad(sec_values, ((1, 0), (0, 0)), mode="edge")
-    sec_index = np.pad(sec_index, (1, 0), mode="constant", constant_values=(sec_index[0] - sampling_rate_hz))
     valid_values = ~np.isnan(sec_values)
     interval_widths = np.diff(sec_index, prepend=sec_index[0] - sampling_rate_hz)
     inter_vals = interp1d(

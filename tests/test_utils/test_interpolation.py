@@ -4,6 +4,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_equal
 from pandas._testing import assert_series_equal
 
+from mobgap.utils.conversions import as_samples
 from mobgap.utils.interpolation import interval_mean, naive_sec_paras_to_regions
 
 
@@ -185,3 +186,72 @@ class TestNaiveSecParasToRegions:
         result = naive_sec_paras_to_regions(region_list, sec_paras, sampling_rate_hz=values_per_sec)
         assert not result.empty
         assert_series_equal(result["value"], sec_paras["value"].iloc[:-1] + values_per_sec / 2, check_index=False)
+
+
+def _mean_per_sample(values, regions, start, sampling_rate_hz):
+    """Mean of the per-second values over each region, with every sample covering the interval [s, s + 1).
+
+    A sample that straddles a second boundary at a fractional boundary counts for both seconds with its overlap.
+    """
+    out = []
+    for region_start, region_end in regions:
+        weights = np.zeros(len(values))
+        for sample in range(region_start, region_end):
+            for sec in range(len(values)):
+                sec_start = start + sec * sampling_rate_hz
+                weights[sec] += max(0, min(sample + 1, sec_start + sampling_rate_hz) - max(sample, sec_start))
+        used = weights > 0
+        out.append(np.sum(weights[used] * values[used]) / weights.sum())
+    return np.array(out)
+
+
+class TestNaiveSecParasToRegionsSecondBoundaries:
+    """Integer ``sec_center_samples`` as written by ``as_samples`` (rounded half to even) at any sampling rate.
+
+    The regions start and end on second boundaries, so that each sample belongs to exactly one second.
+    """
+
+    @staticmethod
+    def _run(values, regions, start, fs):
+        values = np.asarray(values, dtype=float)
+        # The centers are rounded per second, and the offset is added afterwards (as in ``create_aggregate_df``).
+        centers = start + as_samples(np.arange(len(values)) + 0.5, fs)
+        sec_paras = pd.DataFrame({"v": values}, index=pd.Index(centers, name="sec_center_samples"))
+        # The regions start and end on the samples at or before the second boundaries.
+        bounds = [(start + int(a * fs), start + int(b * fs)) for a, b in regions]
+        region_list = pd.DataFrame(bounds, columns=["start", "end"])
+        result = naive_sec_paras_to_regions(region_list, sec_paras, sampling_rate_hz=fs)["v"].to_numpy()
+        return result, _mean_per_sample(values, bounds, start, fs)
+
+    @pytest.mark.parametrize("fs", [12.5, 25, 33.3, 51.2, 75, 100, 148.148])
+    @pytest.mark.parametrize("start", [130, 131, 16347])
+    @pytest.mark.parametrize(
+        ("values", "regions"),
+        [
+            pytest.param([1, 2, np.nan, 4, 5, 6], [(0, 2), (2, 4), (4, 6)], id="nan_neighbor"),
+            pytest.param([80, 100, 90, 130, 85, 120], [(0, 2), (2, 4), (4, 6)], id="different_neighbors"),
+            pytest.param([80, 100, 90, 130, 85, 120], [(0, 2)], id="starts_with_first_second"),
+            pytest.param([80, 100, 90, 130, 85, 120], [(4, 6)], id="ends_with_last_second"),
+            pytest.param([95.0], [(0, 0.48)], id="single_second"),
+            pytest.param([1, np.nan], [(0, 0.48)], id="single_second_with_nan_next"),
+        ],
+    )
+    def test_matches_mean_per_sample(self, fs, start, values, regions):
+        result, expected = self._run(values, regions, start, fs)
+
+        assert_allclose(result, expected)
+
+    @pytest.mark.parametrize(("fs", "second_start"), [(25, 1013), (100, 1013)])
+    def test_two_gait_sequences_in_one_table(self, fs, second_start):
+        values = np.array([1.0, 2, 3, 10, 20, 30])
+        starts = [0, 0, 0, second_start, second_start, second_start]
+        centers = np.array(starts) + as_samples(np.array([0, 1, 2, 0, 1, 2]) + 0.5, fs)
+        sec_paras = pd.DataFrame({"v": values}, index=pd.Index(centers, name="sec_center_samples"))
+        bounds = [(int(fs), int(2 * fs))] + [
+            (second_start + int(i * fs), second_start + int((i + 1) * fs)) for i in range(3)
+        ]
+        region_list = pd.DataFrame(bounds, columns=["start", "end"])
+
+        result = naive_sec_paras_to_regions(region_list, sec_paras, sampling_rate_hz=fs)["v"].to_numpy()
+
+        assert_allclose(result, [2, 10, 20, 30])
