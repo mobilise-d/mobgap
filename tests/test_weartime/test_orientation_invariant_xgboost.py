@@ -7,6 +7,8 @@ from scipy.spatial.transform import Rotation
 from tpcp import Dataset
 from tpcp.optimize import Optimize
 
+pytest.importorskip("xgboost")
+
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS
 from mobgap.re_orientation.evaluation import MisorientedDataset
 from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
