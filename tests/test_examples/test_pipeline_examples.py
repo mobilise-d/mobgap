@@ -35,7 +35,9 @@ def test_full_mobilise_pipeline(snapshot):
     assert_frame_equal(pipeline.per_wb_parameters_.drop(columns="rule_obj"), per_wb_params.drop(columns="rule_obj"))
     assert_frame_equal(pipeline.aggregated_parameters_, agg_results)
 
-    snapshot.assert_match(pipeline.per_stride_parameters_, "per_stride_parameters")
+    snapshot.assert_match(
+        final_strides.assign(original_gs_id=final_strides.original_gs_id.str[1]), "per_stride_parameters"
+    )
     snapshot.assert_match(pipeline.per_wb_parameters_.drop(columns="rule_obj"), "per_wb_parameters")
     snapshot.assert_match(flatten_multiindex(pipeline.aggregated_parameters_), "aggregated_parameters")
 

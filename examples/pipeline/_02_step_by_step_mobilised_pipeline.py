@@ -251,52 +251,66 @@ gsd.detect(imu_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata)
 gait_sequences = gsd.gs_list_
 
 # %%
-# Then we use a nested iterator to go through all the gait sequences and process them.
-# To learn more about this iterator,
-# check out the example about the :ref:`Gait Sequence Iterator <gs_iterator_example>`.
-# Note, that we use the special ``r`` object to store the results of each step and the ``subregion`` method to
-# elegantly handle the refined gait sequence.
+# Group nearby sequences before processing the individual detections.
+# The detector returns sequences in time order. A gap of exactly 3.5 seconds
+# still belongs to the same group. The samples in the gap are available
+# for group reorientation and for walking bouts that span both sequences.
 from mobgap.pipeline import GsIterator
+from mobgap.utils.conversions import as_samples
 
+gap = gait_sequences.start - gait_sequences.end.cummax().shift()
+group_ids = (gap > as_samples(3.5, sampling_rate_hz)).cumsum()
+members = gait_sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
+gs_groups = members.agg(start=("start", "min"), end=("end", "max"))
+gs_groups
+
+# %%
+# Each nested loop uses coordinates relative to its parent. The
+# :ref:`Gait Sequence Iterator <gs_iterator_example>` adds the offsets back
+# when it combines the results. Here the signal is already aligned, so we
+# can use each group's data directly.
 gs_iterator = GsIterator()
 
-for (_, gs_data), r in gs_iterator.iterate(imu_data, gait_sequences):
-    icd = icd.reset().detect(
-        gs_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata
-    )
-    lrc = lrc.reset().predict(
-        gs_data, icd.ic_list_, sampling_rate_hz=sampling_rate_hz
-    )
-    r.ic_list = lrc.ic_lr_list_
-    turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
-    r.turn_list = turn.turn_list_
+for (group, group_data), _ in gs_iterator.iterate(imu_data, gs_groups):
+    sequences = members.get_group(group.id).copy()
+    sequences[["start", "end"]] -= group.start
+    for (_, gs_data), r in gs_iterator.iterate_subregions(sequences):
+        icd = icd.reset().detect(
+            gs_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata
+        )
+        lrc = lrc.reset().predict(
+            gs_data, icd.ic_list_, sampling_rate_hz=sampling_rate_hz
+        )
+        r.ic_list = lrc.ic_lr_list_
+        turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
+        r.turn_list = turn.turn_list_
 
-    refined_gs, refined_ic_list = refine_gs(r.ic_list)
+        refined_gs, refined_ic_list = refine_gs(r.ic_list)
 
-    with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
-        cad = cad.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.cadence_per_sec = cad.cadence_per_sec_
-        sl = sl.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.stride_length_per_sec = sl.stride_length_per_sec_
-        speed = speed.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            cadence_per_sec=cad.cadence_per_sec_,
-            stride_length_per_sec=sl.stride_length_per_sec_,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.walking_speed_per_sec = speed.walking_speed_per_sec_
+        with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
+            cad = cad.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.cadence_per_sec = cad.cadence_per_sec_
+            sl = sl.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.stride_length_per_sec = sl.stride_length_per_sec_
+            speed = speed.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                cadence_per_sec=cad.cadence_per_sec_,
+                stride_length_per_sec=sl.stride_length_per_sec_,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.walking_speed_per_sec = speed.walking_speed_per_sec_
 
 # %%
 # Now we can access all accumulated and offset-corrected results from the iterator.
@@ -307,16 +321,15 @@ results.ic_list
 # %%
 # We combine all per-sec results into one.
 #
-# Note, that we remove the ``r_gs_id`` index, as we don't need it anymore and each normal ``gs`` is mapped to a single
-# refined ``gs`` anyway.
-# In case we would have multiple refined ``gs`` per normal ``gs``, we might need to keep the ``r_gs_id`` index around.
+# Keep the group, gait sequence and refined sequence IDs alongside the
+# recording-relative sample positions.
 from mobgap.utils.per_second import combine_sec_parameters
 
 combined_results = combine_sec_parameters(
     results.cadence_per_sec,
     results.stride_length_per_sec,
     results.walking_speed_per_sec,
-).reset_index("r_gs_id", drop=True)
+)
 combined_results
 
 # %%
@@ -327,7 +340,7 @@ combined_results
 from mobgap.laterality import strides_list_from_ic_lr_list
 
 stride_list = (
-    results.ic_list.groupby("gs_id", group_keys=False)
+    results.ic_list.groupby(["gs_group_id", "gs_id"], group_keys=False)
     .apply(strides_list_from_ic_lr_list)
     .assign(
         stride_duration_s=lambda df_: (df_.end - df_.start) / sampling_rate_hz
@@ -349,28 +362,24 @@ from mobgap.utils.df_operations import create_multi_groupby
 stride_list_with_approx_paras = create_multi_groupby(
     stride_list,
     combined_results,
-    "gs_id",
+    ["gs_group_id", "gs_id"],
     group_keys=False,
 ).apply(naive_sec_paras_to_regions)
 
 stride_list_with_approx_paras
 # %%
 # Now the final strides are regrouped into walking bouts.
-# For this we ignore which gait sequence the strides belong to, hence we remove the ``gs_id`` from the index, but keep
-# it around as column for debugging.
+# Keep the pair of IDs in ``original_gs_id`` so each stride can be traced
+# back to one row of ``pipeline.gs_list_``. Detector GS IDs are unique
+# within the recording, so we can reuse them to build the stride IDs.
 from mobgap.wba import StrideSelection, WbAssembly
 
-flat_index = pd.Index(
-    [
-        "_".join(str(e) for e in s_id)
-        for s_id in stride_list_with_approx_paras.index
-    ],
-    name="s_id",
+stride_index = stride_list_with_approx_paras.index
+stride_list_with_approx_paras.insert(
+    0, "original_gs_id", stride_index.droplevel("s_id").to_flat_index()
 )
-stride_list_with_approx_paras = (
-    stride_list_with_approx_paras.reset_index("gs_id")
-    .rename(columns={"gs_id": "original_gs_id"})
-    .set_index(flat_index)
+stride_list_with_approx_paras.index = pd.Index(
+    [f"{gs_id}_{s_id}" for _, gs_id, s_id in stride_index], name="s_id"
 )
 
 # %%

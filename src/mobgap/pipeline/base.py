@@ -133,7 +133,8 @@ mobilised_pipeline_docfiller = make_filldoc(
     """,
         "primary_results": """
     per_stride_parameters_
-        The final list of all strides including their parameters that are part of a valid WB.
+        Strides belonging to a valid WB, indexed by ``(wb_id, s_id)``. Each ``original_gs_id`` contains
+        the ``(gs_group_id, gs_id)`` tuple that identifies its row in ``gs_list_``.
         Cadence, stride length and speed are mapped from per-second estimates. Stride duration comes from
         same-foot initial-contact boundaries and remains sensitive to contact errors after stride selection.
         Check out the pipeline examples to learn more about this.
@@ -161,24 +162,23 @@ mobilised_pipeline_docfiller = make_filldoc(
         Recording-relative ``start`` and exclusive ``end`` sample positions for each group, indexed by
         ``gs_group_id`` in chronological order starting at zero. Available even when retention is disabled.
     gs_list_
-        The original gait sequences, with their detector IDs and boundaries.
+        The original gait sequences and their recording-relative bounds, indexed by ``(gs_group_id, gs_id)``.
         When reorientation is enabled, ``orientation`` stores the method-specific correction and
         ``correction_applied`` indicates whether a non-nominal correction was applied.
         Both columns remain available when intermediate retention is disabled. A recorded correction can also
         be a fallback if the sensor orientation could not be resolved. The detector's own output is unchanged.
     raw_ic_list_
-        The raw output of the IC detection and the laterality classification.
+        Contacts indexed by ``(gs_group_id, gs_id, step_id)``.
         This is a DataFrame with the detected ICs and the corresponding L/R label.
     raw_turn_list_
-        The raw output of the turn detection algorithm.
+        Turns indexed by ``(gs_group_id, gs_id, turn_id)``.
         This is a DataFrame with the detected turns (start, end, angle, ...).
     raw_per_sec_parameters_
         A combined dataframe with all calculated per-second parameters.
-        The index is ``(gs_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
+        The index is ``(gs_group_id, gs_id, r_gs_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
         floating-point sample boundaries of each second relative to the start of the recording.
     raw_per_stride_parameters_
-        A concatenated dataframe with all calculated per-stride parameters and the general stride information (start,
-        end, laterality).
+        Stride parameters, bounds and laterality indexed by ``(gs_group_id, gs_id, s_id)`` before selection.
     """,
         "debug_results": """
     gait_sequence_detection_

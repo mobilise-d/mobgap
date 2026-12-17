@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `(ics_in_sec, step_para, sec_centers, ...)`, eliminating floating-point boundary mismatches at fractional sampling
     rates.
   (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/310)
+- **Mobilise-D pipeline result indexes now include gait sequence groups.** `gs_list_` uses
+  `(gs_group_id, gs_id)`. `raw_ic_list_`, `raw_turn_list_`, `raw_per_stride_parameters_` and the corresponding
+  `gs_iterator_.results_` tables gain a leading `gs_group_id`. `raw_per_sec_parameters_` also keeps `r_gs_id`
+  before `sec_id`. The iterator's raw results now include group, sequence and refined sequence
+  entries. Use `iteration_context.get("parent_regions", ())` to identify their ancestors.
+  To recover the previous table indexes, use `table.droplevel("gs_group_id")` or, for pipeline per-second
+  results, `table.droplevel(["gs_group_id", "r_gs_id"])`. The detector's own `gs_list_` is unchanged.
+  In `per_stride_parameters_`, `original_gs_id` is now a `(gs_group_id, gs_id)` tuple. Look up a stride's
+  sequence with `pipeline.gs_list_.loc[stride.original_gs_id]` or use `stride.original_gs_id[1]` to recover
+  the detector ID. The assembled `(wb_id, s_id)` index is unchanged.
 
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
   Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
