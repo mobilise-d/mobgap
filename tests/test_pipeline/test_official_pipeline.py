@@ -510,6 +510,7 @@ class TestIterPreprocessedGsGroups:
 
     def test_group_preprocessing_preserves_gs_and_includes_gap(self):
         calls = []
+        contact_inputs = []
 
         class NearbySequences(BaseGsDetector):
             def detect(self, data, **kwargs):
@@ -523,10 +524,12 @@ class TestIterPreprocessedGsGroups:
                 calls.append(data.index.tolist())
                 super().detect_correct(data, **kwargs)
                 self.corrected_data_["acc_is"] = np.arange(len(data))
+                self.correction_ = data.index[0]
                 return self
 
         class Contacts(BaseIcDetector):
             def detect(self, data, **kwargs):
+                contact_inputs.append((data.index[0], data.acc_is.tolist()))
                 self.ic_list_ = pd.DataFrame({"ic": [len(data) - 1]}).rename_axis("step_id")
                 return self
 
@@ -537,6 +540,9 @@ class TestIterPreprocessedGsGroups:
             gs_group_max_gap_s=0.2,
         ).run(_sensor_frame_test_dataset())
         assert calls == [list(range(10, 110)), list(range(131, 180))]
+        assert contact_inputs == [(10, list(range(40))), (70, list(range(60, 100))), (131, list(range(49)))]
+        assert pipeline.gs_list_.orientation.tolist() == [10, 10, 131]
+        assert pipeline.gs_iterator_.results_.ic_list.index.tolist() == [(0, 42, 0), (0, 7, 0), (1, 9, 0)]
         assert pipeline.raw_ic_list_.ic.tolist() == [49, 109, 179]
         assert pipeline.raw_ic_list_.index.get_level_values("gs_id").tolist() == [42, 7, 9]
         assert pipeline.gs_group_list_.values.tolist() == [[10, 110], [131, 180]]
@@ -582,6 +588,11 @@ class TestIterPreprocessedGsGroups:
             pipeline.per_wb_parameters_.drop(columns="rule_obj"), bouts.drop(columns="rule_obj")
         )
         [(region, signal)] = pipeline.iter_preprocessed_gs_groups(intersections=bouts)
+        refined = pipeline.gs_iterator_.results_.stride_length_per_sec
+        assert refined.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_center_samples"]
+        assert refined.loc[(0, 1, 0, 650), "stride_length_m"] == pytest.approx(
+            to_body_frame(dataset.data_ss.iloc[600:801]).acc_is.mean()
+        )
         assert (region.start, region.end) == (150, 800)
         pd.testing.assert_frame_equal(signal, to_body_frame(dataset.data_ss.iloc[150:800]))
 
@@ -623,10 +634,24 @@ class TestIterPreprocessedGsGroups:
         with pytest.raises(ValueError, match="unique"):
             list(pipeline.iter_preprocessed_gs_groups(intersections=duplicated))
 
-    def test_ambiguous_intersection(self, pipeline):
-        pipeline.gs_group_list_ = pd.DataFrame({"start": [0, 5], "end": [20, 25]}).rename_axis("gs_group_id")
-        with pytest.raises(ValueError, match="multiple regions"):
-            list(pipeline.iter_preprocessed_gs_groups(intersections=pd.DataFrame({"start": [5], "end": [20]})))
+    def test_nested_sequences_share_one_group(self):
+        class OverlappingSequences(BaseGsDetector):
+            def detect(self, data, **kwargs):
+                self.gs_list_ = pd.DataFrame(
+                    {"start": [5, 10, 25], "end": [30, 15, 40]}, index=pd.Index([8, 2, 4], name="gs_id")
+                ).astype({"end": "uint64"})
+                return self
+
+        pipeline = _minimal_pipeline(
+            gait_sequence_detection=OverlappingSequences(),
+            initial_contact_detection=_EmptyIcDetector(),
+            gs_group_max_gap_s=0,
+        ).run(_sensor_frame_test_dataset())
+        assert pipeline.gs_group_list_.values.tolist() == [[5, 40]]
+        assert pipeline.gs_list_.index.tolist() == [8, 2, 4]
+        query = pd.DataFrame({"start": [10], "end": [15]})
+        [(_, signal)] = pipeline.iter_preprocessed_gs_groups(intersections=query)
+        assert signal.index.tolist() == list(range(10, 15))
 
     def test_empty_gs_list(self, pipeline):
         pipeline.gs_group_list_ = pipeline.gs_group_list_.iloc[:0]

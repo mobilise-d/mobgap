@@ -185,7 +185,8 @@ mobilised_pipeline_docfiller = make_filldoc(
         The instance of the gait sequence detection algorithm that was run with all of its results.
     gs_iterator_
         The instance of the GS iterator that was run with all of its results.
-        This contains the raw results for each GS, as well as the information about the constrained gs.
+        Its aggregated tables include the group ID, original sequence ID and, for per-second parameters,
+        refined sequence ID. Group reorientation diagnostics are stored once per group.
         These raw results (inputs and outputs per GS) can be used to test run individual algorithms exactly like they
         were run within the pipeline.
     preprocessed_data_per_gs_group_

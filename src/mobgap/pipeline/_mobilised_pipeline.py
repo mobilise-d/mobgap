@@ -1,8 +1,7 @@
 import warnings
 from collections.abc import Hashable, Iterator
-from itertools import combinations, groupby
+from itertools import combinations
 from math import isfinite
-from operator import itemgetter
 from types import MappingProxyType
 from typing import Any, Final, Generic, Optional, Self
 
@@ -36,6 +35,13 @@ from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
 from mobgap.wba import StrideSelection, WbAssembly
+
+
+def _without_group_level(table: pd.DataFrame) -> pd.DataFrame:
+    """Keep the original pipeline indices while exposing the complete hierarchy on the iterator."""
+    if "gs_group_id" in table.index.names:
+        return table.droplevel("gs_group_id")
+    return table
 
 
 @mobilised_pipeline_docfiller
@@ -283,7 +289,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
         results = self.gs_iterator_.results_
 
-        self.gs_list_ = self._get_gs_list_with_reorientation(results.reorientation)
+        self.gs_list_ = self._get_gs_list_with_reorientation(_without_group_level(results.reorientation))
 
         self.raw_per_sec_parameters_ = self._combine_per_sec_results(results)
 
@@ -292,8 +298,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             ic_list = _unify_ic_lr_list_df(
                 pd.DataFrame(columns=["ic", "lr_label", *index_names]).set_index(index_names)
             )
-        self.raw_ic_list_ = ic_list
-        self.raw_turn_list_ = results.turn_list
+        self.raw_ic_list_ = _without_group_level(ic_list)
+        self.raw_turn_list_ = _without_group_level(results.turn_list)
         self.raw_per_stride_parameters_ = self._sec_to_stride(
             self.raw_per_sec_parameters_, self.raw_ic_list_, sampling_rate_hz
         )
@@ -439,37 +445,39 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
         max_gap = as_samples(self.gs_group_max_gap_s, sampling_rate_hz)
         sequences = gait_sequences.sort_values("start", kind="stable")
-        gaps = sequences.start - sequences.end.cummax().shift()
+        # Compute gaps in signed samples, including for overlapping sequences with unsigned bounds.
+        gaps = sequences.start.astype("int64") - sequences.end.astype("int64").cummax().shift()
         group_ids = gaps.gt(max_gap).fillna(False).cumsum().rename("gs_group_id")
-        self.gs_group_list_ = sequences.groupby(group_ids).agg(start=("start", "min"), end=("end", "max"))
+        members = sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
+        self.gs_group_list_ = members.agg(start=("start", "min"), end=("end", "max"))
         if self.retain_intermediate_results:
             self.preprocessed_data_per_gs_group_ = {}
 
-        # Keep a single GS iterator so its regions and all result offsets stay recording-relative.
-        members = zip(group_ids, gs_iterator.iterate(imu_data, sequences), strict=True)
-        for group_id, group_members in groupby(members, key=itemgetter(0)):
-            start, end = self.gs_group_list_.loc[group_id]
-            signal = imu_data.iloc[start:end]
+        for (group, group_data), group_result in gs_iterator.iterate(imu_data, self.gs_group_list_):
+            signal = group_data
             reorient = None
             if self.per_gs_reorientation is not None:
-                with gs_iterator.warning_error_context("gait_sequence_group", {"gs_group_id": group_id}):
+                with gs_iterator.warning_error_context("gait_sequence_group", {"gs_group_id": group.id}):
                     reorient = self.per_gs_reorientation.reset().detect_correct(
                         signal, sampling_rate_hz=sampling_rate_hz
                     )
                     signal = reorient.corrected_data_
             if self.retain_intermediate_results:
-                self.preprocessed_data_per_gs_group_[group_id] = signal
+                self.preprocessed_data_per_gs_group_[group.id] = signal
 
-            for _, ((gs, _), result) in group_members:
+            relative = members.get_group(group.id).copy()
+            relative[["start", "end"]] -= group.start
+            for (gs, gs_data), result in gs_iterator.iterate_subregions(relative, data=signal):
                 if reorient is not None:
-                    result.reorientation_result = getattr(reorient, "result_", None)
                     result.reorientation = pd.DataFrame(
                         {
                             "orientation": pd.Series([reorient.correction_], dtype=object),
                             "correction_applied": [reorient.correction_applied_],
                         }
                     )
-                yield gs, signal.iloc[gs.start - start : gs.end - start], result
+                yield gs, gs_data, result
+            if reorient is not None:
+                group_result.reorientation_result = getattr(reorient, "result_", None)
 
     def _run_per_gs(
         self,
@@ -496,7 +504,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 refined_gs, refined_ic_list = refine_gs(r.ic_list)
 
                 with (
-                    gs_iterator.subregion(refined_gs, data=gs_data) as ((refined_region, refined_gs_data), rr),
+                    gs_iterator.subregion(refined_gs) as ((refined_region, refined_gs_data), rr),
                     gs_iterator.warning_error_context(
                         "refined_gait_sequence",
                         {
