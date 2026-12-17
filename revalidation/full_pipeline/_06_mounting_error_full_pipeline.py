@@ -5,7 +5,7 @@ Full-pipeline performance under simulated mounting errors (GsdIluzAdaptiveGravit
 ==================================================================================================
 
 Here we pair :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with
-reorientation for each gait sequence. We compare the resulting mobility
+automatic reorientation. We compare the resulting mobility
 estimates across eight simulated lower-back sensor orientations using the
 free-living recordings from
 :ref:`Full-pipeline validation under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation) <pipeline_val_mounting_error_gen>`.
@@ -21,7 +21,7 @@ and one simulated orientation.
 
 The default regular-walking pipeline is evaluated only without reorientation:
 its :class:`~mobgap.gait_sequences.GsdIluz` detector requires body-frame input,
-whereas per-GS reorientation runs after gait sequence detection on sensor-frame
+whereas reorientation runs after gait sequence detection on sensor-frame
 data.
 
 """
