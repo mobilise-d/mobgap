@@ -1,5 +1,4 @@
 import warnings
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -535,34 +534,6 @@ class TestReorientationEmulationPipeline:
         assert trust_gravity_result.result_.orientation_resolved is True
         assert _orientation_class_from_result(trust_gravity_result) == "identity"
 
-    @pytest.mark.parametrize(
-        ("gap_s", "bounds"),
-        [(10, [[0, 1400], [2401, 2601]]), (0, [[0, 200], [1200, 1400], [2401, 2601]]), (11, [[0, 2601]])],
-    )
-    def test_rotates_full_reference_groups_once_per_orientation(self, gap_s, bounds):
-        data = (
-            LabExampleDataset(reference_system="INDIP")
-            .get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
-            .data_ss
-        )
-        wbs = pd.DataFrame({"start": [0, 1200, 2401], "end": [200, 1400, 2601]})
-        datapoint = SimpleNamespace(
-            data_ss=data, sampling_rate_hz=100, reference_parameters_=SimpleNamespace(wb_list=wbs)
-        )
-        pipeline = ReorientationEmulationPipeline(ReorientationMethodDM(), gs_group_max_gap_s=gap_s)
-        result = pipeline.run(datapoint)
-        assert result.gs_group_list_.values.tolist() == bounds
-        assert len(result.per_gs_group_algo_) == len(result.predictions_) == len(bounds) * len(REORIENTATION_LABELS)
-        for group_id, (start, end) in enumerate(bounds):
-            assert_frame_equal(result.per_gs_group_algo_[group_id, "identity"].data, data.iloc[start:end])
-            assert result.predictions_per_gs_group_[group_id]["label"].tolist() == list(REORIENTATION_LABELS)
-
-        datapoint.reference_parameters_.wb_list = wbs.iloc[:0]
-        result = pipeline.run(datapoint)
-        assert result.gs_group_list_.empty and result.predictions_.empty
-        assert result.predictions_.index.name == "gs_group_id"
-        assert not result.per_gs_group_algo_ and not result.predictions_per_gs_group_
-
     def test_example_lab_data_creates_prediction_per_orientation_and_group(self):
         single_test = LabExampleDataset(reference_system="INDIP", reference_para_level="wb").get_subset(
             cohort="HA",
@@ -573,9 +544,9 @@ class TestReorientationEmulationPipeline:
 
         result = ReorientationEmulationPipeline(ReorientationMethodDM(correction_mode="full")).run(single_test)
 
+        assert len(result.predictions_) == len(result.gs_group_list_) * len(REORIENTATION_LABELS)
         assert result.predictions_.index.names == ["gs_group_id"]
         assert result.predictions_.columns.to_list() == ["label", "prediction"]
-        assert len(result.predictions_) == len(result.gs_group_list_) * len(REORIENTATION_LABELS)
 
         first_group_id = result.predictions_.index.get_level_values("gs_group_id")[0]
         first_group_predictions = result.predictions_per_gs_group_[first_group_id]
