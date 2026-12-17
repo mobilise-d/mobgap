@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In `per_stride_parameters_`, `original_gs_id` is now a `(gs_group_id, gs_id)` tuple. Look up a stride's
   sequence with `pipeline.gs_list_.loc[stride.original_gs_id]` or use `stride.original_gs_id[1]` to recover
   the detector ID. The assembled `(wb_id, s_id)` index is unchanged.
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
   Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
@@ -63,12 +64,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Nest `GsIterator.iterate_subregions()` and `subregion()` at multiple levels. DataFrame aggregation
   keeps each ancestor ID and adds all parent offsets to recording-relative sample positions.
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
 - With reorientation enabled, `gs_list_` records the group's `orientation` and `correction_applied` for each sequence.
   (https://github.com/mobilise-d/mobgap/pull/277)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - `DmoAggregator` reports additional summaries for bouts up to 10 seconds
   and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
@@ -92,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
   dataset reference and intermediate results after the run while keeping the output tables.
   (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
   experimental and has not been properly validated; the TVS evaluation uses full IMU recordings.
@@ -103,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling automatic
   reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
   `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
   `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
