@@ -30,7 +30,7 @@ from mobgap.turning.base import BaseTurnDetector
 from mobgap.utils.conversions import as_samples, to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
-from mobgap.utils.intervals import map_intervals_to_regions
+from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
 from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
@@ -435,15 +435,14 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
         max_gap = as_samples(self.gs_group_max_gap_s, sampling_rate_hz)
         sequences = gait_sequences.sort_values("start", kind="stable")
-        # Compute gaps in signed samples, including for overlapping sequences with unsigned bounds.
-        gaps = sequences.start.astype("int64") - sequences.end.astype("int64").cummax().shift()
-        group_ids = gaps.gt(max_gap).fillna(False).cumsum().rename("gs_group_id")
         sequences = sequences.set_index("gs_id") if "gs_id" in sequences.columns else sequences.rename_axis("gs_id")
-        self.gs_list_ = (
-            sequences.assign(gs_group_id=group_ids.to_numpy()).set_index("gs_group_id", append=True).swaplevel()
-        )
+        bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
+        self.gs_group_list_ = pd.DataFrame(
+            merge_intervals(bounds, gap_size=max_gap), columns=["start", "end"]
+        ).rename_axis("gs_group_id")
+        group_ids = map_intervals_to_regions(sequences, self.gs_group_list_).astype("int64")
+        self.gs_list_ = sequences.assign(gs_group_id=group_ids).set_index("gs_group_id", append=True).swaplevel()
         members = self.gs_list_.groupby(level="gs_group_id")
-        self.gs_group_list_ = members.agg(start=("start", "min"), end=("end", "max"))
         if self.retain_intermediate_results:
             self.preprocessed_data_per_gs_group_ = {}
 
