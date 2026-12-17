@@ -25,10 +25,14 @@ def test_full_mobilise_pipeline(snapshot):
     from examples.pipeline._02_step_by_step_mobilised_pipeline import (
         agg_results,
         final_strides,
+        gs_groups,
         per_wb_params,
         pipeline,
+        results,
     )
 
+    assert_frame_equal(pipeline.gs_group_list_, gs_groups)
+    assert_frame_equal(pipeline.raw_ic_list_, results.ic_list)
     assert_frame_equal(pipeline.per_stride_parameters_, final_strides)
     assert_frame_equal(pipeline.per_wb_parameters_.drop(columns="rule_obj"), per_wb_params.drop(columns="rule_obj"))
     assert_frame_equal(pipeline.aggregated_parameters_, agg_results)
