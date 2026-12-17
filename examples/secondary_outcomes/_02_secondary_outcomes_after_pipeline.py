@@ -60,8 +60,11 @@ wbs[["start", "end", "duration_s"]]
 # WB IDs are local to each table. Use the pipeline's IDs to look up the
 # corresponding strides, even if you have reference data for the same trial.
 #
-# .. note:: A bout can span several gait sequences within a group.
-#           If a bout crosses a group boundary, the iterator raises a
+# .. note:: A bout can span several gait sequences but normally stays within
+#           one group. The default grouping threshold (10 seconds) exceeds
+#           the maximum break allowed within a bout (3 seconds).
+#           If you change either threshold and a bout crosses a group
+#           boundary, the iterator raises a
 #           ``ValueError`` before yielding the first slice. Rerun the pipeline
 #           with ``gs_group_max_gap_s`` larger than the ``max_break_s`` used in
 #           walking bout assembly.
