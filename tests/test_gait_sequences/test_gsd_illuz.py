@@ -212,6 +212,10 @@ def test_short_gap_keeps_gait_sequences_separate(detector):
     assert sequences.loc[2, "end"] == 9001
     assert sequences.loc[3, "start"] == 9300
 
+    longer = detector(min_gsd_duration_s=10).detect(data, sampling_rate_hz=trial.sampling_rate_hz).gs_list_
+    assert longer.loc[longer.start == sequences.loc[2, "start"], "end"].item() == 9001
+    assert 9300 not in longer.start.values
+
 
 class TestGsdIluzRegression:
     @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))

@@ -4,6 +4,10 @@
 Full-pipeline performance under simulated mounting errors (GsdIonescu + reorientation)
 ======================================================================================
 
+.. note:: The archived Iluz pipeline results shown here used a detector that merged gaps of up to
+   3.5 seconds before initial contact detection. They do not validate the current pipeline, which
+   shares preprocessing across nearby sequences and detects contacts separately.
+
 We use the same free-living recordings in eight simulated lower-back sensor
 orientations to see how reorientation affects the results of the full pipeline.
 The results were generated in

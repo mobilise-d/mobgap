@@ -4,6 +4,9 @@
 GSD performance under simulated mounting errors
 ===============================================
 
+.. note:: The archived Iluz results shown here used a detector that merged gaps of up to 3.5 seconds.
+   They do not measure the performance of the current Iluz detectors, which keep those sequences separate.
+
 Mounting a lower-back sensor sideways or upside down changes how the sensor
 axes line up with the body. We'll compare how well each gait sequence detector
 handles eight simulated orientations on the same free-living recordings.

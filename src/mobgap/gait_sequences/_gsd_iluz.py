@@ -411,7 +411,6 @@ class GsdIluz(BaseGsDetector):
 
         gs_list = pd.DataFrame(gs_list, columns=["start", "end"]).clip(0, len(data))
 
-        # Finally, we remove all gsds that are shorter than `min_duration` seconds
         gs_list = gs_list[(gs_list["end"] - gs_list["start"]) / sampling_rate_hz >= self.min_gsd_duration_s]
 
         return _unify_gs_df(gs_list.reset_index(drop=True).copy())
