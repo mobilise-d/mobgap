@@ -129,11 +129,9 @@ fig.show()
 # %%
 # Adaptive gravity estimation on sensor-frame data
 # ------------------------------------------------
-# :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical
-# axis from acceleration and gyroscope data without needing body-frame input
-# first. The PA axis must still be known. For this lower-back sensor, sensor
-# ``z`` points along PA, so we pass the raw sensor-frame recording and check
-# that it finds the same walking sequence as ``GsdIluz`` above.
+# ``GsdIluzAdaptiveGravity`` estimates the vertical axis from acceleration and
+# gyroscope data. The PA axis must still be known. For this lower-back sensor,
+# sensor ``z`` points along PA, so we can pass the raw sensor-frame recording.
 from mobgap.gait_sequences import GsdIluzAdaptiveGravity
 
 adaptive_output = GsdIluzAdaptiveGravity(expected_pa_axis="z").detect(
@@ -162,8 +160,8 @@ print("\nMatlab Output:\n\n", long_trial_matlab_output)
 print("\nPython Output:\n\n", long_trial_output.gs_list_)
 
 # %%
-# The Python detector keeps the sequences ending at sample 12151 and starting at sample 12300
-# separate, even though the gap is only 1.49 seconds.
+# When we plot the output, we can see again that the python version is more sensitive.
+# It detects longer gait sequences and even one entire gait sequence that is not detected by the matlab version.
 
 fig, _ = plot_gsd_outputs(
     long_trial_data,
@@ -181,8 +179,10 @@ fig.show()
 # Finding a combination of parameters that works well for all scenarios is difficult.
 # Below we show, just how to modify them in general.
 #
-# Increasing the window length and overlap changes which windows qualify as walking.
-# In this recording, the longer windows cover both short gaps, giving five sequences instead of seven.
+# We modify one of the basic parameters, the window length.
+# This can effect all parts of the output.
+# In this case, we can see that all GSDs are slightly longer and that we now detect a gait sequence that was not
+# detected before.
 
 long_trial_output_modified = GsdIluz(
     window_length_s=5, window_overlap=0.8
