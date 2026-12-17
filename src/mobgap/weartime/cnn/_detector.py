@@ -1,17 +1,3 @@
-# Copyright 2026 Dr Dimitrios Megaritis
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 from __future__ import annotations
 
 import json
@@ -119,6 +105,10 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
     Built-in graphs combine convolution, pooling, batch normalization and dropout before a dense output.
     The CNN-LSTM variant adds a recurrent layer. The model blueprint owns the architecture settings;
     the Trainer owns the Adam optimizer and fitting settings.
+
+    .. [1] Megaritis, D., Tasca, P., Kirk, C., Bicer, M., Caulfield, B., Rooks, D., Cereatti, A., Vogiatzis, I., &
+       Del Din, S. (2026). Wear-Time Detection for Lower-Back Wearable Devices: A Validation Study from Signal
+       Processing to Foundation Models. *Sensors*, 26(24), 7965. https://doi.org/10.3390/s26247965
     """
 
     model: KerasWeartimeModel

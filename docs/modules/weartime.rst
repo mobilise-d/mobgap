@@ -5,6 +5,13 @@ Wear-time detection
     :no-members:
     :no-inherited-members:
 
+References
+----------
+
+.. [1] Megaritis, D., Tasca, P., Kirk, C., Bicer, M., Caulfield, B., Rooks, D., Cereatti, A., Vogiatzis, I., &
+   Del Din, S. (2026). Wear-Time Detection for Lower-Back Wearable Devices: A Validation Study from Signal
+   Processing to Foundation Models. *Sensors*, 26(24), 7965. https://doi.org/10.3390/s26247965
+
 Algorithms
 ++++++++++
 .. currentmodule:: mobgap.weartime

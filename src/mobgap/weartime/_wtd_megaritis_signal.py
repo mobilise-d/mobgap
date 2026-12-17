@@ -1,17 +1,3 @@
-# Copyright 2026 Dr Dimitrios Megaritis
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 from datetime import time
 from typing import Any, Self, Union, Unpack
 
@@ -195,8 +181,6 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
 
     Notes
     -----
-    Paper under submission.
-
     The default parameters were tuned on the SUSTAIN lower-back wear-time dataset, so they may need to be adjusted
     for other sensor hardware, placements, sampling rates, or populations. The 50 Hz minimum gives a 25 Hz Nyquist
     frequency, above both default gyroscope centroid thresholds (16 Hz and 18 Hz). This is only a technical minimum,
@@ -238,6 +222,10 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
 
     When the input has a timezone-aware ``DatetimeIndex``, ``weartime_list_`` also contains
     ``local_datetime_start`` and ``local_datetime_end`` in that timezone.
+
+    .. [1] Megaritis, D., Tasca, P., Kirk, C., Bicer, M., Caulfield, B., Rooks, D., Cereatti, A., Vogiatzis, I., &
+       Del Din, S. (2026). Wear-Time Detection for Lower-Back Wearable Devices: A Validation Study from Signal
+       Processing to Foundation Models. *Sensors*, 26(24), 7965. https://doi.org/10.3390/s26247965
     """
 
     diagnostics_: dict[str, Union[pd.DataFrame, list]]
