@@ -180,9 +180,7 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
     if turns.columns.empty:
         return pd.DataFrame(
             columns=["start", "end", "duration_s", "angle_deg", "direction"],
-            index=pd.MultiIndex.from_tuples(
-                [], names=["gs_group_id", "gs_id", "turn_id"]
-            ),
+            index=turns.index,
             dtype=float,
         ).astype(
             {

@@ -281,7 +281,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
         self._collect_gs_results(sampling_rate_hz)
 
-        raw_per_stride_parameters = self.raw_per_stride_parameters_.copy()
+        raw_per_stride_parameters = self.raw_per_stride_parameters_.copy(deep=False)
         stride_index = raw_per_stride_parameters.index
         raw_per_stride_parameters.insert(0, "original_gs_id", stride_index.droplevel("s_id").to_flat_index())
         # Preserve assembled stride IDs, since detector GS IDs already identify sequences recording-wide.
@@ -445,12 +445,16 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
     def _iter_preprocessed_sequences(
         self, gs_iterator: GsIterator, gait_sequences: pd.DataFrame, imu_data: pd.DataFrame, sampling_rate_hz: float
-    ) -> Iterator[tuple[Region, pd.DataFrame, FullPipelinePerGsResult]]:
+    ) -> Iterator[tuple[Region, Region, pd.DataFrame, FullPipelinePerGsResult]]:
         if not isfinite(self.gs_group_max_gap_s) or self.gs_group_max_gap_s < 0:
             raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
         max_gap = as_samples(self.gs_group_max_gap_s, sampling_rate_hz)
         sequences = gait_sequences.sort_values("start", kind="stable")
-        sequences = sequences.set_index("gs_id") if "gs_id" in sequences.columns else sequences.rename_axis("gs_id")
+        if "gs_id" in sequences.columns:
+            sequences = sequences.set_index("gs_id")
+        else:
+            id_level = "gs_id" if isinstance(sequences.index, pd.MultiIndex) else 0
+            sequences = sequences.set_axis(sequences.index.get_level_values(id_level).rename("gs_id"))
         bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
         self.gs_group_list_ = pd.DataFrame(
             merge_intervals(bounds, gap_size=max_gap), columns=["start", "end"]
@@ -483,7 +487,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                             "correction_applied": [reorient.correction_applied_],
                         }
                     )
-                yield gs, gs_data, result
+                yield group, gs, gs_data, result
             if reorient is not None:
                 group_result.reorientation_result = getattr(reorient, "result_", None)
 
@@ -494,10 +498,13 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         action_kwargs: dict[str, Any],
     ) -> GsIterator:
         gs_iterator = GsIterator[FullPipelinePerGsResult]()
-        for gs, gs_data, r in self._iter_preprocessed_sequences(
+        for group, gs, gs_data, r in self._iter_preprocessed_sequences(
             gs_iterator, gait_sequences, imu_data, action_kwargs["sampling_rate_hz"]
         ):
-            with gs_iterator.warning_error_context("gait_sequence", {"gs_id": gs.id, "start": gs.start, "end": gs.end}):
+            start = group.start + gs.start
+            with gs_iterator.warning_error_context(
+                "gait_sequence", {"gs_group_id": group.id, "gs_id": gs.id, "start": start, "end": group.start + gs.end}
+            ):
                 icd = self.initial_contact_detection.reset().detect(gs_data, **action_kwargs)
                 lrc = self.laterality_classification.reset().predict(gs_data, icd.ic_list_, **action_kwargs)
                 r.ic_list = lrc.ic_lr_list_
@@ -516,9 +523,9 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                     gs_iterator.warning_error_context(
                         "refined_gait_sequence",
                         {
-                            "gs_id": refined_region.id,
-                            "start": refined_region.start,
-                            "end": refined_region.end,
+                            "r_gs_id": refined_region.id,
+                            "start": start + refined_region.start,
+                            "end": start + refined_region.end,
                         },
                     ),
                 ):
@@ -559,7 +566,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             stride_list = strides_list_from_ic_lr_list(lr_ic_list)
 
         else:
-            stride_list = lr_ic_list.groupby(["gs_group_id", "gs_id"], group_keys=False).apply(
+            stride_list = lr_ic_list.groupby(["gs_id", "gs_group_id"], group_keys=False).apply(
                 strides_list_from_ic_lr_list
             )
         stride_list = stride_list.assign(stride_duration_s=lambda df_: (df_.end - df_.start) / sampling_rate_hz)
@@ -568,7 +575,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             stride_list = create_multi_groupby(
                 stride_list,
                 sec_level_paras,
-                ["gs_group_id", "gs_id"],
+                ["gs_id", "gs_group_id"],
                 group_keys=False,
             ).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
         except MultiGroupByPrimaryDfEmptyError:

@@ -134,5 +134,9 @@ def test_mobilised_pipeline_timing():
     assert timings["runtime_s"].ge(0).all()
     assert summary.loc[("GsdIluz", "detect"), "count"] == 1
     assert len(contacts) == len(measured.gs_list_) > 0
-    assert contacts["context"].str.contains("gs_id=").all()
+    for context, ((group_id, gs_id), gs) in zip(contacts["context"], measured.gs_list_.iterrows(), strict=True):
+        assert f"gs_group_id={group_id}" in context
+        assert f"gs_id={gs_id}" in context
+        assert f"start={gs.start}" in context
+        assert f"end={gs.end}" in context
     assert_frame_equal(measured.aggregated_parameters_, gait.aggregated_parameters_)
