@@ -4,9 +4,6 @@
 Performance of the gait sequences algorithm on the TVS dataset
 ==============================================================
 
-.. note:: The archived Iluz results shown here used a detector that merged gaps of up to 3.5 seconds.
-   They do not measure the performance of the current Iluz detectors, which keep those sequences separate.
-
 The following provides an analysis and comparison of the GSD performance on the TVS dataset (lab and free-living).
 We look into the actual performance of the algorithms compared to the reference data and compare these results with
 the performance of the original matlab algorithm.
@@ -71,7 +68,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "main"
+__RESULT_VERSION = "t3/revert-iluz-bridging"
 loader = ValidationResultLoader(
     "gsd", result_path=local_data_path, version=__RESULT_VERSION
 )

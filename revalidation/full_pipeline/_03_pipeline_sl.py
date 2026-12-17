@@ -4,10 +4,6 @@
 Stride length estimation
 ========================
 
-.. note:: The archived Iluz pipeline results shown here used a detector that merged gaps of up to
-   3.5 seconds before initial contact detection. They do not validate the current pipeline, which
-   shares preprocessing across nearby sequences and detects contacts separately.
-
 The following provides an analysis and comparison of the Mobilise-D algorithm pipeline on the
 `Mobilise-D Technical Validation Study (TVS) dataset <https://zenodo.org/records/13987963>`_
 for the estimation of stride length (free-living).
@@ -91,7 +87,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "main"
+__RESULT_VERSION = "t3/revert-iluz-bridging"
 loader = ValidationResultLoader(
     "full_pipeline", result_path=local_data_path, version=__RESULT_VERSION
 )
