@@ -2,7 +2,7 @@
 .. _pipeline_release_comparison:
 
 Walking outcomes across MobGap releases
-======================================
+=======================================
 
 How closely does each version of the Mobilise-D pipeline reproduce the reference
 measurements in the free-living recordings of the Mobilise-D Technical
