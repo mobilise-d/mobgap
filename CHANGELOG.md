@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
   by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
 
+- Nest `GsIterator.iterate_subregions()` and `subregion()` at multiple levels. DataFrame aggregation
+  keeps each ancestor ID and adds all parent offsets to recording-relative sample positions.
+
 - Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
