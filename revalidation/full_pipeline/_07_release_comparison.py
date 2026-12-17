@@ -4,9 +4,9 @@
 Walking outcomes across MobGap releases
 =======================================
 
-How closely does each version of the Mobilise-D pipeline reproduce the reference
-measurements in the free-living recordings of the Mobilise-D Technical
-Validation Study (TVS)? We compare the same recordings across all releases with
+Do different versions of the Mobilise-D pipeline produce the same estimates
+for the same free-living recordings of the Mobilise-D Technical Validation
+Study (TVS)? We compare consecutive releases with
 tagged `validation results
 <https://github.com/mobilise-d/mobgap_validation/tags>`_ and a snapshot
 of the development branch (``main``).
@@ -63,10 +63,9 @@ def load_outcomes(version: str) -> pd.DataFrame:
 
 
 # %%
-# Match recordings by their TVS identifiers. We check that the reference is the
-# same across versions so we can show it once in the box plots. For each outcome
-# we exclude recordings with a missing reference or estimate in any version from
-# both figures.
+# Match recordings by their TVS identifiers. Check that each version uses
+# the same reference for the error plots. The version comparisons use all
+# paired estimates, even when the reference is missing.
 
 results = {label: load_outcomes(ref) for label, ref in versions.items()}
 reference = next(iter(results.values()))["reference"].sort_index()
@@ -74,10 +73,9 @@ for result in results.values():
     pd.testing.assert_frame_equal(reference, result["reference"].sort_index())
 
 estimates = {version: result["detected"] for version, result in results.items()}
-values = pd.concat({"Reference": reference, **estimates}, axis=1)
+values = pd.concat(estimates, axis=1)
 comparisons = {
-    outcome: values.xs(outcome, axis=1, level=1).dropna()
-    for outcome in reference
+    outcome: values.xs(outcome, axis=1, level=1) for outcome in reference
 }
 
 # %%
@@ -112,52 +110,60 @@ changes = pd.DataFrame(rows).set_index(["Versions", "Outcome"])
 changes  # noqa: B018
 
 # %%
-# Agreement with the reference
-# ----------------------------
-# Each point represents a recording. The dashed line marks perfect agreement.
-# Pearson's correlation coefficient (r) describes how closely the estimates
-# follow a linear relationship with the reference. A systematic offset can still
-# give a high correlation, so we also report the mean absolute error (MAE) in
-# the units of each row.
+# Correlations between versions
+# -----------------------------
+# Each point compares two estimates for one recording. The dashed line marks
+# identical estimates. Pearson's r can be close to one even when the estimates
+# differ systematically, so check the distances from the line and the table
+# above for changes.
 
 colors = ["#3973ac", "#008675", "#96549c", "#c35b16"]
+pairs = list(pairwise(versions))
 fig, axes = plt.subplots(
-    len(comparisons), len(versions), figsize=(12, 9), layout="constrained"
+    len(comparisons), len(pairs), figsize=(10, 10), layout="constrained"
 )
 for row, (outcome, data) in zip(axes, comparisons.items()):
-    x = data["Reference"]
     low, high = data.min().min(), data.max().max()
-    for ax, version, color in zip(row, versions, colors):
-        y = data[version]
-        ax.plot([low, high], [low, high], "--", color="0.5", linewidth=1)
-        ax.scatter(x, y, color=color, alpha=0.65, s=14)
+    for ax, (previous, current), color in zip(row, pairs, colors[1:]):
+        paired = data[[previous, current]].dropna()
+        x, y = paired[previous], paired[current]
+        ax.scatter(x, y, color=color, alpha=0.65, s=16)
+        ax.plot([low, high], [low, high], "--", color="0.25", linewidth=1)
         ax.set_aspect("equal", adjustable="box")
-        ax.set_title(
-            f"{version} · r = {x.corr(y):.3f}\nMAE={(y - x).abs().mean():.3f}",
-            fontsize=10,
-        )
-    row[0].set_ylabel(f"{outcome}\n(n = {len(data)})")
-fig.supxlabel("Reference")
-fig.supylabel("Pipeline estimate")
+        ax.set_title(f"r = {x.corr(y):.5f}  ·  n = {len(paired)}", fontsize=10)
+        ax.set_xlabel(previous)
+        ax.set_ylabel(current)
+    row[0].set_ylabel(f"{outcome}\n{pairs[0][1]}")
 plt.show()
 
 # %%
-# Distributions across recordings
-# --------------------------------
-# The boxes show the middle half of the recordings and the horizontal lines mark
-# the medians. Compare the spread and location of each version with the grey
-# reference box. Similar distributions can hide differences for individual
-# recordings, visible above.
+# Absolute errors against the reference
+# -------------------------------------
+# Each box summarises the absolute errors across recordings. The diamond
+# marks the mean absolute error (MAE) and the horizontal line marks the median.
+# Lower values indicate closer agreement with the reference. Each panel uses
+# recordings with a reference and estimates from every version.
 
-fig, axes = plt.subplots(1, 3, figsize=(13, 4), layout="constrained")
-for ax, (outcome, data) in zip(axes.flat, comparisons.items()):
+fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
+for ax, (outcome, data) in zip(axes, comparisons.items()):
+    errors = data.sub(reference[outcome], axis="index").abs().dropna()
     boxes = ax.boxplot(
-        data.to_numpy(), patch_artist=True, medianprops={"color": "black"}
+        errors.to_numpy(),
+        patch_artist=True,
+        showmeans=True,
+        meanprops={"marker": "D", "mfc": "white", "mec": "black"},
+        medianprops={"color": "black"},
+        flierprops={"markersize": 4},
     )
-    for box, color in zip(boxes["boxes"], ["#aaaaaa", *colors]):
+    for box, color in zip(boxes["boxes"], colors):
         box.set_facecolor(color)
         box.set_alpha(0.75)
-    ax.set_xticks(range(1, len(data.columns) + 1), data.columns, rotation=25)
-    ax.set_title(outcome)
+    ax.set_xticks(range(1, len(errors.columns) + 1), errors.columns)
+    ax.set_title(f"{outcome} · n = {len(errors)}", fontsize=11)
+    ax.set_ylim(bottom=0)
     ax.grid(axis="y", alpha=0.25)
+fig.supylabel("Absolute error")
+fig.legend(
+    [boxes["means"][0]], ["Mean absolute error"], loc="outside upper center"
+)
 plt.show()
