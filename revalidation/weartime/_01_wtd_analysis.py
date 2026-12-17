@@ -217,54 +217,63 @@ comparison_table(
     },
 )
 
+
 # %%
 # Daily F1 scores
 # ~~~~~~~~~~~~~~~
 # Each dot represents one of the 54 days for a detector. The boxes show
 # the middle 50% of daily scores and the line marks the median. Unlike the
 # participant averages above, this view gives more weight to participants
-# with more recorded days. The nonlinear axis expands the region near
-# 100% so that differences between high scores remain visible.
-import numpy as np
+# with more recorded days.
+def plot_f1(scores: pd.DataFrame, label: str) -> None:
+    fig, ax = plt.subplots(figsize=(8, 5.5), layout="constrained")
+    sns.boxplot(
+        data=scores,
+        x="Detector",
+        y="f1_score",
+        order=list(algorithms),
+        hue="Detector",
+        hue_order=list(algorithms),
+        palette="colorblind",
+        legend=False,
+        width=0.55,
+        showfliers=False,
+        ax=ax,
+    )
+    ax.set_ylim(human["f1_score"].min() - 0.02, 1.01)
+    ax.yaxis.set_major_locator(mticker.MultipleLocator(0.05))
+    sns.swarmplot(
+        data=scores,
+        x="Detector",
+        y="f1_score",
+        order=list(algorithms),
+        color="#222222",
+        size=2.7,
+        ax=ax,
+    )
+    ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1, decimals=0))
+    ax.set(xlabel="", ylabel=label)
+    ax.grid(axis="y", alpha=0.25)
+    sns.despine()
+    fig.show()
 
-fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
-sns.boxplot(
-    data=human,
-    x="Detector",
-    y="f1_score",
-    order=list(algorithms),
-    hue="Detector",
-    hue_order=list(algorithms),
-    palette="colorblind",
-    legend=False,
-    width=0.55,
-    showfliers=False,
-    ax=ax,
+
+plot_f1(human, "Daily F1 score")
+
+# %%
+# Participant F1 scores
+# ~~~~~~~~~~~~~~~~~~~~~
+# Each dot now represents one of the 14 participants. We pool the sample
+# counts across each person's days before computing F1, as in the table
+# above. Both plots use the same scale so you can compare the spread.
+counts = human.groupby(["Detector", "participant_id"])[
+    ["tp_samples", "fp_samples", "fn_samples"]
+].sum()
+twice_tp = 2 * counts["tp_samples"]
+participant_f1 = twice_tp / (
+    twice_tp + counts["fp_samples"] + counts["fn_samples"]
 )
-# Transform the axis after computing the boxes on the original F1 scale.
-ax.set_yscale(
-    "function",
-    functions=(
-        lambda score: -np.arcsinh((1 - score) / 0.001),
-        lambda offset: 1 + np.sinh(offset) * 0.001,
-    ),
-)
-ax.set_ylim(human["f1_score"].min() - 0.02, 1.0003)
-ax.set_yticks([0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.998, 0.999, 1])
-sns.swarmplot(
-    data=human,
-    x="Detector",
-    y="f1_score",
-    order=list(algorithms),
-    color="#222222",
-    size=3,
-    ax=ax,
-)
-ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1, decimals=1))
-ax.set(xlabel="", ylabel="Daily F1 score")
-ax.grid(axis="y", alpha=0.25)
-sns.despine()
-fig.show()
+plot_f1(participant_f1.rename("f1_score").reset_index(), "Participant F1 score")
 
 # %%
 # Simulated non-wear with movement
