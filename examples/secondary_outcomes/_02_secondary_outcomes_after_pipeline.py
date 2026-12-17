@@ -28,7 +28,7 @@ We'll use the pipeline for healthy participants. If you've already run one of th
 with ``retain_intermediate_results=True`` (the default), you can start at the next section.
 
 With retention disabled, the pipeline keeps the result tables but releases the signals.
-In that case, ``iter_preprocessed_gs()`` raises a ``RuntimeError`` and you'll need to
+In that case, ``iter_preprocessed_gs_groups()`` raises a ``RuntimeError`` and you'll need to
 rerun the pipeline with retention enabled.
 """
 
@@ -47,9 +47,10 @@ pipeline = MobilisedPipelineHealthy(
 # %%
 # Selecting the final walking bouts
 # ---------------------------------
-# :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs` returns
-# the body-frame signal for each gait sequence (GS), including any reorientation
-# applied by the pipeline.
+# :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs_groups` returns
+# one body-frame signal per gait sequence (GS) group. By default, sequences
+# separated by at most 3.5 seconds share a group. The signal includes the
+# samples between sequences and any reorientation applied to the group.
 # To get one slice per final WB, we pass the WB table as ``intersections``.
 sampling_rate_hz = pipeline.datapoint.sampling_rate_hz
 wbs = pipeline.per_wb_parameters_
@@ -59,11 +60,11 @@ wbs[["start", "end", "duration_s"]]
 # WB IDs are local to each table. Use the pipeline's IDs to look up the
 # corresponding strides, even if you have reference data for the same trial.
 #
-# .. note:: Each requested interval has to fit entirely within one GS. If any
-#           interval crosses a GS boundary, the iterator raises a ``ValueError``
-#           before yielding the first slice. Walking bout assembly can join
-#           strides from separate gait sequences when the break between
-#           strides is short enough.
+# .. note:: A bout can span several gait sequences within a group.
+#           If a bout crosses a group boundary, the iterator raises a
+#           ``ValueError`` before yielding the first slice. Rerun the pipeline
+#           with ``gs_group_max_gap_s`` larger than the ``max_break_s`` used in
+#           walking bout assembly.
 #
 # Calculating outcomes for each walking bout
 # ------------------------------------------
@@ -108,7 +109,7 @@ def calculate_wb_sdmos(wb, signal):
 # %%
 # Now we can collect one Series per WB.
 wb_rows = []
-for wb, signal in pipeline.iter_preprocessed_gs(intersections=wbs):
+for wb, signal in pipeline.iter_preprocessed_gs_groups(intersections=wbs):
     wb_rows.append(calculate_wb_sdmos(wb, signal))
 
 # %%
@@ -200,13 +201,13 @@ custom_sdmos.xs("max", level="aggregation", axis=1).T
 # ``pipeline.raw_turn_list_``. The pipeline often misses strides during turns,
 # so a turn can fall partly or entirely outside the final WBs.
 #
-# Passing the turn list directly to ``iter_preprocessed_gs`` gives us the
+# Passing the turn list directly to ``iter_preprocessed_gs_groups`` gives us the
 # complete signal for each detected turn.
 from mobgap.secondary_outcomes import TurnKinematics
 
 turns = pipeline.raw_turn_list_
 turn_rows = []
-for turn, signal in pipeline.iter_preprocessed_gs(intersections=turns):
+for turn, signal in pipeline.iter_preprocessed_gs_groups(intersections=turns):
     calculated_turn = TurnKinematics().calculate(
         signal, sampling_rate_hz=sampling_rate_hz
     )
@@ -280,7 +281,7 @@ iterator = TypedIterator(
 # we compare the original recording positions. A turn that ends exactly
 # where the WB starts doesn't overlap it.
 for (wb, signal), result in iterator.iterate(
-    pipeline.iter_preprocessed_gs(intersections=wbs)
+    pipeline.iter_preprocessed_gs_groups(intersections=wbs)
 ):
     result.sdmos = calculate_wb_sdmos(wb, signal)
     result.turns = turns.loc[

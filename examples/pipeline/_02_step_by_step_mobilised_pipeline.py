@@ -30,7 +30,7 @@ For more information about the individual steps, please refer to the respective 
 # data (and all others support it).
 # We can do that, because we know that the data is already well aligned with the sensor frame conventions.
 # If this would not be the case, the data would need to be rotated/aligned before running through the
-# pipeline. Only use per-gait-sequence reorientation when the orientation can change within a recording and when the
+# pipeline. Only use automatic reorientation when the orientation can change within a recording and when the
 # gait sequence detector can handle the uncorrected sensor-frame data.
 #
 # In the "real" pipeline, the conversion from sensor to body frame either runs at the start or waits until after gait
@@ -62,7 +62,7 @@ gait_sequences = gsd.gs_list_
 gait_sequences
 
 # %%
-# Starting from here, all the processing will happen per gait sequence.
+# We calculate gait parameters separately for each detected gait sequence.
 # We will go through the steps just for a single gait sequence first and later put everything in a loop.
 first_gait_sequence = gait_sequences.iloc[0]
 first_gait_sequence_data = imu_data.iloc[
@@ -72,8 +72,9 @@ first_gait_sequence_data = imu_data.iloc[
 # %%
 # Step 1.5: Reorientation Correction Interface (Optional)
 # -------------------------------------------------------
-# When a pipeline uses a gait sequence detector that accepts sensor-frame data, it can run per-gait-sequence
-# reorientation before extracting gait parameters.
+# When a pipeline uses a gait sequence detector that accepts sensor-frame data, it can reorient
+# each group of nearby gait sequences before extracting gait parameters.
+# Here we demonstrate the corrector on a single sequence.
 #
 # Here we pass raw sensor-frame data into :class:`~mobgap.re_orientation.ReorientationMethodDM` and inspect
 # ``corrected_data_``, which returns body-frame columns (``acc_is``, ``acc_ml``, ``acc_pa``). Because this lab sensor
@@ -84,7 +85,7 @@ first_gait_sequence_data = imu_data.iloc[
 # .. note:: A reorientation algorithm takes sensor-frame gait-sequence data and returns body-frame data.
 #           Because it runs after gait sequence detection, enable it only when mounting orientation cannot be resolved
 #           from protocol records and every step before it supports sensor-frame input.
-#           The standard ``GsdIluz`` requires aligned body-frame data. To enable per-GS reorientation in the healthy
+#           The standard ``GsdIluz`` requires aligned body-frame data. To enable reorientation in the healthy
 #           pipeline, use :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with the known PA sensor axis passed via
 #           ``expected_pa_axis``. Pair ``pa_peak_aggregation="max"`` with
 #           ``ReorientationMethodDM(correction_mode="full")`` when the PA direction may be reversed.
@@ -98,8 +99,8 @@ reorient.detect_correct(
     first_gait_sequence_sensor_data, sampling_rate_hz=sampling_rate_hz
 )
 
-# A real per-gait-sequence reorientation pipeline would use this corrected body-frame data for all downstream
-# processing.
+# The pipeline slices each original gait sequence from its corrected group
+# before detecting initial contacts.
 example_reoriented_gs_data = reorient.corrected_data_
 example_reoriented_gs_data.head()
 

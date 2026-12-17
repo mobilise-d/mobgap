@@ -25,11 +25,18 @@ mobilised_pipeline_docfiller = make_filldoc(
         The pipeline object itself with all the results stored in the attributes.
     """,
         "per_gs_reorientation": """
+    gs_group_max_gap_s
+        Maximum gap in seconds between successive gait sequences in the same group (default 3.5).
+        The pipeline rounds the threshold to the nearest sample and includes gaps equal to the threshold.
+        Each group spans the first start through the last exclusive end, including intervening samples.
+        Grouping leaves detector boundaries, IDs and walking bout assembly rules unchanged.
+        If custom rules allow longer breaks, choose a threshold larger than the walking bout ``max_break_s``
+        so that a single preprocessed signal can cover the entire bout.
     per_gs_reorientation
-        Optional per-gait-sequence reorientation algorithm.
-        If provided, the pipeline passes sensor-frame gait-sequence data to the algorithm and expects body-frame data
-        back via ``corrected_data_``. The corrected body-frame data is then used for all later per-gait-sequence
-        algorithms. The algorithm's ``correction_`` and ``correction_applied_`` outputs are recorded in ``gs_list_``.
+        Optional reorientation algorithm applied once to each gait sequence group. This assumes the sensor
+        mounting stays fixed across gaps within the group. The algorithm receives sensor-frame data and
+        returns body-frame data via ``corrected_data_``. Each original gait sequence uses its own slice
+        of this signal and records the group's correction in ``gs_list_``.
         Set to None to disable (default). In that case, the pipeline converts the full recording from the Mobilise-D
         sensor frame to the body frame before gait sequence detection assuming correct mounting according to the
         Mobilise-D specifications.
@@ -150,10 +157,12 @@ mobilised_pipeline_docfiller = make_filldoc(
         or a dataframe with multiple rows, if the aggregation algorithm uses a different aggregation approach.
     """,
         "intermediate_results": """
+    gs_group_list_
+        Recording-relative ``start`` and exclusive ``end`` sample positions for each group, indexed by
+        ``gs_group_id`` in chronological order starting at zero. Available even when retention is disabled.
     gs_list_
-        The raw output of the gait sequence detection algorithm.
-        This is a DataFrame with the start and end of each detected gait sequence.
-        When per-GS reorientation is enabled, ``orientation`` stores the method-specific correction and
+        The original gait sequences, with their detector IDs and boundaries.
+        When reorientation is enabled, ``orientation`` stores the method-specific correction and
         ``correction_applied`` indicates whether a non-nominal correction was applied.
         Both columns remain available when intermediate retention is disabled. A recorded correction can also
         be a fallback if the sensor orientation could not be resolved. The detector's own output is unchanged.
@@ -179,10 +188,11 @@ mobilised_pipeline_docfiller = make_filldoc(
         This contains the raw results for each GS, as well as the information about the constrained gs.
         These raw results (inputs and outputs per GS) can be used to test run individual algorithms exactly like they
         were run within the pipeline.
-    preprocessed_data_per_gs_
-        Body-frame signals keyed by gait sequence ID, available when ``retain_intermediate_results=True``.
-        Each entry is the full signal passed to initial contact detection after any per-GS reorientation,
-        before refinement. The frames share data with the pipeline and should be treated as read-only.
+    preprocessed_data_per_gs_group_
+        Body-frame signals keyed by ``gs_group_id``, available when ``retain_intermediate_results=True``.
+        Each signal includes the gaps between member sequences and any reorientation applied to the group.
+        Treat these frames as read-only. Use ``iter_preprocessed_gs_groups(intersections=per_wb_parameters_)``
+        to extract walking bout signals.
     stride_selection_
         The instance of the stride selection algorithm that was run with all of its results.
     wba_
@@ -194,7 +204,8 @@ mobilised_pipeline_docfiller = make_filldoc(
     The Mobilise-D pipeline consists of the following steps:
 
     1. Gait sequences are detected using the provided gait sequence detection algorithm.
-    2. Within each gait sequence, initial contacts are detected using the provided IC detection algorithm.
+       Nearby sequences are grouped for signal preprocessing, including optional reorientation.
+    2. Within each original gait sequence, initial contacts are detected using the provided IC detection algorithm.
        A "refined" version of the gait sequence is created, starting and ending at the first and last detected IC.
     3. Cadence, stride length and walking speed are calculated for each "refined" gait sequence.
        The output of these algorithms is provided per second.

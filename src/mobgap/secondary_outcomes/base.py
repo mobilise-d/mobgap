@@ -81,7 +81,7 @@ class BaseSecondaryOutcomeCalculator(Algorithm):
     Notes
     -----
     Signal preparation and window selection belong to the caller. When using the Mobilise-D pipeline,
-    use :meth:`~mobgap.pipeline.GenericMobilisedPipeline.iter_preprocessed_gs` to retrieve the signal
+    use :meth:`~mobgap.pipeline.GenericMobilisedPipeline.iter_preprocessed_gs_groups` to retrieve the signal
     for each walking bout with the same reorientation applied during the pipeline run.
 
     You can use the :func:`~mobgap.secondary_outcomes.base.base_secondary_outcome_docfiller` decorator

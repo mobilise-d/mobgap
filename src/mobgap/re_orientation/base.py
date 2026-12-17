@@ -78,7 +78,8 @@ class BaseReorientationCorrector(Algorithm, Generic[CorrectionT]):
 
     Notes
     -----
-    Reorientation runs per gait sequence rather than on the full recording because:
+    The Mobilise-D pipeline applies one correction to each group of nearby gait sequences, including the
+    samples between them. The choice of window matters for two reasons:
 
     1. Mobilise-D DMOs are calculated within walking bouts, so reorienting non-walking segments is unnecessary.
     2. Reorientation needs a known physical reference when mounting orientation is unknown: an upright posture to
@@ -88,7 +89,7 @@ class BaseReorientationCorrector(Algorithm, Generic[CorrectionT]):
     :class:`~mobgap.gait_sequences.GsdIonescu` is orientation-independent, and
     :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical axis on sensor-frame input when the
     PA axis is known. Standard :class:`~mobgap.gait_sequences.GsdIluz` requires already aligned body-frame input and
-    cannot run before per-gait-sequence reorientation.
+    cannot run before group reorientation.
 
     Use the :func:`~mobgap.re_orientation.base.base_reorientation_docfiller` decorator to populate shared parameter
     and attribute sections on subclasses.

@@ -124,7 +124,7 @@ gait sequence when enabled. For a lower-back sensor whose `z` axis lies along PA
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
 `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the
 standard {py:class}`~mobgap.gait_sequences.GsdIluz`. {py:class}`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` accepts
-sensor-frame input and estimates the vertical axis before per-gait-sequence reorientation runs.
+sensor-frame input and estimates the vertical axis before the pipeline reorients each group of gait sequences.
 
 ## Global coordinate system
 

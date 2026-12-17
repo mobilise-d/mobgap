@@ -71,7 +71,7 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # If you expect frequent mounting errors, read the wear-time guidance
 # below before enabling this option. The commented block corrects flipped
 # or sideways mounting during walking. The adaptive detector finds gait
-# before we correct each gait sequence. We assume the sensor's z axis
+# before we correct each gait sequence group. We assume the sensor's z axis
 # still points along the anatomical PA axis in either direction.
 from mobgap.pipeline import MobilisedPipelineHealthy
 
@@ -94,7 +94,7 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
 # the body axes throughout the day. ``to_body_frame`` labels the axes assuming
 # correct mounting. The gait pipeline's optional correction only applies
-# within gait sequences and does not change the wear detector's input.
+# within gait sequence groups and does not change the wear detector's input.
 #
 # .. warning::
 #    If you expect frequent sensor misorientation, you can't rely on any
@@ -153,7 +153,7 @@ from mobgap.secondary_outcomes import (
 def calculate_bout_outcomes(gait, sampling_rate_hz):
     bouts = gait.per_wb_parameters_
     rows = []
-    for bout, signal in gait.iter_preprocessed_gs(intersections=bouts):
+    for bout, signal in gait.iter_preprocessed_gs_groups(intersections=bouts):
         strides = gait.per_stride_parameters_.loc[bout.id].copy()
         strides.loc[:, ["start", "end"]] -= bout.start
         measures = [
@@ -190,7 +190,7 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
             }
         )
     rows = []
-    for _, signal in gait.iter_preprocessed_gs(intersections=turns):
+    for _, signal in gait.iter_preprocessed_gs_groups(intersections=turns):
         turn = TurnKinematics().calculate(
             signal, sampling_rate_hz=sampling_rate_hz
         )
