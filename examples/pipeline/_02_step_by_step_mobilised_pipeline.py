@@ -337,7 +337,7 @@ combined_results
 from mobgap.laterality import strides_list_from_ic_lr_list
 
 stride_list = (
-    results.ic_list.groupby(["gs_group_id", "gs_id"], group_keys=False)
+    results.ic_list.groupby(["gs_id", "gs_group_id"], group_keys=False)
     .apply(strides_list_from_ic_lr_list)
     .assign(
         stride_duration_s=lambda df_: (df_.end - df_.start) / sampling_rate_hz
@@ -359,7 +359,7 @@ from mobgap.utils.df_operations import create_multi_groupby
 stride_list_with_approx_paras = create_multi_groupby(
     stride_list,
     combined_results,
-    ["gs_group_id", "gs_id"],
+    ["gs_id", "gs_group_id"],
     group_keys=False,
 ).apply(naive_sec_paras_to_regions)
 

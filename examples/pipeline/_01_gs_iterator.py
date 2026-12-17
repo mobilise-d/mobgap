@@ -379,12 +379,9 @@ nested_iterator.results_.events
 # -----------------------------------------------
 # In some cases, you might want to iterate over a single sub-region of the gait sequence.
 # While you could use the ``iterate_subregions`` method, this is a bit cumbersome and makes the code harder to read.
-# For this we provide the ``with_subregion`` and the ``subregion`` method, where the latter is syntactic sugar for the
-# former.
-# Both methods simply return the same output that you would get per iteration, but simply once.
-# Below a short example on how this works.
-# We start with the ``subregion`` version, as this is actually the recommended way to use it, as we think it is easier
-# to read, even though it might be a bit surprising that Python allows this.
+# Use ``subregion`` to keep the child active while processing its descendants.
+# The shorter ``with_subregion`` call restores the parent before returning.
+# Both work here because we only process the child itself.
 #
 # We are going to reuse most of the setup from the previous example.
 flat_nested_iterator = GsIterator[CustomNestedResults](

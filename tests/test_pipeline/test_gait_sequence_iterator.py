@@ -350,6 +350,17 @@ class TestSubregionIteration:
         ]
         assert iterator.results_.turn_list.start.tolist() == [14, 31, 64, 81]
 
+    def test_sibling_results_cannot_mix_region_identifiers(self):
+        data = pd.DataFrame({"value": range(20)})
+        regions = pd.DataFrame({"start": [0], "end": [20]}).rename_axis("gs_id")
+        iterator = GsIterator()
+        for _ in iterator.iterate(data, regions):
+            for name in ("turn_id", "stride_id"):
+                for _, result in iterator.iterate_subregions(regions.rename_axis(name)):
+                    result.ic_list = pd.DataFrame({"ic": [1]})
+        with pytest.raises(ValueError, match="ic_list.*region index names"):
+            _ = iterator.results_
+
     def test_nested_contexts_restore_parent_after_exit(self):
         data = pd.DataFrame({"value": range(20)})
         regions = pd.DataFrame({"start": [2], "end": [18]}).rename_axis("gs_id")

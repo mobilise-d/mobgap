@@ -267,7 +267,7 @@ def create_aggregate_df(
     Notes
     -----
     Each result includes every ancestor ID in its index, from the outermost region to the current one.
-    Offsets are summed along that path. Write a given field at the same nesting depth throughout the iteration.
+    Offsets are summed along that path. Write a given field under the same region index names throughout the iteration.
     """
 
     def aggregate_df(values: list["GsIterator.IteratorResult[Any]"]) -> pd.DataFrame:
@@ -286,8 +286,10 @@ def create_aggregate_df(
         for rt in non_null_results:
             df = rt.result
             path = _region_path(rt)
-            if len(path) != len(iter_index_name):
-                raise ValueError(f"All results for {result_name!r} must have the same nesting depth.")
+            if [region.id_origin for region in path] != iter_index_name:
+                raise ValueError(
+                    f"All results for {result_name!r} must have the same region index names at every level."
+                )
             offset = sum(region.start for region in path)
             keys.append(tuple(region.id for region in path))
 
@@ -723,7 +725,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
     ) -> Iterator[tuple[tuple[Region, pd.DataFrame], DataclassT]]:
         """Context manager for handling a subregion of the current gait sequence.
 
-        This is basically just syntactic sugar for the ``with_subregion`` method.
+        The child remains active throughout the block, so nested calls slice it. In contrast,
+        ``with_subregion`` returns the child after restoring the enclosing region.
         However, it also performs a check that you are only writing to the intended result object while within the
         ``with`` block, which hopefully prevents some mistakes.
 

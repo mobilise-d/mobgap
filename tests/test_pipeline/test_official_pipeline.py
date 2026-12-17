@@ -374,7 +374,7 @@ class TestFullPipelineEdgeCases:
         assert pipeline.gs_list_.correction_applied.tolist() == [False, True]
         assert pipeline.gs_list_.orientation.iloc[0][0].approx_equal(Rotation.identity())
         assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
-        # A later run with correction disabled returns the unextended detector table.
+        # Disabling correction removes its metadata and keeps the grouped index.
         pipeline.set_params(per_gs_reorientation=None).run(dataset)
         assert pipeline.gs_list_.columns.tolist() == ["start", "end"]
 
@@ -577,6 +577,26 @@ class TestIterPreprocessedGsGroups:
         universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(data)
         assert universal.gs_group_list_.values.tolist() == [[0, 1040], [2041, 2061]]
         assert [len(signal) for _, signal in universal.iter_preprocessed_gs_groups()] == [1040, 20]
+
+    @pytest.mark.parametrize("layout", ["index", "column", "multiindex"])
+    def test_detector_ids_and_stride_order_are_independent_of_grouping(self, layout):
+        class NonmonotonicIds(BaseGsDetector):
+            def detect(self, data, **kwargs):
+                self.gs_list_ = pd.DataFrame({"start": [100, 550], "end": [400, 850], "gs_id": [42, 7]})
+                if layout == "index":
+                    self.gs_list_ = self.gs_list_.set_index("gs_id")
+                if layout == "multiindex":
+                    self.gs_list_ = self.gs_list_.assign(recording=1).set_index(["recording", "gs_id"])
+                return self
+
+        dataset = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
+        pipeline = _minimal_pipeline(gait_sequence_detection=NonmonotonicIds()).run(dataset)
+        assert pipeline.gs_list_.index.tolist() == [(0, 42), (0, 7)]
+        assert pipeline.raw_ic_list_.index.get_level_values("gs_id").tolist() == [42] * 3 + [7] * 3
+        together = pipeline.raw_per_stride_parameters_.droplevel("gs_group_id")
+        pipeline.set_params(gs_group_max_gap_s=0).run(dataset)
+        assert pipeline.gs_list_.index.tolist() == [(0, 42), (1, 7)]
+        pd.testing.assert_frame_equal(together, pipeline.raw_per_stride_parameters_.droplevel("gs_group_id"))
 
     def test_bout_spanning_groups_can_be_sliced_after_rerun(self):
         from mobgap.utils.conversions import to_body_frame
