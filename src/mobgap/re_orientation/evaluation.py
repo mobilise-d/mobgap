@@ -190,7 +190,7 @@ def reorientation_per_datapoint_score(
        function in a :class:`tpcp.validate.Scorer`.
 
     The wrapped pipeline simulates all supported rough sensor rotations on every
-    reference walking bout and returns one prediction for each simulated class. This
+    group of reference walking bouts and returns one prediction for each simulated class. This
     scorer treats the result as a multiclass classification task.
     """
     predictions = pipeline.safe_run(datapoint).predictions_
@@ -210,7 +210,7 @@ def reorientation_final_agg(
     """Aggregate the results of the reorientation emulation pipeline.
 
     The final aggregation combines the raw predictions across all datapoints,
-    recalculates multiclass accuracy over every simulated walking-bout orientation,
+    recalculates multiclass accuracy over every simulated group orientation,
     and exposes the combined confusion matrix as a raw result.
     """
     data_labels = [d.group_label for d in dataset]
