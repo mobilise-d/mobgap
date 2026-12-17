@@ -4,6 +4,10 @@
 Additional Full Pipeline Experiments
 ====================================
 
+.. note:: The archived Iluz pipeline results shown here used a detector that merged gaps of up to
+   3.5 seconds before initial contact detection. They do not validate the current pipeline, which
+   shares preprocessing across nearby sequences and detects contacts separately.
+
 The following analysis tries to awnser the question how much specific components of the pipeline contribute to the
 improvements that we see in the new implementation of the full pipeline.
 

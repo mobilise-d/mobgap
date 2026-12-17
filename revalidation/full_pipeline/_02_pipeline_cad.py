@@ -4,6 +4,10 @@
 Cadence estimation
 ==================
 
+.. note:: The archived Iluz pipeline results shown here used a detector that merged gaps of up to
+   3.5 seconds before initial contact detection. They do not validate the current pipeline, which
+   shares preprocessing across nearby sequences and detects contacts separately.
+
 The following provides an analysis and comparison of the Mobilise-D algorithm pipeline on the
 `Mobilise-D Technical Validation Study (TVS) dataset <https://zenodo.org/records/13987963>`_
 for the estimation of cadence (free-living).

@@ -35,6 +35,8 @@ _gsd_ionescu_docfiller = make_filldoc(
     max_gap_s
         Merge padded gait sequences separated by at most this many seconds (default 3.5).
         The threshold is rounded to the nearest sample at the internal sampling rate of 40 Hz.
+        Merging changes the intervals passed to initial contact detection. The pipeline's
+        ``gs_group_max_gap_s`` controls shared preprocessing and preserves these intervals.
 """,
         "common_parameters": """
     min_n_steps

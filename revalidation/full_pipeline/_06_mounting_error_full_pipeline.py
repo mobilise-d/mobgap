@@ -4,6 +4,10 @@
 Full-pipeline performance under simulated mounting errors (GsdIluzAdaptiveGravity + reorientation)
 ==================================================================================================
 
+.. note:: The archived Iluz pipeline results shown here used a detector that merged gaps of up to
+   3.5 seconds before initial contact detection. They do not validate the current pipeline, which
+   shares preprocessing across nearby sequences and detects contacts separately.
+
 Here we pair :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with
 automatic reorientation. We compare the resulting mobility
 estimates across eight simulated lower-back sensor orientations using the
