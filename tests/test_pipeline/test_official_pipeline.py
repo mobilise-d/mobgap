@@ -196,7 +196,17 @@ class TestFullPipelineRegression:
         pd.testing.assert_frame_equal(
             result.wba_.wb_meta_parameters_[turn_columns], result.per_wb_parameters_[turn_columns]
         )
-        snapshot.assert_match(result.per_stride_parameters_, name="per_stride_parameters")
+        assert result.gs_list_.index.names == ["gs_group_id", "gs_id"]
+        assert result.raw_ic_list_.index.names == ["gs_group_id", "gs_id", "step_id"]
+        assert result.raw_turn_list_.index.names == ["gs_group_id", "gs_id", "turn_id"]
+        assert result.raw_per_stride_parameters_.index.names == ["gs_group_id", "gs_id", "s_id"]
+        assert result.raw_per_sec_parameters_.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_center_samples"]
+        strides = result.per_stride_parameters_
+        assert all(isinstance(key, tuple) and key in result.gs_list_.index for key in strides.original_gs_id)
+        # Compare the original detector IDs and all gait parameters with the published layout.
+        snapshot.assert_match(
+            strides.assign(original_gs_id=strides.original_gs_id.str[1]), name="per_stride_parameters"
+        )
         snapshot.assert_match(result.per_wb_parameters_.drop(columns="rule_obj"), name="per_wb_parameters")
         snapshot.assert_match(flatten_multiindex(result.aggregated_parameters_), name="aggregated_parameters")
 
@@ -267,8 +277,8 @@ class TestFullPipelineEdgeCases:
         )
 
         assert pipeline.gait_sequence_detection_.data_columns_ == tuple(SF_SENSOR_COLS)
-        assert pipeline.gs_list_.loc[0, "orientation"] is None
-        assert not pipeline.gs_list_.loc[0, "correction_applied"]
+        assert pipeline.gs_list_.loc[(0, 0), "orientation"] is None
+        assert not pipeline.gs_list_.loc[(0, 0), "correction_applied"]
         assert pipeline.raw_per_sec_parameters_["stride_length_m"].iloc[0] == pytest.approx(9.81)
 
     @pytest.mark.parametrize("retain", [True, False])
@@ -293,12 +303,12 @@ class TestFullPipelineEdgeCases:
             retain_intermediate_results=retain,
         ).run(dataset)
 
-        assert pipeline.gs_list_.loc[0, "correction_applied"]
-        correction = pipeline.gs_list_.loc[0, "orientation"]
+        assert pipeline.gs_list_.loc[(0, 0), "correction_applied"]
+        correction = pipeline.gs_list_.loc[(0, 0), "orientation"]
         assert correction[0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
         assert correction[1].approx_equal(Rotation.identity())
         pd.testing.assert_frame_equal(
-            pipeline.gs_list_[["start", "end"]],
+            pipeline.gs_list_[["start", "end"]].droplevel("gs_group_id"),
             pd.DataFrame({"start": [0], "end": [300]}).rename_axis("gs_id"),
         )
         assert hasattr(pipeline, "gs_iterator_") is retain
@@ -360,14 +370,14 @@ class TestFullPipelineEdgeCases:
             pd.testing.assert_frame_equal(
                 pipeline.preprocessed_data_per_gs_group_[1], to_body_frame(nominal.data_ss.iloc[150:])
             )
-        expected_index = pd.Index([7, 42], name="detector_row") if column_ids else pd.Index([42, 7], name="gs_id")
+        expected_index = pd.MultiIndex.from_tuples([(0, 42), (1, 7)], names=["gs_group_id", "gs_id"])
         pd.testing.assert_index_equal(pipeline.gs_list_.index, expected_index)
         assert pipeline.gs_list_.correction_applied.tolist() == [False, True]
         assert pipeline.gs_list_.orientation.iloc[0][0].approx_equal(Rotation.identity())
         assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
         # A later run with correction disabled returns the unextended detector table.
         pipeline.set_params(per_gs_reorientation=None).run(dataset)
-        assert pipeline.gs_list_.columns.tolist() == (["gs_id", "start", "end"] if column_ids else ["start", "end"])
+        assert pipeline.gs_list_.columns.tolist() == ["start", "end"]
 
     @pytest.mark.parametrize("retain", [True, False])
     @pytest.mark.parametrize("scalar_kind", ["enum", "large_int"])
@@ -403,7 +413,7 @@ class TestFullPipelineEdgeCases:
             retain_intermediate_results=retain,
         ).run(dataset)
         for gs_id, expected_correction in enumerate(corrections):
-            correction = pipeline.gs_list_.loc[gs_id, "orientation"]
+            correction = pipeline.gs_list_.loc[(gs_id, gs_id), "orientation"]
             assert correction == expected_correction
             if scalar_kind == "enum":
                 assert correction is expected_correction
@@ -429,7 +439,7 @@ class TestFullPipelineEdgeCases:
                 "correction_applied": pd.Series(dtype=bool),
             }
         ).rename_axis("gs_id")
-        pd.testing.assert_frame_equal(pipeline.gs_list_, expected)
+        pd.testing.assert_frame_equal(pipeline.gs_list_.droplevel("gs_group_id"), expected)
 
     def test_healthy_pipeline_with_per_gs_reorientation_fails_because_gsd_iluz_requires_body_frame(self) -> None:
         dataset = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")[0]
@@ -571,6 +581,7 @@ class TestIterPreprocessedGsGroups:
         pipeline = _minimal_pipeline(gait_sequence_detection=TwoSequences(), gs_group_max_gap_s=1).run(dataset)
         bouts = pipeline.per_wb_parameters_
         assert len(bouts) == 1
+        assert pipeline.per_stride_parameters_.original_gs_id.tolist() == [(0, 0), (0, 0), (1, 1), (1, 1)]
         with pytest.raises(ValueError, match="rerun.*gs_group_max_gap_s larger than max_break_s"):
             list(pipeline.iter_preprocessed_gs_groups(intersections=bouts))
 
@@ -579,6 +590,7 @@ class TestIterPreprocessedGsGroups:
             pipeline.per_wb_parameters_.drop(columns="rule_obj"), bouts.drop(columns="rule_obj")
         )
         [(region, signal)] = pipeline.iter_preprocessed_gs_groups(intersections=bouts)
+        assert pipeline.per_stride_parameters_.original_gs_id.tolist() == [(0, 0), (0, 0), (0, 1), (0, 1)]
         refined = pipeline.gs_iterator_.results_.stride_length_per_sec
         assert refined.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_center_samples"]
         assert refined.loc[(0, 1, 0, 650), "stride_length_m"] == pytest.approx(
@@ -639,7 +651,7 @@ class TestIterPreprocessedGsGroups:
             gs_group_max_gap_s=0,
         ).run(_sensor_frame_test_dataset())
         assert pipeline.gs_group_list_.values.tolist() == [[5, 40]]
-        assert pipeline.gs_list_.index.tolist() == [8, 2, 4]
+        assert pipeline.gs_list_.index.tolist() == [(0, 8), (0, 2), (0, 4)]
         query = pd.DataFrame({"start": [10], "end": [15]})
         [(_, signal)] = pipeline.iter_preprocessed_gs_groups(intersections=query)
         assert signal.index.tolist() == list(range(10, 15))
@@ -690,7 +702,9 @@ class TestIntermediateRetention:
                     expected.drop(columns="rule_obj", errors="ignore"),
                 )
         assert retained.datapoint is dataset
-        assert retained.gait_sequence_detection_.gs_list_ is retained.gs_list_
+        pd.testing.assert_frame_equal(
+            retained.gait_sequence_detection_.gs_list_, retained.gs_list_.droplevel("gs_group_id")
+        )
         assert retained.gs_iterator_.raw_results_
         for name in (
             "datapoint",

@@ -172,7 +172,7 @@ def calculate_bout_outcomes(gait, sampling_rate_hz):
 
 # %%
 # A turn can extend beyond the final bout boundaries. Use every raw turn
-# once, retaining its original gait sequence and turn IDs.
+# once, retaining its original group, gait sequence and turn IDs.
 def calculate_turn_outcomes(gait, sampling_rate_hz):
     turns = gait.raw_turn_list_
     # Without gait sequences the pipeline returns a table without columns.
@@ -180,7 +180,9 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
     if turns.columns.empty:
         return pd.DataFrame(
             columns=["start", "end", "duration_s", "angle_deg", "direction"],
-            index=pd.MultiIndex.from_tuples([], names=["gs_id", "turn_id"]),
+            index=pd.MultiIndex.from_tuples(
+                [], names=["gs_group_id", "gs_id", "turn_id"]
+            ),
             dtype=float,
         ).astype(
             {
@@ -481,11 +483,11 @@ flatten_dmo_columns(weekly_primary).to_csv(
 #    date,wb_id,start,end,...,duration_s,...,walking_speed_mps,...,rms_acc_is,...
 #
 # **turns.csv** has one row per detected turn. Turn IDs restart within
-# each gait sequence, so keep all three ID columns.
+# each gait sequence, so keep all four ID columns.
 #
 # .. code-block:: text
 #
-#    date,gs_id,turn_id,start,end,duration_s,angle_deg,direction,...,turn_smoothness,...
+#    date,gs_group_id,gs_id,turn_id,start,end,duration_s,angle_deg,direction,...,turn_smoothness,...
 #
 # **daily.csv** has one row per local date, including days with too little
 # wear time. Check ``valid_day`` to see which dates contributed to the week.

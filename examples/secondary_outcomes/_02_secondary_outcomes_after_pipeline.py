@@ -225,7 +225,7 @@ per_turn_metadata = turns
 per_turn_metadata[["direction", "duration_s"]].join(per_turn_sdmos["turn"])
 
 # %%
-# The ``(gs_id, turn_id)`` index links each result to the original direction
+# The ``(gs_group_id, gs_id, turn_id)`` index links each result to the original direction
 # and duration. Keep the duration alongside the smoothness score, as the
 # score depends on the length of the turn. See the
 # :doc:`secondary outcomes guide </guides/secondary_outcomes>` for details.
@@ -295,7 +295,7 @@ typed_wb_sdmos = iterator.results_.sdmos
 typed_wb_sdmos["rms"]
 
 # %%
-# In the second table we can look up each turn by its original ``gs_id``
+# In the second table we can look up each turn by its ``gs_group_id``, ``gs_id``,
 # and ``turn_id``, even if it overlaps two WBs.
 turns_by_wb = iterator.results_.turns
 turns_by_wb[["start", "end", "direction"]]

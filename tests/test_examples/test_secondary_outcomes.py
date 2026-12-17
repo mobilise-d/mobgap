@@ -82,7 +82,7 @@ def test_secondary_outcomes_after_pipeline():
         assert custom_sdmos.loc["all_wbs", ("wb_all", parameter, "count")] == secondary[parameter].count()
     assert ("wb_120", "rms_acc_is", "max") in custom_sdmos
     assert_frame_equal(typed_wb_sdmos, per_wb_sdmos)
-    assert turns_by_wb.index.names == ["wb_id", "gs_id", "turn_id"]
+    assert turns_by_wb.index.names == ["wb_id", "gs_group_id", "gs_id", "turn_id"]
     for wb_id, wb in primary.iterrows():
         expected = per_turn_metadata[(per_turn_metadata.start < wb.end) & (per_turn_metadata.end > wb.start)]
         matches = turns_by_wb.loc[turns_by_wb.index.get_level_values("wb_id") == wb_id].droplevel("wb_id")
