@@ -29,7 +29,6 @@ For more information about the individual steps, please refer to the respective 
 import pandas as pd
 from mobgap.data import LabExampleDataset
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.interpolation import naive_sec_paras_to_regions
 
 lab_example_data = LabExampleDataset(reference_system="INDIP")
 long_trial = lab_example_data.get_subset(
@@ -91,7 +90,11 @@ gs_groups
 # First step within a group: optional reorientation
 # -------------------------------------------------
 # Estimate one correction on the entire group and apply it before slicing
-# individual sequences. This gives both sides of a gap the same body axes.
+# individual sequences. Walking bout assembly allows breaks of up to
+# 3 seconds by default, so a bout can span several gait sequences. Since
+# the grouping threshold is longer (10 seconds), the whole bout normally
+# falls within one group. We can then extract a single continuous signal
+# with consistent body axes for secondary outcomes.
 # See :ref:`Reorientation Method DM <reorientation_method_dm>` for guidance
 # on when to enable correction and how to choose the mode.
 first_group = gs_groups.iloc[0]
@@ -233,13 +236,33 @@ turn_list
 #
 # Actual Pipeline
 # ---------------
-# We first define all the algorithms we want to use.
+# To run the full example from here, start with a single recording
+# (``long_trial``) and set ``use_reorientation`` to ``True`` or ``False``.
+import pandas as pd
+
 from mobgap.cadence import CadFromIc
+from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity
 from mobgap.initial_contacts import IcdShinImproved, refine_gs
 from mobgap.laterality import LrcUllrich
+from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.stride_length import SlZijlstra
 from mobgap.turning import TdElGohary
+from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
 from mobgap.walking_speed import WsNaive
+
+sampling_rate_hz = long_trial.sampling_rate_hz
+participant_metadata = long_trial.participant_metadata
+if use_reorientation:
+    imu_data = long_trial.data_ss
+    gsd = GsdIluzAdaptiveGravity(
+        expected_pa_axis="z", pa_peak_aggregation="max"
+    )
+    reorientation = ReorientationMethodDM(correction_mode="full")
+else:
+    imu_data = to_body_frame(long_trial.data_ss)
+    gsd = GsdIluz()
+    reorientation = None
 
 icd = IcdShinImproved()
 lrc = LrcUllrich()
@@ -249,8 +272,23 @@ speed = WsNaive()
 turn = TdElGohary()
 
 # %%
-# We reuse the detections and groups from step 1. The outer loop prepares
-# each group once. The inner loop takes the original sequence boundaries
+# Detect gait sequences and group them for preprocessing.
+gsd.detect(imu_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata)
+gait_sequences = gsd.gs_list_
+gs_group_max_gap_s = 10
+group_bounds = merge_intervals(
+    gait_sequences[["start", "end"]].to_numpy(),
+    gap_size=as_samples(gs_group_max_gap_s, sampling_rate_hz),
+)
+gs_groups = pd.DataFrame(group_bounds, columns=["start", "end"]).rename_axis(
+    "gs_group_id"
+)
+group_ids = map_intervals_to_regions(gait_sequences, gs_groups)
+members = gait_sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
+
+# %%
+# The outer loop prepares each group once.
+# The inner loop takes the original sequence boundaries
 # relative to the group and slices the prepared signal. The
 # :ref:`Gait Sequence Iterator <gs_iterator_example>` adds the offsets back
 # when it combines the results.
@@ -355,6 +393,7 @@ stride_list
 # stride interval (separate from the linear gap-filling performed internally when estimating per-second values).
 # Any positive overlap with a missing (NaN) second marks that metric as NaN for the stride.
 from mobgap.utils.df_operations import create_multi_groupby
+from mobgap.utils.interpolation import naive_sec_paras_to_regions
 
 stride_list_with_approx_paras = create_multi_groupby(
     stride_list,
@@ -482,7 +521,7 @@ pipeline = GenericMobilisedPipeline(
     cadence_calculation=cad,
     stride_length_calculation=sl,
     turn_detection=turn,
-    walking_speed_calculation=ws,
+    walking_speed_calculation=speed,
     stride_selection=ss,
     wba=wba,
     dmo_thresholds=thresholds,
