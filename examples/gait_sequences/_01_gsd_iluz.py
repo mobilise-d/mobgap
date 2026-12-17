@@ -162,9 +162,8 @@ print("\nMatlab Output:\n\n", long_trial_matlab_output)
 print("\nPython Output:\n\n", long_trial_output.gs_list_)
 
 # %%
-# The default ``max_gap_s=3.5`` joins nearby sequences after filtering short detections.
-# For example, the sequence starting at sample 11250 includes a 1.49 s gap between two detections.
-# Use ``max_gap_s=0`` to keep detections separated by a positive gap apart.
+# The Python detector keeps the sequences ending at sample 12151 and starting at sample 12300
+# separate, even though the gap is only 1.49 seconds.
 
 fig, _ = plot_gsd_outputs(
     long_trial_data,
@@ -182,8 +181,8 @@ fig.show()
 # Finding a combination of parameters that works well for all scenarios is difficult.
 # Below we show, just how to modify them in general.
 #
-# Here we increase the window length and overlap. Two sequences that were separate with the default
-# windows now fall within the same 3.5 s gap threshold and merge into one longer sequence.
+# Increasing the window length and overlap changes which windows qualify as walking.
+# In this recording, the longer windows cover both short gaps, giving five sequences instead of seven.
 
 long_trial_output_modified = GsdIluz(
     window_length_s=5, window_overlap=0.8
