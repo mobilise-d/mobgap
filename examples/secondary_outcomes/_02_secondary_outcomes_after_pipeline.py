@@ -61,10 +61,9 @@ wbs[["start", "end", "duration_s"]]
 #
 # .. note:: Each requested interval has to fit entirely within one GS. If any
 #           interval crosses a GS boundary, the iterator raises a ``ValueError``
-#           before yielding the first slice. If this happens for WBs, check
-#           whether the break allowed by the walking bout assembly
-#           (``max_break_s``) lets it join strides across a gap that the GS
-#           detector kept separate (``max_gap_s``).
+#           before yielding the first slice. Walking bout assembly can join
+#           strides from separate gait sequences when the break between
+#           strides is short enough.
 #
 # Calculating outcomes for each walking bout
 # ------------------------------------------

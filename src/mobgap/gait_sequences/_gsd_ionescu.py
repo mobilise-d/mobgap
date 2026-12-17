@@ -24,12 +24,18 @@ from mobgap.utils.dtypes import get_frame_definition
 from mobgap.utils.intervals import (
     bool_array_to_start_end_array,
     find_intersections,
+    merge_intervals,
     start_end_array_to_bool_array,
 )
 
 _gsd_ionescu_docfiller = make_filldoc(
     base_gsd_docfiller._dict
     | {
+        "max_gap_s": """
+    max_gap_s
+        Merge padded gait sequences separated by at most this many seconds (default 3.5).
+        The threshold is rounded to the nearest sample at the internal sampling rate of 40 Hz.
+""",
         "common_parameters": """
     min_n_steps
         The minimum number of steps allowed in a gait sequence (walking bout).
@@ -149,8 +155,8 @@ class _BaseGsdIonescu(BaseGsDetector):
             self.gs_list_ = _unify_gs_df(pd.DataFrame(columns=["start", "end"]))
             return self
 
-        combined_final = self._merge_gait_sequences(
-            combined_final, max_gap_s=self.max_gap_s, sampling_rate_hz=self._INTERNAL_FILTER_SAMPLING_RATE_HZ
+        combined_final = merge_intervals(
+            combined_final, as_samples(self.max_gap_s, self._INTERNAL_FILTER_SAMPLING_RATE_HZ)
         )
 
         # Convert back to original sampling rate
