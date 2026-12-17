@@ -26,7 +26,7 @@ mobilised_pipeline_docfiller = make_filldoc(
     """,
         "per_gs_reorientation": """
     gs_group_max_gap_s
-        Maximum gap in seconds between successive gait sequences in the same group (default 3.5).
+        Maximum gap in seconds between successive gait sequences in the same group (default 10).
         The pipeline rounds the threshold to the nearest sample and includes gaps equal to the threshold.
         Each group spans the first start through the last exclusive end, including intervening samples.
         Grouping leaves detector boundaries, IDs and walking bout assembly rules unchanged.

@@ -252,14 +252,14 @@ gait_sequences = gsd.gs_list_
 
 # %%
 # Group nearby sequences before processing the individual detections.
-# The detector returns sequences in time order. A gap of exactly 3.5 seconds
+# The detector returns sequences in time order. A gap of exactly 10 seconds
 # still belongs to the same group. The samples in the gap are available
 # for group reorientation and for walking bouts that span both sequences.
 from mobgap.pipeline import GsIterator
 from mobgap.utils.conversions import as_samples
 
 gap = gait_sequences.start - gait_sequences.end.cummax().shift()
-group_ids = (gap > as_samples(3.5, sampling_rate_hz)).cumsum()
+group_ids = (gap > as_samples(10, sampling_rate_hz)).cumsum()
 members = gait_sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
 gs_groups = members.agg(start=("start", "min"), end=("end", "max"))
 gs_groups

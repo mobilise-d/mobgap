@@ -49,7 +49,7 @@ pipeline = MobilisedPipelineHealthy(
 # ---------------------------------
 # :meth:`~mobgap.pipeline.MobilisedPipelineHealthy.iter_preprocessed_gs_groups` returns
 # one body-frame signal per gait sequence (GS) group. By default, sequences
-# separated by at most 3.5 seconds share a group. The signal includes the
+# separated by at most 10 seconds share a group. The signal includes the
 # samples between sequences and any reorientation applied to the group.
 # To get one slice per final WB, we pass the WB table as ``intersections``.
 sampling_rate_hz = pipeline.datapoint.sampling_rate_hz

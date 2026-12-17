@@ -569,14 +569,14 @@ class TestIterPreprocessedGsGroups:
     def test_default_group_gap(self):
         class Sequences(BaseGsDetector):
             def detect(self, data, **kwargs):
-                self.gs_list_ = pd.DataFrame({"start": [0, 370, 741], "end": [20, 390, 761]}).rename_axis("gs_id")
+                self.gs_list_ = pd.DataFrame({"start": [0, 1020, 2041], "end": [20, 1040, 2061]}).rename_axis("gs_id")
                 return self
 
         pipeline = _minimal_pipeline(gait_sequence_detection=Sequences(), initial_contact_detection=_EmptyIcDetector())
         data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
         universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(data)
-        assert universal.gs_group_list_.values.tolist() == [[0, 390], [741, 761]]
-        assert [len(signal) for _, signal in universal.iter_preprocessed_gs_groups()] == [390, 20]
+        assert universal.gs_group_list_.values.tolist() == [[0, 1040], [2041, 2061]]
+        assert [len(signal) for _, signal in universal.iter_preprocessed_gs_groups()] == [1040, 20]
 
     def test_bout_spanning_groups_can_be_sliced_after_rerun(self):
         from mobgap.utils.conversions import to_body_frame
