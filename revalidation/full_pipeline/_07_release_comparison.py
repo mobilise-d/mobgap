@@ -6,7 +6,7 @@ Walking outcomes across MobGap releases
 
 Do different versions of the Mobilise-D pipeline produce the same estimates
 for the same free-living recordings of the Mobilise-D Technical Validation
-Study (TVS)? We compare consecutive releases with
+Study (TVS)? We compare releases with
 tagged `validation results
 <https://github.com/mobilise-d/mobgap_validation/tags>`_ and a snapshot
 of the development branch (``main``).
@@ -33,6 +33,7 @@ from itertools import pairwise
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import seaborn as sns
 from mobgap.data.validation_results import ValidationResultLoader
 
 # Pin the current main commit for reproducibility. Replace this snapshot with
@@ -112,29 +113,69 @@ changes  # noqa: B018
 # %%
 # Correlations between versions
 # -----------------------------
-# Each point compares two estimates for one recording. The dashed line marks
-# identical estimates. Pearson's r can be close to one even when the estimates
-# differ systematically, so check the distances from the line and the table
-# above for changes.
+# Read the diagonal for the distribution of each version's estimates. Below
+# the diagonal, each point compares two estimates for the same recording.
+# The dashed line marks identical values. Above the diagonal, Pearson's r
+# and the mean absolute difference between versions summarise each pair.
+# Even a perfect correlation can hide a systematic shift in the estimates.
 
 colors = ["#3973ac", "#008675", "#96549c", "#c35b16"]
-pairs = list(pairwise(versions))
-fig, axes = plt.subplots(
-    len(comparisons), len(pairs), figsize=(10, 10), layout="constrained"
-)
-for row, (outcome, data) in zip(axes, comparisons.items()):
-    low, high = data.min().min(), data.max().max()
-    for ax, (previous, current), color in zip(row, pairs, colors[1:]):
-        paired = data[[previous, current]].dropna()
-        x, y = paired[previous], paired[current]
-        ax.scatter(x, y, color=color, alpha=0.65, s=16)
-        ax.plot([low, high], [low, high], "--", color="0.25", linewidth=1)
-        ax.set_aspect("equal", adjustable="box")
-        ax.set_title(f"r = {x.corr(y):.5f}  ·  n = {len(paired)}", fontsize=10)
-        ax.set_xlabel(previous)
-        ax.set_ylabel(current)
-    row[0].set_ylabel(f"{outcome}\n{pairs[0][1]}")
-plt.show()
+
+
+def pair_plot(outcome: str, data: pd.DataFrame) -> None:
+    grid = sns.PairGrid(data, height=2.1, diag_sharey=False)
+    grid.map_lower(sns.scatterplot, color="#286c83", s=18, alpha=0.7)
+    limits = (data.min().min(), data.max().max())
+    for i, version in enumerate(data):
+        for j, other in enumerate(data):
+            ax = grid.axes[i, j]
+            if i > j:
+                ax.plot(limits, limits, "--", color="0.3", linewidth=1)
+            elif i < j:
+                x, y = data[version], data[other]
+                ax.set_axis_off()
+                ax.text(
+                    0.5,
+                    0.58,
+                    f"r = {x.corr(y):.5f}",
+                    transform=ax.transAxes,
+                    ha="center",
+                    fontsize=13,
+                )
+                ax.text(
+                    0.5,
+                    0.4,
+                    f"Mean |Δ| = {(x - y).abs().mean():.4f}",
+                    transform=ax.transAxes,
+                    ha="center",
+                    color="0.35",
+                )
+
+    palette = dict(zip(data, colors))
+
+    def distribution(x: pd.Series, **_kwargs: object) -> None:
+        color = palette[x.name]
+        sns.histplot(
+            x=x,
+            bins=14,
+            binrange=limits,
+            kde=True,
+            color=color,
+            alpha=0.45,
+            edgecolor="white",
+            linewidth=0.6,
+        )
+        plt.title(x.name, color=color, fontweight="bold")
+
+    grid.map_diag(distribution)
+    grid.axes[0, 0].set_yticks([])
+    grid.figure.suptitle(outcome, fontsize=15)
+    grid.figure.subplots_adjust(top=0.90, hspace=0.25)
+    plt.show()
+
+
+for outcome, data in comparisons.items():
+    pair_plot(outcome, data)
 
 # %%
 # Absolute errors against the reference
