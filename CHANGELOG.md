@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
-- With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
+- With reorientation enabled, `gs_list_` records the group's `orientation` and `correction_applied` for each sequence.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
 - `DmoAggregator` reports additional summaries for bouts up to 10 seconds
@@ -69,8 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
 
-- Use `iter_preprocessed_gs()` to reuse the pipeline's body-frame signals, including any reorientation.
-  Pass `intersections` to extract bouts or turns. Each interval must fit within one gait sequence.
+- Use `iter_preprocessed_gs_groups()` to reuse the pipeline's body-frame signals, including any reorientation.
+  The pipeline groups gait sequences separated by at most `gs_group_max_gap_s` (default 3.5 seconds) and
+  applies any reorientation once per group. `gs_group_list_` includes the intervening samples. Initial contact
+  detection and gait parameter estimation keep the original sequence boundaries.
+  Pass `intersections` to extract bouts or turns that fit within one group.
   Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
   dataset reference and intermediate results after the run while keeping the output tables.
   (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
@@ -82,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dataset in the sensor or body frame. (https://github.com/mobilise-d/mobgap/issues/214)
 - Add `GsdIluzAdaptiveGravity` for gait sequence detection when lower-back sensor mounting may be misoriented. It
   estimates the vertical acceleration from accelerometer and gyroscope data and supports sign-independent PA peak
-  counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling per-gait-sequence automatic
+  counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling automatic
   reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,

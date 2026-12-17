@@ -169,7 +169,7 @@ class FullPipelinePerGsResult:
         One row containing the opaque ``orientation`` correction value and ``correction_applied`` flag
         for the full gait sequence. These values do not contain signal data.
     reorientation_result
-        Optional method-specific detection diagnostics for the full gait sequence.
+        Optional method-specific diagnostics shared by gait sequences in the same preprocessing group.
 
     """
 
