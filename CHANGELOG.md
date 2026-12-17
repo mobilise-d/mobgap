@@ -84,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names from the first file's recording hierarchy.
 
 - Use `iter_preprocessed_gs_groups()` to reuse the pipeline's body-frame signals, including any reorientation.
-  The pipeline groups gait sequences separated by at most `gs_group_max_gap_s` (default 3.5 seconds) and
+  The pipeline groups gait sequences separated by at most `gs_group_max_gap_s` (default 10 seconds) and
   applies any reorientation once per group. `gs_group_list_` includes the intervening samples. Initial contact
   detection and gait parameter estimation keep the original sequence boundaries.
   Pass `intersections` to extract bouts or turns that fit within one group.

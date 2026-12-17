@@ -121,7 +121,7 @@ forward.
 
 Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default.
 When enabled, it applies one correction to each group of gait sequences. The pipeline assumes that the sensor
-mounting stays fixed across gaps of up to `gs_group_max_gap_s` (3.5 seconds by default).
+mounting stays fixed across gaps of up to `gs_group_max_gap_s` (10 seconds by default).
 
 For a lower-back sensor whose `z` axis lies along PA, pair
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with

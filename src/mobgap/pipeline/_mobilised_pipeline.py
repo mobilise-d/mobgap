@@ -175,7 +175,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         dmo_thresholds: Optional[pd.DataFrame],
         dmo_aggregation: Optional[BaseAggregator],
         recommended_cohorts: Optional[tuple[str, ...]] = None,
-        gs_group_max_gap_s: float = 3.5,
+        gs_group_max_gap_s: float = 10.0,
         retain_intermediate_results: bool = True,
     ) -> None:
         self.gait_sequence_detection = gait_sequence_detection
@@ -675,7 +675,7 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
         dmo_thresholds: Optional[pd.DataFrame],
         dmo_aggregation: BaseAggregator,
         recommended_cohorts: Optional[tuple[str, ...]],
-        gs_group_max_gap_s: float = 3.5,
+        gs_group_max_gap_s: float = 10.0,
         retain_intermediate_results: bool = True,
     ) -> None:
         super().__init__(
@@ -766,7 +766,7 @@ class MobilisedPipelineImpaired(GenericMobilisedPipeline[BaseGaitDatasetT], Gene
         dmo_thresholds: Optional[pd.DataFrame],
         dmo_aggregation: BaseAggregator,
         recommended_cohorts: Optional[tuple[str, ...]],
-        gs_group_max_gap_s: float = 3.5,
+        gs_group_max_gap_s: float = 10.0,
         retain_intermediate_results: bool = True,
     ) -> None:
         super().__init__(
