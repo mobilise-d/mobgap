@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Compare TVS free-living stride length, cadence-derived stride duration and walking speed across MobGap releases
+  in the full-pipeline validation gallery. (https://github.com/mobilise-d/mobgap/pull/311)
+
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
   Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use
