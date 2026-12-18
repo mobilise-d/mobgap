@@ -14,7 +14,7 @@ from mobgap.data_transform.base import BaseFilter
 from mobgap.initial_contacts import IcdHKLeeImproved, IcdShinImproved
 from mobgap.initial_contacts.base import BaseIcDetector
 from mobgap.utils.interpolation import robust_step_para_to_sec
-from mobgap.utils.per_second import create_sec_grid
+from mobgap.utils.per_second import SEC_BOUND_COLS, create_sec_grid
 
 ic2cad_docfiller = make_filldoc(
     {
@@ -96,21 +96,25 @@ ic2cad_docfiller = make_filldoc(
 
 
 def _robust_ic_to_cad_per_sec(
-    ics: pd.Series, sec_centers: np.ndarray, max_interpolation_gap_s: int, smoothing_filter: BaseFilter
+    ics: pd.Series,
+    sec_start_ends: np.ndarray,
+    sampling_rate_hz: float,
+    max_interpolation_gap_s: int,
+    smoothing_filter: BaseFilter,
 ) -> np.ndarray:
     """Calculate cadence per second from initial contacts."""
-    ics = ics.to_numpy()
-    if len(ics) <= 1:
+    ics_arr = ics.to_numpy()
+    if len(ics_arr) <= 1:
         # We can not calculate cadence with only one initial contact
         warnings.warn("Can not calculate cadence with only one or zero initial contacts.", stacklevel=3)
-        return np.full(len(sec_centers), np.nan)
-    step_time = np.diff(ics)
+        return np.full(len(sec_start_ends), np.nan)
+    step_time = np.diff(ics_arr) / sampling_rate_hz
     # We repeat the last step time to get the same number of step times as initial contacts
     step_time = np.append(step_time, step_time[-1])
     step_time_per_sec_smooth = robust_step_para_to_sec(
-        ics,
+        ics_arr,
         step_time,
-        sec_centers,
+        sec_start_ends,
         max_interpolation_gap_s,
         smoothing_filter,
     )
@@ -193,13 +197,13 @@ class CadFromIc(BaseCadCalculator):
         initial_contacts = self._get_ics(data, initial_contacts, sampling_rate_hz)["ic"]
         if not initial_contacts.is_monotonic_increasing:
             raise ValueError("Initial contacts must be sorted in ascending order.")
-        initial_contacts_in_seconds = initial_contacts / sampling_rate_hz
         sec_grid = create_sec_grid(len(data), sampling_rate_hz=sampling_rate_hz)
-        sec_centers = sec_grid.index.to_numpy(dtype=np.float64) + 0.5
+        sec_start_ends = sec_grid[list(SEC_BOUND_COLS)].to_numpy()
         self.cadence_per_sec_ = sec_grid.assign(
             cadence_spm=_robust_ic_to_cad_per_sec(
-                initial_contacts_in_seconds,
-                sec_centers,
+                initial_contacts,
+                sec_start_ends,
+                sampling_rate_hz,
                 self.max_interpolation_gap_s,
                 self.step_time_smoothing.reset(),
             )

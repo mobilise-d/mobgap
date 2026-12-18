@@ -13,7 +13,7 @@ from mobgap.orientation_estimation.base import BaseOrientationEstimation
 from mobgap.stride_length.base import BaseSlCalculator, base_sl_docfiller
 from mobgap.utils.dtypes import get_frame_definition
 from mobgap.utils.interpolation import robust_step_para_to_sec
-from mobgap.utils.per_second import create_sec_grid
+from mobgap.utils.per_second import SEC_BOUND_COLS, create_sec_grid
 
 
 @base_sl_docfiller
@@ -264,7 +264,6 @@ class SlZijlstra(BaseSlCalculator):
             vacc = data[["acc_gis" if frame == "global_body" else "acc_is"]]
 
         sec_grid = create_sec_grid(data.shape[0], sampling_rate_hz=sampling_rate_hz)
-        sec_centers = sec_grid.index.to_numpy(dtype=np.float64) + 0.5
 
         if len(ic_list) <= 1:
             # We can not calculate step length with only one initial contact
@@ -300,11 +299,11 @@ class SlZijlstra(BaseSlCalculator):
         # 9. Interpolation of StepLength values --> Step length per second values
         # 10. Remove step length per second outliers during the gait sequence --> Hampel filter based on median
         # absolute deviation
-        initial_contacts_per_sec = ic_list / sampling_rate_hz
+        sec_start_ends = sec_grid[list(SEC_BOUND_COLS)].to_numpy()
         step_length_per_sec = robust_step_para_to_sec(
-            initial_contacts_per_sec,
+            ic_list,
             raw_step_length_padded,
-            sec_centers,
+            sec_start_ends,
             self.max_interpolation_gap_s,
             self.step_length_smoothing.reset(),
         )

@@ -11,29 +11,32 @@ from mobgap.utils.per_second import SEC_BOUND_COLS, SEC_ID_INDEX_NAME, validate_
 
 
 def robust_step_para_to_sec(
-    ics_in_sec: np.ndarray,
+    ics: np.ndarray,
     step_para: np.ndarray,
-    sec_centers: np.ndarray,
+    sec_start_ends: np.ndarray,
     max_interpolation_gap_s: float,
     smoothing_filter: BaseFilter = HampelFilter(2, 3.0),
 ) -> np.ndarray:
     """Interpolate a per-step parameter to a per-second parameter.
 
-    This will first smooth the per-step parameter and then interpolate it to a per-second parameter.
+    This will first smooth the per-step parameter and then average it per second using closed intervals
+    ``[start, end]``.
     The per-second parameters are then "gap-filled" by linear interpolation.
     The final per-second parameter is then smoothed again.
 
     Parameters
     ----------
-    ics_in_sec
-        The initial contacts in seconds marking the start of each step
+    ics
+        The sorted initial contacts marking the start of each step, in the same coordinate unit as
+        ``sec_start_ends`` (typically integer sample indices).
     step_para
         The per-step parameter.
         Must have the same length as ``ics``.
-        For the interpolation, we assume that the position the "step_para" is measured at is the start of the step.
-    sec_centers
-        The center of each second expected in the final output.
-        That must be provided in seconds, in the same time base as ``ics_in_sec`` (e.g. 0.5, 1.5, ...).
+        For the averaging, we assume that the position ``step_para`` is measured at is the start of the step.
+    sec_start_ends
+        2D array of shape ``(n_seconds, 2)`` containing the ``[start, end]`` boundaries of each second in the same
+        coordinate unit as ``ics`` (for example ``sec_grid[["sec_start_samples", "sec_end_samples"]].to_numpy()`` from
+        :func:`~mobgap.utils.per_second.create_sec_grid`).
     max_interpolation_gap_s
         The maximum gap in seconds that is interpolated.
         If the gap is larger than this value, the second is filled with NaNs.
@@ -41,8 +44,7 @@ def robust_step_para_to_sec(
         to start and end with a valid initial contact.
     smoothing_filter
         The filter used to smooth the per-step parameter.
-        The filter is applied twice, once to the raw step time and a second time on the interpolated step time values
-        per second.
+        The filter is applied twice, once to the raw step parameter and a second time on the per-second values.
         We recommend to use a Hampel filter for this.
 
     Returns
@@ -52,20 +54,31 @@ def robust_step_para_to_sec(
     See Also
     --------
     interval_mean
-        The method used to interpolate the per-step parameter to a per-second parameter.
+        The method used to average the per-step parameter into each second interval.
 
     """
-    if len(ics_in_sec) != len(step_para):
+    if len(ics) != len(step_para):
         raise ValueError("The number of initial contacts and step parameters must be equal.")
 
-    if len(ics_in_sec) == 0:
-        return np.full(len(sec_centers), np.nan)
+    sec_bounds = np.asarray(sec_start_ends, dtype=np.float64)
+    if sec_bounds.ndim != 2 or sec_bounds.shape[1] != 2:
+        raise ValueError(
+            f"`sec_start_ends` must be a 2D array with shape (n_seconds, 2), got shape {sec_bounds.shape}."
+        )
+    if len(sec_bounds) == 0:
+        return np.empty(0, dtype=np.float64)
+    if not np.all(np.isfinite(sec_bounds)):
+        raise ValueError("`sec_start_ends` must contain only finite values.")
+    if np.any(sec_bounds[:, 1] <= sec_bounds[:, 0]):
+        raise ValueError("All intervals in `sec_start_ends` must satisfy `end > start`.")
+
+    if len(ics) == 0:
+        return np.full(len(sec_bounds), np.nan)
 
     # 1. Smoothing
     step_time_smooth = smoothing_filter.reset().filter(step_para).transformed_data_
-    # Average step time per second
-    sec_start_ends = np.vstack([sec_centers - 0.5, sec_centers + 0.5]).T
-    step_time_per_sec = interval_mean(ics_in_sec, step_time_smooth, sec_start_ends)
+    # Average step parameter per second
+    step_time_per_sec = interval_mean(ics, step_time_smooth, sec_bounds)
     # 2. Smoothing
     step_time_per_sec_smooth = pd.Series(smoothing_filter.reset().filter(step_time_per_sec).transformed_data_)
     # Interpolate missing values (only inside the recording and only if the gap is smaller than the specified maximum)

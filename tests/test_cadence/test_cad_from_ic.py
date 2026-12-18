@@ -86,6 +86,27 @@ class TestCadFromIc:
         assert len(cadence) == np.ceil(len(data) / sampling_rate_hz)
         assert_frame_equal(cadence, expected)
 
+    def test_fractional_rate_integral_boundary_ic_included_in_both_seconds(self):
+        # At 32.3 Hz, sample 969 is exact second boundary 30 (30 * 32.3 == 969).
+        # With sample-space bucketing against sec_grid bounds, sample 969 contributes to both second 29 and second 30.
+        sampling_rate_hz = 32.3
+        n_samples = 1002
+        data = pd.DataFrame(np.zeros((n_samples, 6)), columns=BF_SENSOR_COLS)
+        ics = np.array([0, 955, 969, 990, 1001])
+        initial_contacts = pd.DataFrame({"ic": ics})
+
+        cad = CadFromIc(
+            step_time_smoothing=HampelFilter(2, np.inf),
+            max_interpolation_gap_s=0,
+        ).calculate(data, initial_contacts=initial_contacts, sampling_rate_hz=sampling_rate_hz)
+
+        # Second 29 is [936.7, 969.0] -> contains IC 955 (step=14 samples) and IC 969 (step=21 samples).
+        # Second 30 is [969.0, 1001.3] -> contains IC 969 (step=21), IC 990 (step=11), and IC 1001 (padded step=11).
+        expected_step_time_29 = np.mean([14, 21]) / sampling_rate_hz
+        expected_step_time_30 = np.mean([21, 11, 11]) / sampling_rate_hz
+        assert cad.cadence_per_sec_.loc[29, "cadence_spm"] == pytest.approx(60.0 / expected_step_time_29)
+        assert cad.cadence_per_sec_.loc[30, "cadence_spm"] == pytest.approx(60.0 / expected_step_time_30)
+
     def test_large_gap_no_interpolation(self):
         sampling_rate_hz = 40.0
         fixed_step_size = 5

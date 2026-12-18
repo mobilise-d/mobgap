@@ -30,9 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     sequence, or `df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2` for any single- or
     multi-sequence table. Previously saved `sec_center_samples` tables cannot be migrated just by renaming the index to
     `sec_id`; regenerate them or reconstruct bounds from the original sampling rate and sequence offsets.
-  - **Callers of `naive_sec_paras_to_regions`:** remove the `sampling_rate_hz` keyword argument and pass per-second
-    tables containing `sec_start_samples` and `sec_end_samples` plus finite (or `NaN`, non-infinite) float parameter
-    columns grouped per sequence.
+  - **Callers of `naive_sec_paras_to_regions` and `robust_step_para_to_sec`:** remove the `sampling_rate_hz` keyword
+    argument from `naive_sec_paras_to_regions` and pass per-second tables containing `sec_start_samples` and
+    `sec_end_samples` plus finite (or `NaN`, non-infinite) float parameter columns grouped per sequence.
+    `robust_step_para_to_sec` now takes `(ics, step_para, sec_start_ends, ...)` in matching coordinates (typically
+    integer sample indices and `sec_grid[["sec_start_samples", "sec_end_samples"]].to_numpy()`) instead of
+    `(ics_in_sec, step_para, sec_centers, ...)`, eliminating floating-point boundary mismatches at fractional sampling
+    rates.
   (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/310)
 
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.

@@ -6,8 +6,9 @@ import pytest
 from numpy.testing import assert_allclose, assert_equal
 from pandas._testing import assert_series_equal
 
-from mobgap.utils.interpolation import interval_mean, naive_sec_paras_to_regions
-from mobgap.utils.per_second import create_sec_grid
+from mobgap.data_transform import HampelFilter
+from mobgap.utils.interpolation import interval_mean, naive_sec_paras_to_regions, robust_step_para_to_sec
+from mobgap.utils.per_second import SEC_BOUND_COLS, create_sec_grid
 
 
 class TestIntervalMean:
@@ -88,6 +89,43 @@ class TestIntervalMean:
 
         assert_equal(interval_values, expected)
         assert len(interval_values) == len(interval_start_ends)
+
+
+class TestRobustStepParaToSec:
+    def test_fractional_rate_exact_integral_boundary_contributes_to_both_seconds(self):
+        # At 32.3 Hz, sample 969 == 30 * 32.3 is an exact integral second boundary.
+        # In float64, 969 / 32.3 == 30.000000000000004, which used to miss [29, 30].
+        sec_grid = create_sec_grid(1002, sampling_rate_hz=32.3)
+        sec_start_ends = sec_grid[list(SEC_BOUND_COLS)].to_numpy()
+        ics = np.array([950, 969, 985])
+        step_para = np.array([10.0, 20.0, 30.0])
+
+        result = robust_step_para_to_sec(
+            ics,
+            step_para,
+            sec_start_ends,
+            max_interpolation_gap_s=0,
+            smoothing_filter=HampelFilter(2, np.inf),
+        )
+
+        # Second 29 is [936.7, 969.0] -> contains 950 and 969 -> mean(10, 20) = 15.
+        # Second 30 is [969.0, 1001.3] -> contains 969 and 985 -> mean(20, 30) = 25.
+        assert result[29] == pytest.approx(15.0)
+        assert result[30] == pytest.approx(25.0)
+
+    def test_empty_and_invalid_sec_start_ends(self):
+        empty_bounds = np.empty((0, 2), dtype=np.float64)
+        out = robust_step_para_to_sec(np.array([0, 10]), np.array([1.0, 1.0]), empty_bounds, max_interpolation_gap_s=3)
+        assert len(out) == 0
+
+        with pytest.raises(ValueError, match="shape"):
+            robust_step_para_to_sec(np.array([0, 10]), np.array([1.0, 1.0]), np.array([0.5, 1.5]), 3)
+
+        with pytest.raises(ValueError, match="end > start"):
+            robust_step_para_to_sec(np.array([0, 10]), np.array([1.0, 1.0]), np.array([[10.0, 10.0]]), 3)
+
+        with pytest.raises(ValueError, match="finite"):
+            robust_step_para_to_sec(np.array([0, 10]), np.array([1.0, 1.0]), np.array([[0.0, np.nan]]), 3)
 
 
 class TestNaiveSecParasToRegions:
