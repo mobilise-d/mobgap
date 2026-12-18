@@ -24,6 +24,7 @@ from tpcp.misc._typed_iterator import _NotSet
 from mobgap.utils.per_second import SEC_BOUND_COLS, _empty_sec_df
 
 _setup_snapshot = ContextVar("gs_iterator_setup_snapshot", default=None)
+_empty_outer_id_col: ContextVar[Optional[str]] = ContextVar("gs_iterator_empty_outer_id_col", default=None)
 
 
 class Region(NamedTuple):
@@ -212,7 +213,7 @@ def _build_empty_aggregated_df(
     outer_names = (
         _build_id_cols(values[0].input.region, values[0].iteration_context.get("parent_region", None))
         if values
-        else ["gs_id"]
+        else [_empty_outer_id_col.get() or "gs_id"]
     )
     outer_levels = [pd.Index([], dtype="int64", name=name) for name in outer_names]
     inner_levels = (
@@ -578,7 +579,15 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             iteration.
 
         """
-        yield from self._iterate(iter_gs(data, region_list))
+        self._main_region_id_col = _infer_id_col(region_list)
+        yield from self._iterate(iter_gs(data, region_list, id_col=self._main_region_id_col))
+
+    def _agg_result(self, raw_results: list[IteratorResult]) -> tuple[dict[str, Any], dict[str, Any]]:
+        token = _empty_outer_id_col.set(getattr(self, "_main_region_id_col", None))
+        try:
+            return super()._agg_result(raw_results)
+        finally:
+            _empty_outer_id_col.reset(token)
 
     def iterate_subregions(
         self, sub_region_list: pd.DataFrame, *, data: Optional[pd.DataFrame] = None

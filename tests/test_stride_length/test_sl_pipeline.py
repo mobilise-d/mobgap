@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from mobgap.data import LabExampleDataset
 from mobgap.stride_length import SlZijlstra
@@ -57,4 +58,33 @@ class TestSlEmulationPipeline:
         assert list(pipe.stride_length_per_sec_.index.names) == ["wb_id", "sec_id"]
         assert list(pipe.stride_length_per_sec_.columns) == ["sec_start_samples", "sec_end_samples", "stride_length_m"]
         assert not pipe.stride_length_per_stride_.empty
+        assert list(pipe.stride_length_per_stride_.columns) == ["start", "end", "lr_label", "stride_length_m"]
+
+    def test_handles_empty_reference_wbs_with_consistent_schema(self):
+        dp = LabExampleDataset(reference_system="INDIP").get_subset(
+            cohort="HA", participant_id="001", test="Test5", trial="Trial2"
+        )
+        ref = dp.reference_parameters_relative_to_wb_
+        # Match _mobilised_matlab_loader's empty stride_parameters (which omits lr_label).
+        empty_strides = ref.stride_parameters.iloc[:0].drop(columns=["lr_label"])
+        empty_ref = ref._replace(wb_list=ref.wb_list.iloc[:0], stride_parameters=empty_strides)
+        empty_dp = SimpleNamespace(
+            data_ss=dp.data_ss,
+            sampling_rate_hz=dp.sampling_rate_hz,
+            recording_metadata=dp.recording_metadata,
+            participant_metadata=dp.participant_metadata,
+            group_label=dp.group_label,
+            reference_parameters_=empty_ref,
+            reference_parameters_relative_to_wb_=empty_ref,
+        )
+
+        with pytest.warns(RuntimeWarning, match="No walking bouts found"):
+            pipe = SlEmulationPipeline(SlZijlstra()).run(empty_dp)
+
+        assert pipe.per_wb_algo_ == {}
+        assert pipe.stride_length_per_sec_.empty
+        assert list(pipe.stride_length_per_sec_.index.names) == ["wb_id", "sec_id"]
+        assert list(pipe.stride_length_per_sec_.columns) == ["sec_start_samples", "sec_end_samples", "stride_length_m"]
+        assert pipe.stride_length_per_stride_.empty
+        assert list(pipe.stride_length_per_stride_.index.names) == ["wb_id", "s_id"]
         assert list(pipe.stride_length_per_stride_.columns) == ["start", "end", "lr_label", "stride_length_m"]

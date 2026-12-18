@@ -165,10 +165,11 @@ class TestGsIterator:
             ),
         )
 
-    def test_empty(self):
+    @pytest.mark.parametrize("id_col", ["wb_id", "gs_id", "custom_id"])
+    def test_empty(self, id_col):
         from mobgap.utils.per_second import combine_sec_parameters
 
-        dummy_sections = pd.DataFrame({"start": [], "end": [], "wb_id": []}).set_index("wb_id")
+        dummy_sections = pd.DataFrame({"start": [], "end": [], id_col: []}).set_index(id_col)
         dummy_data = pd.DataFrame({"data": []})
 
         iterator = GsIterator()
@@ -180,7 +181,7 @@ class TestGsIterator:
         for v in asdict(results).values():
             assert v.empty
 
-        assert list(results.cadence_per_sec.index.names) == ["gs_id", "sec_id"]
+        assert list(results.cadence_per_sec.index.names) == [id_col, "sec_id"]
         assert list(results.cadence_per_sec.columns) == ["sec_start_samples", "sec_end_samples", "cadence_spm"]
         assert list(results.stride_length_per_sec.columns) == [
             "sec_start_samples",
@@ -199,7 +200,7 @@ class TestGsIterator:
             results.walking_speed_per_sec,
         )
         assert combined.empty
-        assert list(combined.index.names) == ["gs_id", "sec_id"]
+        assert list(combined.index.names) == [id_col, "sec_id"]
         assert list(combined.columns) == [
             "sec_start_samples",
             "sec_end_samples",

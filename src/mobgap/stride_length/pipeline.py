@@ -104,9 +104,20 @@ class SlEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
             )
             self.per_wb_algo_ = {}
             self.stride_length_per_sec_ = _empty_sec_df(["stride_length_m"], index_names=("wb_id", "sec_id"))
+            lr_label = (
+                ref_paras.stride_parameters["lr_label"]
+                if "lr_label" in ref_paras.stride_parameters.columns
+                else pd.Series(
+                    index=ref_paras.stride_parameters.index,
+                    dtype=pd.CategoricalDtype(categories=["left", "right"]),
+                )
+            )
             self.stride_length_per_stride_ = (
-                ref_paras.stride_parameters[["start", "end", "length_m"]]
-                .rename(columns={"length_m": "stride_length_m"})
+                ref_paras.stride_parameters[["start", "end"]]
+                .assign(
+                    lr_label=lr_label,
+                    stride_length_m=ref_paras.stride_parameters["length_m"].astype("float64"),
+                )
                 .copy()
             )
             return self
