@@ -152,11 +152,17 @@ integers while preserving exact continuous boundaries so the algorithms and pipe
 Using `sec_start_samples` and `sec_end_samples` (instead of plain `start`/`end`) distinguishes these continuous
 floating-point second intervals from integer slice-index `start`/`end` columns used by gait sequences, turns, and
 strides.
+For standalone calculators, `sec_start_samples` and `sec_end_samples` start at `0.0` relative to the input sequence;
+after aggregation with {py:class}`~mobgap.pipeline.GsIterator` (default preset), they are shifted to recording-relative
+sample coordinates while `sec_id` stays 0-based within each sequence.
+The final row keeps its full nominal 1-second width even when the input sequence is not an exact multiple of
+`sampling_rate_hz`, so `sec_end_samples` can exceed the sequence length and should not be used for direct integer
+slicing.
 These half-open bounds define the nominal intervals used when mapping per-second estimates onto regions via
 {py:func}`~mobgap.utils.interpolation.naive_sec_paras_to_regions`.
 Separately, per-second step averaging inside calculators such as `CadFromIc` and `SlZijlstra` uses
-{py:func}`~mobgap.utils.intervals.interval_mean` with closed `[k, k + 1]` second windows, so an initial contact
-landing exactly on a shared second boundary contributes to both adjacent seconds.
+{py:func}`~mobgap.utils.intervals.interval_mean` with closed `[k, k + 1]` second windows, so an initial contact whose
+computed time `ic / sampling_rate_hz` lands exactly on a shared second boundary contributes to both adjacent seconds.
 The remaining columns contain the respective parameter values (for example `cadence_spm`, `stride_length_m`,
 `walking_speed_mps`).
 The name of each parameter column should be the parameter name or a common abbreviation of it joined with the unit of

@@ -118,13 +118,25 @@ class TestSecIdToCenterSamples:
         idx_out = sec_id_to_center_samples(empty_idx, sampling_rate_hz=75.0)
         assert_index_equal(idx_out, pd.Index([], name="sec_center_samples", dtype=np.float64))
 
-    def test_rejects_multiindex_and_non_integer_inputs(self):
+    def test_rejects_multiindex_and_non_integer_or_negative_inputs(self):
         mi = pd.MultiIndex.from_tuples([(0, 0), (0, 1), (1, 0)], names=["gs_id", "sec_id"])
         with pytest.raises(TypeError, match="MultiIndex"):
             sec_id_to_center_samples(mi, sampling_rate_hz=75.0)
 
         with pytest.raises(ValueError, match="integer"):
             sec_id_to_center_samples(np.array([0.5, 1.5]), sampling_rate_hz=75.0)
+
+        with pytest.raises(ValueError, match="integer"):
+            sec_id_to_center_samples(pd.Index(["a", "b"], name="sec_id"), sampling_rate_hz=75.0)
+
+        with pytest.raises(ValueError, match="non-negative"):
+            sec_id_to_center_samples(-1, sampling_rate_hz=75.0)
+
+        with pytest.raises(ValueError, match="non-negative"):
+            sec_id_to_center_samples([0, -1], sampling_rate_hz=75.0)
+
+        with pytest.raises(ValueError, match="non-negative"):
+            sec_id_to_center_samples(pd.Index([0, -2], name="sec_id"), sampling_rate_hz=75.0)
 
         with pytest.raises(TypeError, match="bool"):
             sec_id_to_center_samples(True, sampling_rate_hz=75.0)
@@ -189,3 +201,25 @@ class TestCombineSecParameters:
         nan_bounds.loc[0, "sec_start_samples"] = np.nan
         with pytest.raises(ValueError, match="finite"):
             validate_sec_bounds(nan_bounds)
+
+        str_sec_id = grid.copy()
+        str_sec_id.index = pd.Index(["a", "b"], name="sec_id")
+        with pytest.raises(ValueError, match="integer"):
+            validate_sec_bounds(str_sec_id)
+        with pytest.raises(ValueError, match="integer"):
+            combine_sec_parameters(str_sec_id)
+
+        neg_sec_id = grid.copy()
+        neg_sec_id.index = pd.Index([-1, 0], name="sec_id")
+        with pytest.raises(ValueError, match="non-negative"):
+            validate_sec_bounds(neg_sec_id)
+
+        float_sec_id = grid.copy()
+        float_sec_id.index = pd.Index([0.0, 1.0], name="sec_id")
+        with pytest.raises(ValueError, match="integer"):
+            validate_sec_bounds(float_sec_id)
+
+        nullable_na_sec_id = grid.copy()
+        nullable_na_sec_id.index = pd.Index([0, pd.NA], dtype="Int64", name="sec_id")
+        with pytest.raises(ValueError, match="integer"):
+            validate_sec_bounds(nullable_na_sec_id)

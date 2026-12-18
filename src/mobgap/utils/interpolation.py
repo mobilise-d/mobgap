@@ -199,6 +199,7 @@ def naive_sec_paras_to_regions(region_list: pd.DataFrame, sec_paras: pd.DataFram
         Per-second parameter table for a single contiguous gait sequence or walking bout.
         Must contain ``sec_start_samples`` and ``sec_end_samples`` columns describing contiguous,
         strictly increasing half-open intervals, along with float parameter columns.
+        Parameter columns may contain ``NaN``, but must not contain infinite values.
         Pass grouped sequences (for example via :func:`~mobgap.utils.df_operations.create_multi_groupby`)
         when mapping multiple gait sequences or walking bouts.
 
@@ -212,10 +213,30 @@ def naive_sec_paras_to_regions(region_list: pd.DataFrame, sec_paras: pd.DataFram
     value_cols = [col for col in sec_paras.columns if col not in SEC_BOUND_COLS]
 
     if region_list.empty:
-        return region_list.reindex(columns=[*region_list.columns, *value_cols])
+        empty_paras = pd.DataFrame(
+            {
+                col: pd.Series(
+                    index=region_list.index,
+                    dtype=sec_paras[col].dtype if is_float_dtype(sec_paras[col].dtype) else np.float64,
+                )
+                for col in value_cols
+            },
+            index=region_list.index,
+        )
+        return pd.concat([region_list, empty_paras], axis=1)
 
     if sec_paras.empty:
-        empty_paras = pd.DataFrame(np.nan, index=region_list.index, columns=value_cols, dtype=np.float64)
+        empty_paras = pd.DataFrame(
+            {
+                col: pd.Series(
+                    np.nan,
+                    index=region_list.index,
+                    dtype=sec_paras[col].dtype if is_float_dtype(sec_paras[col].dtype) else np.float64,
+                )
+                for col in value_cols
+            },
+            index=region_list.index,
+        )
         return pd.concat([region_list, empty_paras], axis=1)
 
     _validate_single_sequence_index(sec_paras)
@@ -237,6 +258,12 @@ def naive_sec_paras_to_regions(region_list: pd.DataFrame, sec_paras: pd.DataFram
     r_start, r_end = _validate_regions(region_list, min_edge=float(edges[0]), max_edge=float(edges[-1]))
 
     sec_values = sec_paras[value_cols].to_numpy(dtype=np.float64, na_value=np.nan)
+    if np.any(np.isinf(sec_values)):
+        inf_cols = [col for col, has_inf in zip(value_cols, np.any(np.isinf(sec_values), axis=0)) if has_inf]
+        raise ValueError(
+            f"The following columns of `sec_paras` contain infinite values: {inf_cols}. "
+            "Replace or remove infinite values before mapping per-second parameters to regions."
+        )
     mean_per_region = _overlap_weighted_region_means(edges, sec_values, r_start, r_end)
 
     mean_df = pd.DataFrame(mean_per_region, columns=value_cols, index=region_list.index).astype(

@@ -174,6 +174,38 @@ class TestNaiveSecParasToRegions:
         assert result["value"].isna().all()
         assert len(result) == len(region_list)
 
+    def test_empty_inputs_preserve_float_metric_dtypes(self):
+        empty_regions = pd.DataFrame(columns=["start", "end"])
+        non_empty_regions = pd.DataFrame({"start": [0], "end": [10]}, index=[0])
+        sec_non_empty = create_sec_grid(10, sampling_rate_hz=10.0).assign(
+            f32=np.array([1.0], dtype=np.float32),
+            nullable=pd.Series([2.0], dtype="Float64"),
+        )
+        sec_empty = create_sec_grid(0, sampling_rate_hz=10.0).assign(
+            f32=np.array([], dtype=np.float32),
+            nullable=pd.Series([], dtype="Float64"),
+        )
+
+        res_empty_regions = naive_sec_paras_to_regions(empty_regions, sec_non_empty)
+        assert res_empty_regions.empty
+        assert res_empty_regions["f32"].dtype == np.float32
+        assert res_empty_regions["nullable"].dtype == pd.Float64Dtype()
+
+        res_empty_sec = naive_sec_paras_to_regions(non_empty_regions, sec_empty)
+        assert res_empty_sec["f32"].dtype == np.float32
+        assert res_empty_sec["nullable"].dtype == pd.Float64Dtype()
+        assert res_empty_sec["f32"].isna().all()
+        assert res_empty_sec["nullable"].isna().all()
+
+    def test_rejects_infinite_metric_values(self):
+        sec_paras = create_sec_grid(40, sampling_rate_hz=10.0).assign(
+            cadence_spm=[np.inf, 10.0, 30.0, 50.0],
+            stride_length_m=[1.0, 1.1, -np.inf, 1.2],
+        )
+        regions = pd.DataFrame({"start": [10, 20], "end": [30, 40]})
+        with pytest.raises(ValueError, match=r"infinite values.*\['cadence_spm', 'stride_length_m'\]"):
+            naive_sec_paras_to_regions(regions, sec_paras)
+
     def test_zero_duration_region_returns_nan_without_warning(self):
         sec_paras = create_sec_grid(20, sampling_rate_hz=10.0).assign(value=[10.0, 20.0])
         region_list = pd.DataFrame({"start": [5, 0], "end": [5, 10]})

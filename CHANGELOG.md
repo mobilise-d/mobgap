@@ -20,13 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `pd.concat(..., axis=1)` to validate alignment and avoid duplicating bound columns. `WsNaive.calculate` now
     requires `cadence_per_sec` and `stride_length_per_sec` to have identical index names, labels, row order, and
     matching `sec_start_samples` / `sec_end_samples` bounds rather than relying on implicit pandas label alignment.
-  - **Aggregating metric columns:** select metric columns explicitly (e.g., `df.groupby("wb_id")[["cadence_spm"]].mean()`)
-    so bound columns are not averaged.
-  - **Second centers:** compute exact float centers with `mobgap.utils.per_second.sec_id_to_center_samples(sec_id, sampling_rate_hz=fs, offset_samples=...)`
-    for a single sequence, or `df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2`
-    for any single- or multi-sequence table.
+  - **Aggregating and selecting metric columns:** select metric columns explicitly by name (e.g.,
+    `df.groupby("wb_id")[["cadence_spm"]].mean()` instead of `df.groupby("wb_id").mean()`, `.iloc[:, 0]`, or
+    `.squeeze()`) so `sec_start_samples` and `sec_end_samples` are not averaged or selected as metrics. Because the
+    final partial second retains its nominal 1-second width, do not use the floating-point bounds for direct integer
+    slicing.
+  - **Second centers and persisted results:** compute exact float centers with
+    `mobgap.utils.per_second.sec_id_to_center_samples(sec_id, sampling_rate_hz=fs, offset_samples=...)` for a single
+    sequence, or `df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2` for any single- or
+    multi-sequence table. Previously saved `sec_center_samples` tables cannot be migrated just by renaming the index to
+    `sec_id`; regenerate them or reconstruct bounds from the original sampling rate and sequence offsets.
   - **Callers of `naive_sec_paras_to_regions`:** remove the `sampling_rate_hz` keyword argument and pass per-second
-    tables containing `sec_start_samples` and `sec_end_samples` grouped per sequence.
+    tables containing `sec_start_samples` and `sec_end_samples` plus finite (or `NaN`, non-infinite) float parameter
+    columns grouped per sequence.
   (https://github.com/mobilise-d/mobgap/issues/306, https://github.com/mobilise-d/mobgap/pull/310)
 
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.

@@ -80,6 +80,23 @@ def create_sec_grid(n_samples: int, *, sampling_rate_hz: float) -> pd.DataFrame:
     )
 
 
+def _to_non_negative_int_sec_ids(sec_id: Union[pd.Index, pd.Series, np.ndarray, Sequence[int]]) -> np.ndarray:
+    if isinstance(sec_id, (pd.Index, pd.Series)):
+        if not pd.api.types.is_integer_dtype(sec_id.dtype) or sec_id.isna().any():
+            raise ValueError(f"`sec_id` must contain non-null integer ordinals, got dtype {sec_id.dtype}.")
+        raw_arr = sec_id.to_numpy(dtype=np.int64)
+    elif not isinstance(sec_id, np.ndarray) and len(sec_id) == 0:
+        return np.empty(0, dtype=np.int64)
+    else:
+        raw_arr = np.asarray(sec_id)
+        if raw_arr.dtype == np.bool_ or not np.issubdtype(raw_arr.dtype, np.integer):
+            raise ValueError(f"`sec_id` must contain integer ordinals, got dtype {raw_arr.dtype}.")
+
+    if np.any(raw_arr < 0):
+        raise ValueError("`sec_id` must contain non-negative integer ordinals.")
+    return raw_arr
+
+
 @overload
 def sec_id_to_center_samples(
     sec_id: Union[int, np.integer],
@@ -162,18 +179,14 @@ def sec_id_to_center_samples(
         )
 
     if isinstance(sec_id, (bool, np.bool_)):
-        raise TypeError("`sec_id` must be integer ordinal(s), not bool.")
+        raise TypeError("`sec_id` must be non-negative integer ordinal(s), not bool.")
 
     if isinstance(sec_id, (int, np.integer)):
+        if int(sec_id) < 0:
+            raise ValueError(f"`sec_id` must contain non-negative integer ordinals, got {sec_id}.")
         return float(offset + (int(sec_id) + 0.5) * rate)
 
-    if not isinstance(sec_id, (np.ndarray, pd.Index, pd.Series)) and len(sec_id) == 0:
-        return np.empty(0, dtype=np.float64)
-
-    raw_arr = np.asarray(sec_id)
-    if raw_arr.dtype == np.bool_ or not np.issubdtype(raw_arr.dtype, np.integer):
-        raise ValueError(f"`sec_id` must contain integer ordinals, got dtype {raw_arr.dtype}.")
-
+    raw_arr = _to_non_negative_int_sec_ids(sec_id)
     centers = offset + (raw_arr.astype(np.float64) + 0.5) * rate
 
     if isinstance(sec_id, pd.Series):
@@ -181,6 +194,29 @@ def sec_id_to_center_samples(
     if isinstance(sec_id, pd.Index):
         return pd.Index(centers, name="sec_center_samples", dtype=np.float64)
     return centers
+
+
+def _validate_sec_id_level(index: pd.Index, *, require_sec_id: bool) -> None:
+    sec_id_count = index.names.count(SEC_ID_INDEX_NAME)
+    if sec_id_count == 0:
+        if require_sec_id:
+            raise ValueError(
+                f"Per-second DataFrame index must contain a '{SEC_ID_INDEX_NAME}' level, got {list(index.names)}."
+            )
+        return
+    if sec_id_count > 1:
+        raise ValueError(f"Per-second DataFrame index must not contain duplicate '{SEC_ID_INDEX_NAME}' levels.")
+
+    sec_id_level = index.get_level_values(SEC_ID_INDEX_NAME)
+    if not pd.api.types.is_integer_dtype(sec_id_level.dtype) or sec_id_level.isna().any():
+        raise ValueError(
+            f"Per-second DataFrame '{SEC_ID_INDEX_NAME}' index level must contain non-null integer ordinals, "
+            f"got dtype {sec_id_level.dtype}."
+        )
+    if len(sec_id_level) > 0 and (sec_id_level < 0).any():
+        raise ValueError(
+            f"Per-second DataFrame '{SEC_ID_INDEX_NAME}' index level must contain non-negative integer ordinals."
+        )
 
 
 def validate_sec_bounds(
@@ -192,15 +228,16 @@ def validate_sec_bounds(
 
     Checks that ``df`` is a DataFrame without duplicate column names, has a unique index, contains
     ``sec_start_samples`` and ``sec_end_samples``, and has finite bounds with
-    ``sec_end_samples > sec_start_samples`` for every row.
+    ``sec_end_samples > sec_start_samples`` for every row. When a ``sec_id`` index level is present (or required),
+    it must contain non-null, non-negative integer ordinals.
 
     Parameters
     ----------
     df
         Per-second parameter DataFrame to validate.
     require_sec_id
-        If True (default), require that ``df.index.names`` contains a ``sec_id`` level name.
-        This checks only the level name, not whether ordinals are zero-based or contiguous.
+        If True (default), require that ``df.index.names`` contains a ``sec_id`` level name with non-negative
+        integer ordinals (without requiring ordinals to be contiguous).
 
     Returns
     -------
@@ -214,9 +251,8 @@ def validate_sec_bounds(
     TypeError
         If ``df`` is not a :class:`pandas.DataFrame`.
     ValueError
-        If ``df`` has duplicate columns, a non-unique index, missing bound columns, a missing ``sec_id`` index
-        level (when ``require_sec_id=True``), non-numeric or non-finite bounds, or any row with
-        ``sec_end_samples <= sec_start_samples``.
+        If ``df`` has duplicate columns, a non-unique index, missing bound columns, a missing or invalid ``sec_id``
+        index level, non-numeric or non-finite bounds, or any row with ``sec_end_samples <= sec_start_samples``.
 
     Notes
     -----
@@ -236,10 +272,7 @@ def validate_sec_bounds(
             f"Per-second DataFrame is missing required bound columns: {missing_cols}. "
             f"Expected columns {list(SEC_BOUND_COLS)}."
         )
-    if require_sec_id and SEC_ID_INDEX_NAME not in df.index.names:
-        raise ValueError(
-            f"Per-second DataFrame index must contain a '{SEC_ID_INDEX_NAME}' level, got {list(df.index.names)}."
-        )
+    _validate_sec_id_level(df.index, require_sec_id=require_sec_id)
     if not df.index.is_unique:
         raise ValueError("Per-second DataFrame index must be unique.")
 

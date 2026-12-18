@@ -199,7 +199,7 @@ mobilised_pipeline_docfiller = make_filldoc(
     3. Cadence, stride length and walking speed are calculated for each "refined" gait sequence.
        The output of these algorithms is provided per second.
     4. Using the L/R label for each IC calculated by the laterality classification algorithm, strides are defined.
-    5. The per-second parameters are interpolated to per-stride parameters.
+    5. The per-second parameters are mapped to per-stride parameters using overlap-weighted averaging.
     6. The stride selection algorithm is used to filter out strides that don't fulfill certain criteria.
     7. The WBA algorithm is used to assemble the strides into walking bouts.
        This is done independent of the original gait sequences.
