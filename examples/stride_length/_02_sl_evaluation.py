@@ -106,7 +106,9 @@ stride_length_result
 # with the reference stride lengths.
 # For this purpose, as there are is only an average reference stride length per gait sequence, we will first average the
 # calculated stride length values per gait sequence.
-avg_stride_length_per_gs = stride_length_result.groupby("wb_id").mean()
+avg_stride_length_per_gs = stride_length_result.groupby("wb_id")[
+    ["stride_length_m"]
+].mean()
 avg_stride_length_per_gs
 
 # %%

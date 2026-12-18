@@ -11,8 +11,9 @@ from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.initial_contacts import refine_gs
 from mobgap.pipeline import GsIterator, Region
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.df_operations import create_multi_groupby
+from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
+from mobgap.utils.per_second import _empty_sec_df
 
 
 class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
@@ -35,8 +36,10 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     cadence_per_sec_
         Dataframe containing the cadence for each second of each WB.
         This is the combined output of all algorithm results run on each WB.
+        The index is ``(wb_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
+        floating-point sample boundaries of each second relative to the start of the recording.
     cadence_per_stride_
-        The interpolated cadence for each stride of each WB.
+        The overlap-weighted cadence mapped from ``cadence_per_sec_`` onto each stride of each WB.
         The reference system is used to define the strides.
         Only strides that are considered valid by the reference system (cadence not NaN) are considered.
         This means that this output can be compared directly to the reference data on a stride level.
@@ -99,14 +102,21 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
                 f"No walking bouts found in the reference data. {kwargs['dp_group']}", RuntimeWarning, stacklevel=1
             )
             self.per_wb_algo_ = {}
-            self.cadence_per_sec_ = (
-                pd.DataFrame({"cadence_spm": [], "sec_center_samples": [], "wb_id": []})
-                .astype({"cadence_spm": float, "sec_center_samples": int, "wb_id": int})
-                .set_index(["wb_id", "sec_center_samples"])
+            self.cadence_per_sec_ = _empty_sec_df(["cadence_spm"], index_names=("wb_id", "sec_id"))
+            lr_label = (
+                ref_paras.stride_parameters["lr_label"]
+                if "lr_label" in ref_paras.stride_parameters.columns
+                else pd.Series(
+                    index=ref_paras.stride_parameters.index,
+                    dtype=pd.CategoricalDtype(categories=["left", "right"]),
+                )
             )
             self.cadence_per_stride_ = (
-                ref_paras.stride_parameters[["start", "end", "duration_s"]]
-                .rename(columns={"duration_s": "cadence_spm"})
+                ref_paras.stride_parameters[["start", "end"]]
+                .assign(
+                    lr_label=lr_label,
+                    cadence_spm=ref_paras.stride_parameters["duration_s"].astype("float64"),
+                )
                 .copy()
             )
             return self
@@ -152,12 +162,15 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
         stride_list = datapoint.reference_parameters_.stride_parameters
 
         stride_list = stride_list[~stride_list["duration_s"].isna()][["start", "end", "lr_label"]]
-        stride_list_with_approx_paras = create_multi_groupby(
-            stride_list,
-            cadence_per_sec,
-            "wb_id",
-            group_keys=False,
-        ).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
+        try:
+            stride_list_with_approx_paras = create_multi_groupby(
+                stride_list,
+                cadence_per_sec,
+                "wb_id",
+                group_keys=False,
+            ).apply(naive_sec_paras_to_regions)
+        except MultiGroupByPrimaryDfEmptyError:
+            stride_list_with_approx_paras = naive_sec_paras_to_regions(stride_list, cadence_per_sec)
 
         self.per_wb_algo_ = result_algo_list
         self.cadence_per_sec_ = cadence_per_sec

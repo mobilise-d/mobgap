@@ -43,7 +43,7 @@ from mobgap.stride_length import SlZijlstra
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.stride_length.evaluation import sl_score
 from mobgap.stride_length.pipeline import SlEmulationPipeline
-from mobgap.utils.conversions import as_samples
+from mobgap.utils.per_second import create_sec_grid
 from tpcp.caching import hybrid_cache
 
 # Disable tpcp runtime safety checks for full revalidation runs (see :ref:`runtime_safety_checks`).
@@ -124,8 +124,9 @@ class DummySlAlgo(BaseSlCalculator):
         )
 
         unique_label = dp_group[:-2]
-        duration = data.shape[0] / sampling_rate_hz
-        sec_centers = np.arange(0, duration) + 0.5
+        sec_grid = create_sec_grid(
+            data.shape[0], sampling_rate_hz=sampling_rate_hz
+        )
 
         try:
             recording_results = all_results.loc[unique_label]
@@ -135,13 +136,8 @@ class DummySlAlgo(BaseSlCalculator):
                 "We will replace results with NaNs.",
                 RuntimeWarning,
             )
-            sl_per_sec = np.full_like(sec_centers, np.nan)
-            index = pd.Index(
-                as_samples(sec_centers, sampling_rate_hz),
-                name="sec_center_samples",
-            )
-            self.stride_length_per_sec_ = pd.DataFrame(
-                {"stride_length_m": sl_per_sec}, index=index
+            self.stride_length_per_sec_ = sec_grid.assign(
+                stride_length_m=np.nan
             )
             return self
 
@@ -173,20 +169,19 @@ class DummySlAlgo(BaseSlCalculator):
         # In this case we replicate the last value.
         # This is similar to what we do in the new pipeline.
 
-        if len(sl_per_sec) == len(sec_centers) - 1:
+        if len(sl_per_sec) == len(sec_grid) - 1:
             sl_per_sec = np.concatenate((sl_per_sec, [sl_per_sec[-1]]))
 
-        if len(sl_per_sec) != len(sec_centers):
+        if len(sl_per_sec) != len(sec_grid):
             raise ValueError(
-                f"Length mismatch between stride length per second and sec_centers: {len(sl_per_sec)} != {len(sec_centers)} "
+                f"Length mismatch between stride length per second and sec_grid: {len(sl_per_sec)} != {len(sec_grid)} "
                 "We assume that the results of the old pipeline either have the same number of seconds, or 1 value less."
             )
 
-        index = pd.Index(
-            as_samples(sec_centers, sampling_rate_hz), name="sec_center_samples"
-        )
-        self.stride_length_per_sec_ = pd.DataFrame(
-            {"stride_length_m": sl_per_sec}, index=index
+        # Legacy MATLAB stride2sec uses inclusive per-second estimation windows; assign its per-second estimates
+        # onto the common nominal mapping grid so downstream stride mapping matches the Python calculators.
+        self.stride_length_per_sec_ = sec_grid.assign(
+            stride_length_m=sl_per_sec
         )
         return self
 

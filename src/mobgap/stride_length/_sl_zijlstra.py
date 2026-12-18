@@ -11,9 +11,9 @@ from mobgap.data_transform import ButterworthFilter, HampelFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.orientation_estimation.base import BaseOrientationEstimation
 from mobgap.stride_length.base import BaseSlCalculator, base_sl_docfiller
-from mobgap.utils.conversions import as_samples
 from mobgap.utils.dtypes import get_frame_definition
 from mobgap.utils.interpolation import robust_step_para_to_sec
+from mobgap.utils.per_second import SEC_BOUND_COLS, create_sec_grid
 
 
 @base_sl_docfiller
@@ -263,13 +263,12 @@ class SlZijlstra(BaseSlCalculator):
         else:
             vacc = data[["acc_gis" if frame == "global_body" else "acc_is"]]
 
-        duration = data.shape[0] / sampling_rate_hz
-        sec_centers = np.arange(0, duration) + 0.5
+        sec_grid = create_sec_grid(data.shape[0], sampling_rate_hz=sampling_rate_hz)
 
         if len(ic_list) <= 1:
             # We can not calculate step length with only one initial contact
             warnings.warn("Can not calculate step length with only one or zero initial contacts.", stacklevel=1)
-            self._set_all_nan(sec_centers, ic_list)
+            self._set_all_nan(sec_grid, ic_list)
             return self
 
         # 2. High-pass filtering --> lower cut-off: 0.1 Hz, filter design: Butterworth IIR, order: 4
@@ -278,7 +277,7 @@ class SlZijlstra(BaseSlCalculator):
         except ValueError as e:
             if "padlen" in str(e):
                 warnings.warn("Data is too short for the filter. Returning empty stride length results.", stacklevel=1)
-                self._set_all_nan(sec_centers, ic_list)
+                self._set_all_nan(sec_grid, ic_list)
                 return self
             raise e from None
 
@@ -300,18 +299,18 @@ class SlZijlstra(BaseSlCalculator):
         # 9. Interpolation of StepLength values --> Step length per second values
         # 10. Remove step length per second outliers during the gait sequence --> Hampel filter based on median
         # absolute deviation
-        initial_contacts_per_sec = ic_list / sampling_rate_hz
+        sec_start_ends = sec_grid[list(SEC_BOUND_COLS)].to_numpy()
         step_length_per_sec = robust_step_para_to_sec(
-            initial_contacts_per_sec,
+            ic_list,
             raw_step_length_padded,
-            sec_centers,
+            sec_start_ends,
             self.max_interpolation_gap_s,
             self.step_length_smoothing.reset(),
         )
         # 11. Approximated stride length per second values = 2 * step length per second values
         stride_length_per_sec = step_length_per_sec * 2
 
-        self._unify_and_set_outputs(raw_step_length, step_length_per_sec, stride_length_per_sec, sec_centers)
+        self._unify_and_set_outputs(raw_step_length, step_length_per_sec, stride_length_per_sec, sec_grid)
         return self
 
     def _calc_step_length(
@@ -359,20 +358,19 @@ class SlZijlstra(BaseSlCalculator):
         )
         return step_length
 
-    def _set_all_nan(self, sec_centers: np.ndarray, ic_list: np.ndarray) -> None:
-        stride_length_per_sec = np.full(len(sec_centers), np.nan)
+    def _set_all_nan(self, sec_grid: pd.DataFrame, ic_list: np.ndarray) -> None:
+        stride_length_per_sec = np.full(len(sec_grid), np.nan)
         raw_step_length = np.full(np.clip(len(ic_list) - 1, 0, None), np.nan)
-        step_length_per_sec = np.full(len(sec_centers), np.nan)
-        self._unify_and_set_outputs(raw_step_length, step_length_per_sec, stride_length_per_sec, sec_centers)
+        step_length_per_sec = np.full(len(sec_grid), np.nan)
+        self._unify_and_set_outputs(raw_step_length, step_length_per_sec, stride_length_per_sec, sec_grid)
 
     def _unify_and_set_outputs(
         self,
         raw_step_length: np.ndarray,
         step_length_per_sec: np.ndarray,
         stride_length_per_sec: np.ndarray,
-        sec_centers: np.ndarray,
+        sec_grid: pd.DataFrame,
     ) -> None:
         self.raw_step_length_per_step_ = self.initial_contacts.iloc[:-1].assign(step_length_m=raw_step_length)
-        index = pd.Index(as_samples(sec_centers, self.sampling_rate_hz), name="sec_center_samples")
-        self.step_length_per_sec_ = pd.DataFrame({"step_length_m": step_length_per_sec}, index=index)
-        self.stride_length_per_sec_ = pd.DataFrame({"stride_length_m": stride_length_per_sec}, index=index)
+        self.step_length_per_sec_ = sec_grid.assign(step_length_m=step_length_per_sec)
+        self.stride_length_per_sec_ = sec_grid.assign(stride_length_m=stride_length_per_sec)

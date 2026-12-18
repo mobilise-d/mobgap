@@ -14,3 +14,5 @@ Utility functions
     evaluation
     tables
     intervals
+    interpolation
+    per_second

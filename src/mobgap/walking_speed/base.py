@@ -12,10 +12,9 @@ base_ws_docfiller = make_filldoc(
         "walking_speed_per_sec_": """
     walking_speed_per_sec_
         The main output of the walking speed calculation.
-        It provides a DataFrame with the column ``walking_speed_mps`` that contains the walking speed values with one
-        value per full second of the provided data. The unit is ``m/s``.
-        The index of this dataframe is named ``sec_center_samples`` and contains the sample number of the center of the
-        each second.
+        It provides a DataFrame indexed by zero-based ``sec_id`` with exact floating-point sample-coordinate bounds
+        ``sec_start_samples`` and ``sec_end_samples`` and the column ``walking_speed_mps`` (unit: ``m/s``),
+        containing one value per nominal second of the provided data.
     """,
         "other_parameters": """
     data
@@ -43,10 +42,13 @@ base_ws_docfiller = make_filldoc(
         We usually assume that the first IC marks the start of the passed gait sequence and the last IC marks the end.
     cadence_per_sec
         The cadence per sec within the gait sequence.
-        This should be a DataFrame with a ``cadence_spm`` column containing one cadence value per second in the GS.
+        This should be a DataFrame indexed by ``sec_id`` with ``sec_start_samples``, ``sec_end_samples``, and
+        ``cadence_spm`` columns containing one cadence value per second in the GS.
+        Its index names, labels, row order, and sample bounds must match ``stride_length_per_sec``.
     stride_length_per_sec
-        This should be a DataFrame with a ``stride_length_m`` column containing one stride length value per second
-        in the GS.
+        This should be a DataFrame indexed by ``sec_id`` with ``sec_start_samples``, ``sec_end_samples``, and
+        ``stride_length_m`` columns containing one stride length value per second in the GS.
+        Its index names, labels, row order, and sample bounds must match ``cadence_per_sec``.
     sampling_rate_hz
         The sampling rate of the IMU data in Hz.
     """,

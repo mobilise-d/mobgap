@@ -80,8 +80,9 @@ cad_from_ic.calculate(
 )
 
 # %%
-# We get an output that contains the cadence for each second of the gaits sequence.
-# The index represents the sample of the center of the second the cadence value belongs to.
+# We get an output that contains the cadence for each nominal second of the gait sequence.
+# The index ``sec_id`` is a zero-based ordinal within the gait sequence, and ``sec_start_samples`` /
+# ``sec_end_samples`` give the exact half-open sample bounds of each second.
 #
 # Note, that there might be NaNs in the output, if there are breaks in the gait sequence and further, that the final
 # second might only be partially covered by the gait sequence.

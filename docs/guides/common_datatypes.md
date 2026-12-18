@@ -96,8 +96,8 @@ Hence, they are represented as a dataframe with the following mandatory columns:
 The start and end values follow the typical Python indexing rules (see above).
 
 We don't require any specific index for the data, but we suggest using a unique identifier for each sequence.
-In most cases internally, we use a simple integer index starting at 1.
-So the first WB/GS in the data would have the index 1, the second 2, and so on.
+In most cases internally, we use a simple integer index starting at 0.
+So the first WB/GS in the data would have the index 0, the second 1, and so on.
 
 Depending on the type of sequence (i.e. WB or GS) we name the index column either `gs_id` or `wb_id`.
 However, this does not affect the processing of the data.
@@ -119,7 +119,7 @@ Similar, with reference data we usually differentiate between `reference_paramet
 For more information see {py:class}`~mobgap.data.base.BaseGaitDatasetWithReference`.
 
 Like with the other structures, we don't have strict assumptions on the index.
-However, we suggest using a unique identifier for each event starting with 1 for the first event.
+However, we suggest using a unique identifier for each event starting with 0 for the first event.
 Internally, we name the index column `step_id`, as relevant event usually occur once per step.
 But this naming does not affect the processing of the data.
 
@@ -130,18 +130,50 @@ For more information see {py:mod}`~mobgap.lrd`.
 
 ### Per-Second Gait Parameters
 
-For the Cadence and Stride Length estimation (and potentially other parameters in the future) we expect the output to be
-on a per-second level (i.e. one parameter per second of data).
+For the Cadence, Stride Length, and Walking Speed estimation (and potentially other parameters in the future) we expect
+the output to be on a per-second level (i.e. one parameter per nominal second of data).
 Learn more about the reasoning behind this in the [Q&A](#q&a__sec_vals).
-These dataframes have one or multiple columns that contain the respective parameter (e.g. `cad_spm`).
-The name of the column should be the parameter name or a common abbreviation of it joined with the unit of the parameter
-(e.g. `cad_spm` for cadence in steps per minute).
+These dataframes are indexed by zero-based integer `sec_id` (`0, 1, 2, ...` within each gait sequence or walking bout)
+and include two exact floating-point sample-coordinate columns:
 
-The index of the dataframe contains the sample marking the center of the respective second relative to the start of the
-data used to calculate the parameter and usually has the name `sec_center_samples`.
+- `sec_start_samples`: Inclusive start of the second in samples.
+- `sec_end_samples`: Exclusive end of the second in samples.
 
-Having the actual sample in the index (instead of just numbering the seconds) allows us to easily align the per-second
-parameters with the original data or adjust the data offset if needed.
+Keeping both a nominal integer index (`sec_id`) and two exact floating-point boundary columns adds some schema
+overhead, but avoids two separate problems at non-even sampling rates (such as 12.5 Hz, 25 Hz, 51.2 Hz, or 75 Hz).
+Depending on the sampling rate, exact second boundaries or centers sit between integer samples.
+Using floating-point sample positions directly as the pandas index is fragile, because small floating-point
+differences in how boundaries or offsets are computed can break index alignment and boundary comparisons (`<`/`>`).
+At the same time, rounding timing information to integers discards the exact intervals needed to map step parameters
+to per-second values and back to per-stride values later in the pipeline.
+Retaining all three fields (`sec_id`, `sec_start_samples`, and `sec_end_samples`) keeps table alignment on exact
+integers while preserving exact continuous boundaries so the algorithms and pipelines support arbitrary sampling rates.
+
+Using `sec_start_samples` and `sec_end_samples` (instead of plain `start`/`end`) distinguishes these continuous
+floating-point second intervals from integer slice-index `start`/`end` columns used by gait sequences, turns, and
+strides.
+For standalone calculators, `sec_start_samples` and `sec_end_samples` start at `0.0` relative to the input sequence;
+after aggregation with {py:class}`~mobgap.pipeline.GsIterator` (default preset), they are shifted to recording-relative
+sample coordinates while `sec_id` stays 0-based within each sequence.
+The final row keeps its full nominal 1-second width even when the input sequence is not an exact multiple of
+`sampling_rate_hz`, so `sec_end_samples` can exceed the sequence length and should not be used for direct integer
+slicing.
+These half-open bounds define the nominal intervals used when mapping per-second estimates onto regions via
+{py:func}`~mobgap.utils.interpolation.naive_sec_paras_to_regions`.
+Separately, per-second step averaging inside calculators such as `CadFromIc` and `SlZijlstra` uses
+{py:func}`~mobgap.utils.intervals.interval_mean` in sample coordinates against the closed
+`[sec_start_samples, sec_end_samples]` windows produced by {py:func}`~mobgap.utils.per_second.create_sec_grid`, so an
+initial contact landing on a shared integral second boundary contributes to both adjacent seconds.
+The remaining columns contain the respective parameter values (for example `cadence_spm`, `stride_length_m`,
+`walking_speed_mps`).
+The name of each parameter column should be the parameter name or a common abbreviation of it joined with the unit of
+the parameter.
+
+Use {py:func}`~mobgap.utils.per_second.create_sec_grid` to construct the canonical `sec_id` + bounds table,
+{py:func}`~mobgap.utils.per_second.combine_sec_parameters` to combine multiple aligned per-second tables, and
+{py:func}`~mobgap.utils.per_second.sec_id_to_center_samples` (for a single sequence) or
+`df["sec_start_samples"] + (df["sec_end_samples"] - df["sec_start_samples"]) / 2` (for any single- or multi-sequence
+table) when you need exact floating-point second centers.
 
 ### Aggregated Parameters
 

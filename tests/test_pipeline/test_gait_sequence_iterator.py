@@ -165,8 +165,11 @@ class TestGsIterator:
             ),
         )
 
-    def test_empty(self):
-        dummy_sections = pd.DataFrame({"start": [], "end": [], "wb_id": []}).set_index("wb_id")
+    @pytest.mark.parametrize("id_col", ["wb_id", "gs_id", "custom_id"])
+    def test_empty(self, id_col):
+        from mobgap.utils.per_second import combine_sec_parameters
+
+        dummy_sections = pd.DataFrame({"start": [], "end": [], id_col: []}).set_index(id_col)
         dummy_data = pd.DataFrame({"data": []})
 
         iterator = GsIterator()
@@ -174,8 +177,37 @@ class TestGsIterator:
         for (s, d), r in iterator.iterate(dummy_data, dummy_sections):
             continue
 
-        for v in asdict(iterator.results_).values():
+        results = iterator.results_
+        for v in asdict(results).values():
             assert v.empty
+
+        assert list(results.cadence_per_sec.index.names) == [id_col, "sec_id"]
+        assert list(results.cadence_per_sec.columns) == ["sec_start_samples", "sec_end_samples", "cadence_spm"]
+        assert list(results.stride_length_per_sec.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "stride_length_m",
+        ]
+        assert list(results.walking_speed_per_sec.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "walking_speed_mps",
+        ]
+
+        combined = combine_sec_parameters(
+            results.cadence_per_sec,
+            results.stride_length_per_sec,
+            results.walking_speed_per_sec,
+        )
+        assert combined.empty
+        assert list(combined.index.names) == [id_col, "sec_id"]
+        assert list(combined.columns) == [
+            "sec_start_samples",
+            "sec_end_samples",
+            "cadence_spm",
+            "stride_length_m",
+            "walking_speed_mps",
+        ]
 
     def test_default_aggregation_preserves_custom_result_types_without_reorientation(self):
         @dataclass
@@ -523,3 +555,79 @@ class TestAggregateDf:
         test_2_agg = agg_test2(example_results)
 
         assert set(test_2_agg.index.get_level_values("gs_id")) == {"s1", "s2"}
+
+    @pytest.mark.parametrize("preset_name", ["default_aggregation", "default_aggregation_rel_to_gs"])
+    def test_per_sec_presets_offset_bounds_and_preserve_sec_id(self, preset_name):
+        from mobgap.utils.per_second import create_sec_grid
+
+        data = pd.DataFrame(np.zeros((600, 3)), columns=["acc_is", "acc_ml", "acc_pa"])
+        gs_list = pd.DataFrame({"start": [50, 300], "end": [250, 520]}, index=pd.Index([0, 1], name="gs_id"))
+        preset = getattr(GsIterator.PredefinedParameters, preset_name)
+        iterator = GsIterator(**preset)
+
+        raw_inputs = []
+        for (gs, gs_data), _r in iterator.iterate(data, gs_list):
+            refine_offset = 10 if gs.id == 0 else 25
+            refined_gs = pd.DataFrame(
+                {"start": [refine_offset], "end": [len(gs_data)]},
+                index=pd.Index([0], name="r_gs_id"),
+            )
+            with iterator.subregion(refined_gs) as ((_, refined_data), rr):
+                grid = create_sec_grid(len(refined_data), sampling_rate_hz=75.0)
+                cad = grid.assign(cadence_spm=float(100 + gs.id))
+                sl = grid.assign(stride_length_m=float(1.1 + 0.1 * gs.id))
+                ws = grid.assign(walking_speed_mps=float(0.9 + 0.1 * gs.id))
+                raw_inputs.append((cad.copy(deep=True), cad, sl.copy(deep=True), sl, ws.copy(deep=True), ws))
+                rr.cadence_per_sec = cad
+                rr.stride_length_per_sec = sl
+                rr.walking_speed_per_sec = ws
+
+        # Trigger lazy aggregation first, then verify raw calculator outputs were not mutated in place
+        results = iterator.results_
+        for orig_cad, cad, orig_sl, sl, orig_ws, ws in raw_inputs:
+            assert_frame_equal(cad, orig_cad)
+            assert_frame_equal(sl, orig_sl)
+            assert_frame_equal(ws, orig_ws)
+
+        for attr_name in ("cadence_per_sec", "stride_length_per_sec", "walking_speed_per_sec"):
+            df = getattr(results, attr_name)
+            assert list(df.index.names) == ["gs_id", "r_gs_id", "sec_id"]
+            assert df.loc[(0, 0)].index.tolist() == [0, 1, 2]
+            assert df.loc[(1, 0)].index.tolist() == [0, 1, 2]
+            expected_start_0 = 60.0 if preset_name == "default_aggregation" else 0.0
+            expected_start_1 = 325.0 if preset_name == "default_aggregation" else 0.0
+            assert df.loc[(0, 0, 0), "sec_start_samples"] == expected_start_0
+            assert df.loc[(0, 0, 0), "sec_end_samples"] == expected_start_0 + 75.0
+            assert df.loc[(1, 0, 0), "sec_start_samples"] == expected_start_1
+            assert df.loc[(1, 0, 0), "sec_end_samples"] == expected_start_1 + 75.0
+
+    def test_create_aggregate_df_empty_df_template(self):
+        template = pd.DataFrame(
+            {"val": pd.Series(dtype="float64")},
+            index=pd.Index([], dtype="int64", name="item_id"),
+        )
+        agg = create_aggregate_df("test", [], empty_df=template)
+
+        empty_no_values = agg([])
+        assert empty_no_values.empty
+        assert list(empty_no_values.index.names) == ["gs_id", "item_id"]
+        assert list(empty_no_values.columns) == ["val"]
+        assert empty_no_values["val"].dtype == np.float64
+
+        @dataclass
+        class DummyResult:
+            test: Any
+
+        unset_values = [
+            TypedIteratorResultTuple(
+                "__main__",
+                RegionDataTuple(Region(0, 0, 10, "wb_id"), pd.DataFrame()),
+                DummyResult(GsIterator.NULL_VALUE),
+                {},
+            )
+        ]
+        empty_with_wb = agg(unset_values)
+        assert empty_with_wb.empty
+        assert list(empty_with_wb.index.names) == ["wb_id", "item_id"]
+        assert list(empty_with_wb.columns) == ["val"]
+        assert empty_with_wb["val"].dtype == np.float64

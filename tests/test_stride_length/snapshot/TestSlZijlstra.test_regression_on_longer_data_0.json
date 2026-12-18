@@ -6,8 +6,16 @@
                 "type":"integer"
             },
             {
-                "name":"sec_center_samples",
+                "name":"sec_id",
                 "type":"integer"
+            },
+            {
+                "name":"sec_start_samples",
+                "type":"number"
+            },
+            {
+                "name":"sec_end_samples",
+                "type":"number"
             },
             {
                 "name":"stride_length_m",
@@ -16,224 +24,310 @@
         ],
         "primaryKey":[
             "wb_id",
-            "sec_center_samples"
+            "sec_id"
         ],
         "pandas_version":"1.4.0"
     },
     "data":[
         {
             "wb_id":0,
-            "sec_center_samples":682,
+            "sec_id":0,
+            "sec_start_samples":632.0,
+            "sec_end_samples":732.0,
             "stride_length_m":1.1718143026
         },
         {
             "wb_id":0,
-            "sec_center_samples":782,
+            "sec_id":1,
+            "sec_start_samples":732.0,
+            "sec_end_samples":832.0,
             "stride_length_m":1.248202221
         },
         {
             "wb_id":0,
-            "sec_center_samples":882,
+            "sec_id":2,
+            "sec_start_samples":832.0,
+            "sec_end_samples":932.0,
             "stride_length_m":1.1916170187
         },
         {
             "wb_id":0,
-            "sec_center_samples":982,
+            "sec_id":3,
+            "sec_start_samples":932.0,
+            "sec_end_samples":1032.0,
             "stride_length_m":1.0072261166
         },
         {
             "wb_id":1,
-            "sec_center_samples":2914,
+            "sec_id":0,
+            "sec_start_samples":2864.0,
+            "sec_end_samples":2964.0,
             "stride_length_m":1.1477787581
         },
         {
             "wb_id":1,
-            "sec_center_samples":3014,
+            "sec_id":1,
+            "sec_start_samples":2964.0,
+            "sec_end_samples":3064.0,
             "stride_length_m":0.8323062259
         },
         {
             "wb_id":1,
-            "sec_center_samples":3114,
+            "sec_id":2,
+            "sec_start_samples":3064.0,
+            "sec_end_samples":3164.0,
             "stride_length_m":0.5424180571
         },
         {
             "wb_id":1,
-            "sec_center_samples":3214,
+            "sec_id":3,
+            "sec_start_samples":3164.0,
+            "sec_end_samples":3264.0,
             "stride_length_m":0.5424180571
         },
         {
             "wb_id":1,
-            "sec_center_samples":3314,
+            "sec_id":4,
+            "sec_start_samples":3264.0,
+            "sec_end_samples":3364.0,
             "stride_length_m":0.5424180571
         },
         {
             "wb_id":2,
-            "sec_center_samples":3903,
+            "sec_id":0,
+            "sec_start_samples":3853.0,
+            "sec_end_samples":3953.0,
             "stride_length_m":1.086459861
         },
         {
             "wb_id":2,
-            "sec_center_samples":4003,
+            "sec_id":1,
+            "sec_start_samples":3953.0,
+            "sec_end_samples":4053.0,
             "stride_length_m":1.0383563995
         },
         {
             "wb_id":2,
-            "sec_center_samples":4103,
+            "sec_id":2,
+            "sec_start_samples":4053.0,
+            "sec_end_samples":4153.0,
             "stride_length_m":1.1273064021
         },
         {
             "wb_id":2,
-            "sec_center_samples":4203,
+            "sec_id":3,
+            "sec_start_samples":4153.0,
+            "sec_end_samples":4253.0,
             "stride_length_m":0.9293967262
         },
         {
             "wb_id":2,
-            "sec_center_samples":4303,
+            "sec_id":4,
+            "sec_start_samples":4253.0,
+            "sec_end_samples":4353.0,
             "stride_length_m":0.9276293932
         },
         {
             "wb_id":2,
-            "sec_center_samples":4403,
+            "sec_id":5,
+            "sec_start_samples":4353.0,
+            "sec_end_samples":4453.0,
             "stride_length_m":1.2650697662
         },
         {
             "wb_id":2,
-            "sec_center_samples":4503,
+            "sec_id":6,
+            "sec_start_samples":4453.0,
+            "sec_end_samples":4553.0,
             "stride_length_m":1.4232231289
         },
         {
             "wb_id":2,
-            "sec_center_samples":4603,
+            "sec_id":7,
+            "sec_start_samples":4553.0,
+            "sec_end_samples":4653.0,
             "stride_length_m":1.1668319721
         },
         {
             "wb_id":2,
-            "sec_center_samples":4703,
+            "sec_id":8,
+            "sec_start_samples":4653.0,
+            "sec_end_samples":4753.0,
             "stride_length_m":1.0290574645
         },
         {
             "wb_id":2,
-            "sec_center_samples":4803,
+            "sec_id":9,
+            "sec_start_samples":4753.0,
+            "sec_end_samples":4853.0,
             "stride_length_m":1.079148129
         },
         {
             "wb_id":2,
-            "sec_center_samples":4903,
+            "sec_id":10,
+            "sec_start_samples":4853.0,
+            "sec_end_samples":4953.0,
             "stride_length_m":0.804100516
         },
         {
             "wb_id":2,
-            "sec_center_samples":5003,
+            "sec_id":11,
+            "sec_start_samples":4953.0,
+            "sec_end_samples":5053.0,
             "stride_length_m":0.6934536185
         },
         {
             "wb_id":2,
-            "sec_center_samples":5103,
+            "sec_id":12,
+            "sec_start_samples":5053.0,
+            "sec_end_samples":5153.0,
             "stride_length_m":0.6934536185
         },
         {
             "wb_id":3,
-            "sec_center_samples":7691,
+            "sec_id":0,
+            "sec_start_samples":7641.0,
+            "sec_end_samples":7741.0,
             "stride_length_m":0.957012645
         },
         {
             "wb_id":3,
-            "sec_center_samples":7791,
+            "sec_id":1,
+            "sec_start_samples":7741.0,
+            "sec_end_samples":7841.0,
             "stride_length_m":1.1141347412
         },
         {
             "wb_id":3,
-            "sec_center_samples":7891,
+            "sec_id":2,
+            "sec_start_samples":7841.0,
+            "sec_end_samples":7941.0,
             "stride_length_m":0.6794912029
         },
         {
             "wb_id":3,
-            "sec_center_samples":7991,
+            "sec_id":3,
+            "sec_start_samples":7941.0,
+            "sec_end_samples":8041.0,
             "stride_length_m":0.7426954962
         },
         {
             "wb_id":3,
-            "sec_center_samples":8091,
+            "sec_id":4,
+            "sec_start_samples":8041.0,
+            "sec_end_samples":8141.0,
             "stride_length_m":0.679976023
         },
         {
             "wb_id":3,
-            "sec_center_samples":8191,
+            "sec_id":5,
+            "sec_start_samples":8141.0,
+            "sec_end_samples":8241.0,
             "stride_length_m":0.7490664361
         },
         {
             "wb_id":3,
-            "sec_center_samples":8291,
+            "sec_id":6,
+            "sec_start_samples":8241.0,
+            "sec_end_samples":8341.0,
             "stride_length_m":0.9385697505
         },
         {
             "wb_id":3,
-            "sec_center_samples":8391,
+            "sec_id":7,
+            "sec_start_samples":8341.0,
+            "sec_end_samples":8441.0,
             "stride_length_m":1.0359799502
         },
         {
             "wb_id":3,
-            "sec_center_samples":8491,
+            "sec_id":8,
+            "sec_start_samples":8441.0,
+            "sec_end_samples":8541.0,
             "stride_length_m":1.0691693696
         },
         {
             "wb_id":3,
-            "sec_center_samples":8591,
+            "sec_id":9,
+            "sec_start_samples":8541.0,
+            "sec_end_samples":8641.0,
             "stride_length_m":0.9500883349
         },
         {
             "wb_id":4,
-            "sec_center_samples":9501,
+            "sec_id":0,
+            "sec_start_samples":9451.0,
+            "sec_end_samples":9551.0,
             "stride_length_m":1.1707805053
         },
         {
             "wb_id":4,
-            "sec_center_samples":9601,
+            "sec_id":1,
+            "sec_start_samples":9551.0,
+            "sec_end_samples":9651.0,
             "stride_length_m":1.2081135573
         },
         {
             "wb_id":4,
-            "sec_center_samples":9701,
+            "sec_id":2,
+            "sec_start_samples":9651.0,
+            "sec_end_samples":9751.0,
             "stride_length_m":1.1707805053
         },
         {
             "wb_id":4,
-            "sec_center_samples":9801,
+            "sec_id":3,
+            "sec_start_samples":9751.0,
+            "sec_end_samples":9851.0,
             "stride_length_m":1.1160697256
         },
         {
             "wb_id":4,
-            "sec_center_samples":9901,
+            "sec_id":4,
+            "sec_start_samples":9851.0,
+            "sec_end_samples":9951.0,
             "stride_length_m":1.1160697256
         },
         {
             "wb_id":5,
-            "sec_center_samples":12039,
+            "sec_id":0,
+            "sec_start_samples":11989.0,
+            "sec_end_samples":12089.0,
             "stride_length_m":1.3337817002
         },
         {
             "wb_id":5,
-            "sec_center_samples":12139,
+            "sec_id":1,
+            "sec_start_samples":12089.0,
+            "sec_end_samples":12189.0,
             "stride_length_m":1.2490704261
         },
         {
             "wb_id":5,
-            "sec_center_samples":12239,
+            "sec_id":2,
+            "sec_start_samples":12189.0,
+            "sec_end_samples":12289.0,
             "stride_length_m":1.3023990321
         },
         {
             "wb_id":5,
-            "sec_center_samples":12339,
+            "sec_id":3,
+            "sec_start_samples":12289.0,
+            "sec_end_samples":12389.0,
             "stride_length_m":1.2228958372
         },
         {
             "wb_id":5,
-            "sec_center_samples":12439,
+            "sec_id":4,
+            "sec_start_samples":12389.0,
+            "sec_end_samples":12489.0,
             "stride_length_m":1.2228958372
         },
         {
             "wb_id":5,
-            "sec_center_samples":12539,
+            "sec_id":5,
+            "sec_start_samples":12489.0,
+            "sec_end_samples":12589.0,
             "stride_length_m":1.2228958372
         }
     ]

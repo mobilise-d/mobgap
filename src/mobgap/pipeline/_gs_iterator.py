@@ -21,7 +21,10 @@ from tpcp import cf
 from tpcp.misc import BaseTypedIterator, TypedIteratorResultTuple, custom_hash, set_defaults
 from tpcp.misc._typed_iterator import _NotSet
 
+from mobgap.utils.per_second import SEC_BOUND_COLS, _empty_sec_df
+
 _setup_snapshot = ContextVar("gs_iterator_setup_snapshot", default=None)
+_empty_outer_id_col: ContextVar[Optional[str]] = ContextVar("gs_iterator_empty_outer_id_col", default=None)
 
 
 class Region(NamedTuple):
@@ -157,14 +160,19 @@ class FullPipelinePerGsResult:
         The dataframe has at least columns called ``start`` and ``end``.
         The values of these columns are expected to be samples relative to the start of the gait-sequence.
     cadence_per_sec
-        The cadence values within each gait-sequence.
-        This dataframe has no further requirements relevant for the iterator.
+        The cadence values within each gait-sequence, indexed by zero-based ``sec_id`` with ``sec_start_samples``,
+        ``sec_end_samples``, and ``cadence_spm`` columns.
+        With ``default_aggregation``, ``sec_start_samples`` and ``sec_end_samples`` are shifted to be relative to
+        the start of the recording (including any refined-region offset) while ``sec_id`` is preserved.
+        With ``default_aggregation_rel_to_gs``, bounds are left unmodified.
     stride_length_per_sec
-        The stride length values within each gait-sequence.
-        This dataframe has no further requirements relevant for the iterator.
+        The stride length values within each gait-sequence, indexed by zero-based ``sec_id`` with
+        ``sec_start_samples``, ``sec_end_samples``, and ``stride_length_m`` columns.
+        Offset behavior matches ``cadence_per_sec``.
     walking_speed_per_sec
-        The gait speed values within each gait-sequence.
-        This dataframe has no further requirements relevant for the iterator.
+        The walking speed values within each gait-sequence, indexed by zero-based ``sec_id`` with
+        ``sec_start_samples``, ``sec_end_samples``, and ``walking_speed_mps`` columns.
+        Offset behavior matches ``cadence_per_sec``.
     reorientation
         One row containing the opaque ``orientation`` correction value and ``correction_applied`` flag
         for the full gait sequence. These values do not contain signal data.
@@ -198,11 +206,37 @@ def _validate_iter_type(iter_type: str, parent_region: Optional[Region]) -> None
         raise RuntimeError("Sub-iteration without parent region.")
 
 
+def _build_empty_aggregated_df(
+    empty_df: pd.DataFrame,
+    values: list["GsIterator.IteratorResult[Any]"],
+) -> pd.DataFrame:
+    outer_names = (
+        _build_id_cols(values[0].input.region, values[0].iteration_context.get("parent_region", None))
+        if values
+        else [_empty_outer_id_col.get() or "gs_id"]
+    )
+    outer_levels = [pd.Index([], dtype="int64", name=name) for name in outer_names]
+    inner_levels = (
+        [empty_df.index.get_level_values(i)[:0] for i in range(empty_df.index.nlevels)]
+        if isinstance(empty_df.index, pd.MultiIndex)
+        else [empty_df.index[:0]]
+    )
+    empty_index = pd.MultiIndex.from_arrays(
+        [*outer_levels, *inner_levels],
+        names=[*outer_names, *empty_df.index.names],
+    )
+    return pd.DataFrame(
+        {col: pd.Series(dtype=dtype) for col, dtype in empty_df.dtypes.items()},
+        index=empty_index,
+    )
+
+
 def create_aggregate_df(
     result_name: str,
     fix_offset_cols: Sequence[str] = ("start", "end"),
     *,
     fix_offset_index: bool = False,
+    empty_df: Optional[pd.DataFrame] = None,
     _null_value: _NotSet = BaseTypedIterator.NULL_VALUE,
 ) -> Callable[[list["GsIterator.IteratorResult[Any]"]], T][pd.DataFrame]:
     """Create an aggregator for the GS iterator that aggregates dataframe results into a single dataframe.
@@ -221,6 +255,10 @@ def create_aggregate_df(
     fix_offset_index
         If True, the index of the dataframes will be adapted to be relative to the start of the recording.
         This only makes sense, if the index represents sample values relative to the start of the gs.
+    empty_df
+        Optional template DataFrame describing the single-sequence columns, dtypes, and inner index level(s) to use
+        when no non-null results were produced. When provided, an empty DataFrame with the outer region ID level(s)
+        prepended to ``empty_df.index`` is returned instead of a bare ``pd.DataFrame()``.
     _null_value
         A fixed value that should indicate that no results were produced.
         You don't need to change this, unless you are doing very advanced stuff.
@@ -239,6 +277,8 @@ def create_aggregate_df(
             values, result_name, _null_value
         )
         if len(non_null_results) == 0:
+            if empty_df is not None:
+                return _build_empty_aggregated_df(empty_df, values)
             # Note: We don't have a way to properly know the names of the index cols or the cols themselve here...
             return pd.DataFrame()
 
@@ -329,9 +369,19 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         This datatype provides the following attributes:
 
         - ``ic_list`` (pd.DataFrame with a column called ``ic``): The initial contacts for each gait-sequence.
-        - ``cad_per_sec`` (pd.DataFrame): The cadence values within each gait-sequence.
-        - ``stride_length`` (pd.DataFrame): The stride length values within each gait-sequence.
-        - ``gait_speed`` (pd.DataFrame): The gait speed values within each gait-sequence.
+        - ``turn_list`` (pd.DataFrame with ``start``, ``end``, ``center``): The detected turns for each gait-sequence.
+        - ``cadence_per_sec`` (pd.DataFrame indexed by ``sec_id`` with ``sec_start_samples``, ``sec_end_samples``,
+          and ``cadence_spm``): The cadence values within each gait-sequence.
+        - ``stride_length_per_sec`` (pd.DataFrame indexed by ``sec_id`` with ``sec_start_samples``,
+          ``sec_end_samples``, and ``stride_length_m``): The stride length values within each gait-sequence.
+        - ``walking_speed_per_sec`` (pd.DataFrame indexed by ``sec_id`` with ``sec_start_samples``,
+          ``sec_end_samples``, and ``walking_speed_mps``): The walking speed values within each gait-sequence.
+
+        When an iteration is empty or a per-second field is unset across all iterations, the predefined per-second
+        aggregations return typed empty DataFrames with ``sec_id``, ``sec_start_samples``, ``sec_end_samples``, and
+        the respective metric column so they can still be passed to
+        :func:`~mobgap.utils.per_second.combine_sec_parameters`. Custom aggregations created with
+        :func:`create_aggregate_df` return a bare ``pd.DataFrame()`` unless ``empty_df`` is provided.
     DefaultAggregators
         (Class attribute) Class that holds some aggregator functions that can be used to create custom aggregations.
     IteratorResult
@@ -390,8 +440,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             aggregate all results so that the time values in the final outputs are relative to the start of the
             recording.
         default_aggregation_rel_to_gs
-            Same as ``default_aggregation``, but the time values in the final outputs are relative to the start of the
-            respective gait-sequence (i.e. no modification of the time values is done).
+            Same as ``default_aggregation``, but the time values in the final outputs are left unmodified
+            (relative to the iterated gait sequence, or relative to the refined subregion when subiteration is used).
 
         """
 
@@ -402,14 +452,23 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                     [
                         ("ic_list", create_aggregate_df("ic_list", ["ic"])),
                         ("turn_list", create_aggregate_df("turn_list", ["start", "end", "center"])),
-                        ("cadence_per_sec", create_aggregate_df("cadence_per_sec", [], fix_offset_index=True)),
+                        (
+                            "cadence_per_sec",
+                            create_aggregate_df(
+                                "cadence_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["cadence_spm"])
+                            ),
+                        ),
                         (
                             "stride_length_per_sec",
-                            create_aggregate_df("stride_length_per_sec", [], fix_offset_index=True),
+                            create_aggregate_df(
+                                "stride_length_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["stride_length_m"])
+                            ),
                         ),
                         (
                             "walking_speed_per_sec",
-                            create_aggregate_df("walking_speed_per_sec", [], fix_offset_index=True),
+                            create_aggregate_df(
+                                "walking_speed_per_sec", SEC_BOUND_COLS, empty_df=_empty_sec_df(["walking_speed_mps"])
+                            ),
                         ),
                         ("reorientation", _aggregate_reorientation_corrections),
                         (
@@ -427,9 +486,22 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                     [
                         ("ic_list", create_aggregate_df("ic_list", [])),
                         ("turn_list", create_aggregate_df("turn_list", [])),
-                        ("cadence_per_sec", create_aggregate_df("cadence_per_sec", [])),
-                        ("stride_length_per_sec", create_aggregate_df("stride_length", [])),
-                        ("walking_speed_per_sec", create_aggregate_df("gait_speed", [])),
+                        (
+                            "cadence_per_sec",
+                            create_aggregate_df("cadence_per_sec", [], empty_df=_empty_sec_df(["cadence_spm"])),
+                        ),
+                        (
+                            "stride_length_per_sec",
+                            create_aggregate_df(
+                                "stride_length_per_sec", [], empty_df=_empty_sec_df(["stride_length_m"])
+                            ),
+                        ),
+                        (
+                            "walking_speed_per_sec",
+                            create_aggregate_df(
+                                "walking_speed_per_sec", [], empty_df=_empty_sec_df(["walking_speed_mps"])
+                            ),
+                        ),
                         ("reorientation", _aggregate_reorientation_corrections),
                     ]
                 ),
@@ -507,7 +579,15 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             iteration.
 
         """
-        yield from self._iterate(iter_gs(data, region_list))
+        self._main_region_id_col = _infer_id_col(region_list)
+        yield from self._iterate(iter_gs(data, region_list, id_col=self._main_region_id_col))
+
+    def _agg_result(self, raw_results: list[IteratorResult]) -> tuple[dict[str, Any], dict[str, Any]]:
+        token = _empty_outer_id_col.set(getattr(self, "_main_region_id_col", None))
+        try:
+            return super()._agg_result(raw_results)
+        finally:
+            _empty_outer_id_col.reset(token)
 
     def iterate_subregions(
         self, sub_region_list: pd.DataFrame, *, data: Optional[pd.DataFrame] = None

@@ -30,6 +30,7 @@ from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
 from mobgap.utils.intervals import map_intervals_to_regions
+from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
 from mobgap.wba import StrideSelection, WbAssembly
@@ -278,34 +279,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
         self.gs_list_ = self._get_gs_list_with_reorientation(results.reorientation)
 
-        self.raw_per_sec_parameters_ = pd.concat(
-            [
-                results.cadence_per_sec,
-                results.stride_length_per_sec,
-                results.walking_speed_per_sec,
-            ],
-            axis=1,
-        )
-
-        if self.raw_per_sec_parameters_.empty:
-            expected_results = [
-                calc
-                for calc, available in [
-                    ("cadence_per_sec", self.cadence_calculation),
-                    ("stride_length_per_sec", self.stride_length_calculation),
-                    ("walking_speed_per_sec", self.walking_speed_calculation),
-                ]
-                if available
-            ]
-            index_names = ["gs_id", "r_gs_id", "sec_center_samples"]
-            self.raw_per_sec_parameters_ = pd.DataFrame(columns=[*expected_results, *index_names]).set_index(
-                index_names
-            )
-
-        self.raw_per_sec_parameters_ = self.raw_per_sec_parameters_.reset_index(
-            "r_gs_id",
-            drop=True,
-        )
+        self.raw_per_sec_parameters_ = self._combine_per_sec_results(results)
 
         if (ic_list := results.ic_list).empty:
             index_names = ["gs_id", "step_id"]
@@ -536,6 +510,23 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
         return gs_iterator
 
+    def _combine_per_sec_results(self, results: FullPipelinePerGsResult) -> pd.DataFrame:
+        enabled_per_sec = [
+            (metric_col, getattr(results, attr_name))
+            for attr_name, metric_col, calculator in [
+                ("cadence_per_sec", "cadence_spm", self.cadence_calculation),
+                ("stride_length_per_sec", "stride_length_m", self.stride_length_calculation),
+                ("walking_speed_per_sec", "walking_speed_mps", self.walking_speed_calculation),
+            ]
+            if calculator is not None
+        ]
+        per_sec_frames = [frame for _, frame in enabled_per_sec]
+
+        if not per_sec_frames or all(frame.empty for frame in per_sec_frames):
+            expected_metric_cols = [metric_col for metric_col, _ in enabled_per_sec]
+            return _empty_sec_df(expected_metric_cols, index_names=("gs_id", "sec_id"))
+        return combine_sec_parameters(*per_sec_frames).reset_index("r_gs_id", drop=True)
+
     def _sec_to_stride(
         self, sec_level_paras: pd.DataFrame, lr_ic_list: pd.DataFrame, sampling_rate_hz: float
     ) -> pd.DataFrame:
@@ -554,11 +545,11 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 sec_level_paras,
                 "gs_id",
                 group_keys=False,
-            ).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
+            ).apply(naive_sec_paras_to_regions)
         except MultiGroupByPrimaryDfEmptyError:
             # If the stride_list is empty, we cannot create a multi-groupby
-            # We still return an empty dataframe with the correct index
-            stride_list = stride_list.reindex(columns=[*stride_list.columns, *sec_level_paras.columns])
+            # We still return an empty dataframe with the correct metric columns
+            stride_list = naive_sec_paras_to_regions(stride_list, sec_level_paras)
         return stride_list
 
     def _aggregate_per_wb(self, per_stride_parameters: pd.DataFrame, wb_meta_parameters: pd.DataFrame) -> pd.DataFrame:

@@ -309,20 +309,19 @@ results.ic_list
 # Note, that we remove the ``r_gs_id`` index, as we don't need it anymore and each normal ``gs`` is mapped to a single
 # refined ``gs`` anyway.
 # In case we would have multiple refined ``gs`` per normal ``gs``, we might need to keep the ``r_gs_id`` index around.
-combined_results = pd.concat(
-    [
-        results.cadence_per_sec,
-        results.stride_length_per_sec,
-        results.walking_speed_per_sec,
-    ],
-    axis=1,
+from mobgap.utils.per_second import combine_sec_parameters
+
+combined_results = combine_sec_parameters(
+    results.cadence_per_sec,
+    results.stride_length_per_sec,
+    results.walking_speed_per_sec,
 ).reset_index("r_gs_id", drop=True)
 combined_results
 
 # %%
 # Using the combined results, we want to define walking bouts.
 # As walking bouts in the context of Mobilise-D are defined based on strides, we need to turn the ICs into strides and
-# the per-second values into per-stride values by using interpolation.
+# map the per-second values onto each half-open stride interval.
 # We also calculate the stride duration here.
 from mobgap.laterality import strides_list_from_ic_lr_list
 
@@ -340,8 +339,10 @@ stride_list
 # contacts were not detected, or the participant was not walking for a short moment.
 # The stride list will be filtered later as part of the WB assembly.
 #
-# For now, we are using linear interpolation to map the per-second cadence values to per-stride values and derive
-# approximated stride parameters.
+# For now, we treat each per-second cadence, stride-length, and walking-speed value as constant over its
+# half-open sample interval ``[sec_start_samples, sec_end_samples)`` and compute the overlap-weighted mean across each
+# stride interval (separate from the linear gap-filling performed internally when estimating per-second values).
+# Any positive overlap with a missing (NaN) second marks that metric as NaN for the stride.
 from mobgap.utils.df_operations import create_multi_groupby
 
 stride_list_with_approx_paras = create_multi_groupby(
@@ -349,7 +350,7 @@ stride_list_with_approx_paras = create_multi_groupby(
     combined_results,
     "gs_id",
     group_keys=False,
-).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
+).apply(naive_sec_paras_to_regions)
 
 stride_list_with_approx_paras
 # %%
@@ -486,7 +487,11 @@ pipeline.safe_run(long_trial)
 # The results are stored in the pipeline object.
 # And basically all the individual results that are shown above are also available in the pipeline object.
 #
-# For example the per stride parameters:
+# For example the per-second parameters:
+pipeline.raw_per_sec_parameters_
+
+# %%
+# The per-stride parameters:
 pipeline.raw_per_stride_parameters_
 
 # %%

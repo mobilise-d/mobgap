@@ -2,8 +2,16 @@
     "schema":{
         "fields":[
             {
-                "name":"sec_center_samples",
+                "name":"sec_id",
                 "type":"integer"
+            },
+            {
+                "name":"sec_start_samples",
+                "type":"number"
+            },
+            {
+                "name":"sec_end_samples",
+                "type":"number"
             },
             {
                 "name":"cadence_spm",
@@ -11,29 +19,39 @@
             }
         ],
         "primaryKey":[
-            "sec_center_samples"
+            "sec_id"
         ],
         "pandas_version":"1.4.0"
     },
     "data":[
         {
-            "sec_center_samples":50,
+            "sec_id":0,
+            "sec_start_samples":0.0,
+            "sec_end_samples":100.0,
             "cadence_spm":101.6949152542
         },
         {
-            "sec_center_samples":150,
+            "sec_id":1,
+            "sec_start_samples":100.0,
+            "sec_end_samples":200.0,
             "cadence_spm":106.1946902655
         },
         {
-            "sec_center_samples":250,
+            "sec_id":2,
+            "sec_start_samples":200.0,
+            "sec_end_samples":300.0,
             "cadence_spm":104.347826087
         },
         {
-            "sec_center_samples":350,
+            "sec_id":3,
+            "sec_start_samples":300.0,
+            "sec_end_samples":400.0,
             "cadence_spm":97.5609756098
         },
         {
-            "sec_center_samples":450,
+            "sec_id":4,
+            "sec_start_samples":400.0,
+            "sec_end_samples":500.0,
             "cadence_spm":95.2380952381
         }
     ]
