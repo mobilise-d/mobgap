@@ -383,12 +383,9 @@ nested_iterator.results_.events
 # -----------------------------------------------
 # In some cases, you might want to iterate over a single sub-region of the gait sequence.
 # While you could use the ``iterate_subregions`` method, this is a bit cumbersome and makes the code harder to read.
-# For this we provide the ``with_subregion`` and the ``subregion`` method, where the latter is syntactic sugar for the
-# former.
-# Both methods simply return the same output that you would get per iteration, but simply once.
-# Below a short example on how this works.
-# We start with the ``subregion`` version, as this is actually the recommended way to use it, as we think it is easier
-# to read, even though it might be a bit surprising that Python allows this.
+# Use ``subregion`` to keep the child active while processing its descendants.
+# The shorter ``with_subregion`` call restores the parent before returning.
+# Both work here because we only process the child itself.
 #
 # We are going to reuse most of the setup from the previous example.
 flat_nested_iterator = GsIterator[CustomNestedResults](
@@ -455,15 +452,31 @@ flat_nested_iterator.results_.n_samples
 flat_nested_iterator.results_.events
 
 # %%
-# Nested Iterations - under the Hood
-# ----------------------------------
-# These nested iterators a re a little bit black magic...
-# If you are working with them, it might be nice to have some understanding of what is going on.
-#
-# When a new item is yielded during iteration (in the outer or the inner), the iterator will create a new instance of
-# result object and will internally store this object together with some metadata.
-# This metadata includes an indicator, if we are in the parent or sub-iteration scope and in case of the subscope it
-# contains the parent GS we are iterating.
+# Nesting a refined sequence inside a group
+# -----------------------------------------
+# The Mobilise-D pipeline processes groups, then individual gait sequences,
+# then refined sequences. Each start is relative to its immediate parent.
+# Here the first event in the recording is at sample 10 + 3 + 2 + 1 = 16.
+groups = pd.DataFrame({"start": [10], "end": [80]}).rename_axis("gs_group_id")
+sequences = pd.DataFrame({"start": [3, 35], "end": [30, 65]}).rename_axis(
+    "gs_id"
+)
+refined = pd.DataFrame({"start": [2], "end": [20]}).rename_axis("r_gs_id")
+
+group_iterator = GsIterator()
+for _ in group_iterator.iterate(long_trial.data_ss, groups):
+    for _ in group_iterator.iterate_subregions(sequences):
+        with group_iterator.subregion(refined) as (_, result):
+            result.ic_list = pd.DataFrame({"ic": [1]}).rename_axis("step_id")
+
+group_iterator.results_.ic_list
+
+# %%
+# Nested iterations under the hood
+# --------------------------------
+# Each raw result stores its input, result object and iteration context.
+# For subregions, ``parent_region`` is the immediate parent and
+# ``parent_regions`` contains all ancestors in order from the outermost inwards.
 #
 # We can see the stored information by inspecting ``raw_results_``.
 # We will do that for the nested iterator we used before.

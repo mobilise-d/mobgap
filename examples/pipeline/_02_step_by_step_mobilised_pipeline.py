@@ -26,83 +26,95 @@ For more information about the individual steps, please refer to the respective 
 # We load example data from the lab dataset, and we will use a single long trial from an "MS" participant for
 # this example.
 #
-# Note, that we directly convert it into the body frame, as basically all algorithms require the body frame
-# data (and all others support it).
-# We can do that, because we know that the data is already well aligned with the sensor frame conventions.
-# If this would not be the case, the data would need to be rotated/aligned before running through the
-# pipeline. Only use per-gait-sequence reorientation when the orientation can change within a recording and when the
-# gait sequence detector can handle the uncorrected sensor-frame data.
-#
-# In the "real" pipeline, the conversion from sensor to body frame either runs at the start or waits until after gait
-# sequence detection, depending on whether ``per_gs_reorientation`` is set.
-# This changes which GSD algorithms you can use, because some require body-frame input and others work on sensor-frame
-# data. Below we run without reorientation and show the reorientation interface briefly in Step 1.5.
 import pandas as pd
 from mobgap.data import LabExampleDataset
 from mobgap.utils.conversions import to_body_frame
-from mobgap.utils.interpolation import naive_sec_paras_to_regions
 
 lab_example_data = LabExampleDataset(reference_system="INDIP")
 long_trial = lab_example_data.get_subset(
     cohort="MS", participant_id="001", test="Test11", trial="Trial1"
 )
-imu_data = to_body_frame(long_trial.data_ss)
 sampling_rate_hz = long_trial.sampling_rate_hz
 participant_metadata = long_trial.participant_metadata
 
 # %%
-# Step 1: Gait Sequence Detection
-# -------------------------------
-from mobgap.gait_sequences import GsdIluz
+# Step 1: Detect gait sequences
+# -----------------------------
+# The sensor in this trial was aligned, so we can convert the recording
+# to the body frame and use ``GsdIluz``. Set ``use_reorientation=True`` to
+# try the optional correction below. In that case we keep the sensor frame
+# and use a detector that accepts it. Here we know the sensor's z axis
+# lies along the anterior-posterior axis, but allow either direction.
+from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity
+from mobgap.re_orientation import ReorientationMethodDM
 
-gsd = GsdIluz()
-gsd.detect(imu_data, sampling_rate_hz=sampling_rate_hz)
+use_reorientation = False
+if use_reorientation:
+    imu_data = long_trial.data_ss
+    gsd = GsdIluzAdaptiveGravity(
+        expected_pa_axis="z", pa_peak_aggregation="max"
+    )
+    reorientation = ReorientationMethodDM(correction_mode="full")
+else:
+    imu_data = to_body_frame(long_trial.data_ss)
+    gsd = GsdIluz()
+    reorientation = None
 
+gsd.detect(imu_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata)
 gait_sequences = gsd.gs_list_
 gait_sequences
 
 # %%
-# Starting from here, all the processing will happen per gait sequence.
-# We will go through the steps just for a single gait sequence first and later put everything in a loop.
-first_gait_sequence = gait_sequences.iloc[0]
-first_gait_sequence_data = imu_data.iloc[
-    first_gait_sequence.start : first_gait_sequence.end
-]
+# Group nearby sequences for preprocessing
+# ----------------------------------------
+# We assume the mounting stays fixed across gaps of up to 10 seconds.
+# Merge the intervals to get the signal windows for preprocessing, then
+# look up the group of each original detection. A group includes the samples
+# in the gaps, so a walking bout can span two sequences in the same signal.
+from mobgap.utils.conversions import as_samples
+from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
+
+gs_group_max_gap_s = 10
+group_bounds = merge_intervals(
+    gait_sequences[["start", "end"]].to_numpy(),
+    gap_size=as_samples(gs_group_max_gap_s, sampling_rate_hz),
+)
+gs_groups = pd.DataFrame(group_bounds, columns=["start", "end"]).rename_axis(
+    "gs_group_id"
+)
+group_ids = map_intervals_to_regions(gait_sequences, gs_groups)
+members = gait_sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
+gs_groups
 
 # %%
-# Step 1.5: Reorientation Correction Interface (Optional)
-# -------------------------------------------------------
-# When a pipeline uses a gait sequence detector that accepts sensor-frame data, it can run per-gait-sequence
-# reorientation before extracting gait parameters.
-#
-# Here we pass raw sensor-frame data into :class:`~mobgap.re_orientation.ReorientationMethodDM` and inspect
-# ``corrected_data_``, which returns body-frame columns (``acc_is``, ``acc_ml``, ``acc_pa``). Because this lab sensor
-# is already aligned, the values stay unchanged; the rest of this walkthrough continues with the body-frame data
-# detected by ``GsdIluz``. For a full walkthrough of misorientation handling and mode choice, see
-# :ref:`Reorientation Method DM <reorientation_method_dm>`.
-#
-# .. note:: A reorientation algorithm takes sensor-frame gait-sequence data and returns body-frame data.
-#           Because it runs after gait sequence detection, enable it only when mounting orientation cannot be resolved
-#           from protocol records and every step before it supports sensor-frame input.
-#           The standard ``GsdIluz`` requires aligned body-frame data. To enable per-GS reorientation in the healthy
-#           pipeline, use :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` with the known PA sensor axis passed via
-#           ``expected_pa_axis``. Pair ``pa_peak_aggregation="max"`` with
-#           ``ReorientationMethodDM(correction_mode="full")`` when the PA direction may be reversed.
-from mobgap.re_orientation import ReorientationMethodDM
+# First step within a group: optional reorientation
+# -------------------------------------------------
+# Estimate one correction on the entire group and apply it before slicing
+# individual sequences. Walking bout assembly allows breaks of up to
+# 3 seconds by default, so a bout can span several gait sequences. Since
+# the grouping threshold is longer (10 seconds), the whole bout normally
+# falls within one group. We can then extract a single continuous signal
+# with consistent body axes for secondary outcomes.
+# See :ref:`Reorientation Method DM <reorientation_method_dm>` for guidance
+# on when to enable correction and how to choose the mode.
+first_group = gs_groups.iloc[0]
+group_data = imu_data.iloc[first_group.start : first_group.end]
+if reorientation is not None:
+    group_data = (
+        reorientation.reset()
+        .detect_correct(group_data, sampling_rate_hz=sampling_rate_hz)
+        .corrected_data_
+    )
 
-first_gait_sequence_sensor_data = long_trial.data_ss.iloc[
-    first_gait_sequence.start : first_gait_sequence.end
+# %%
+# For the next steps we use only the first original sequence. Its bounds
+# are recording-relative, so subtract the group's start before slicing.
+first_gait_sequence = gait_sequences.iloc[0]
+first_gait_sequence_data = group_data.iloc[
+    first_gait_sequence.start - first_group.start : first_gait_sequence.end
+    - first_group.start
 ]
-reorient = ReorientationMethodDM()
-reorient.detect_correct(
-    first_gait_sequence_sensor_data, sampling_rate_hz=sampling_rate_hz
-)
-
-# A real per-gait-sequence reorientation pipeline would use this corrected body-frame data for all downstream
-# processing.
-example_reoriented_gs_data = reorient.corrected_data_
-example_reoriented_gs_data.head()
-
+first_gait_sequence_data.head()
 
 # %%
 # Step 2: Initial Contact Detection
@@ -224,16 +236,34 @@ turn_list
 #
 # Actual Pipeline
 # ---------------
-# We first define all the algorithms we want to use.
+# To run the full example from here, start with a single recording
+# (``long_trial``) and set ``use_reorientation`` to ``True`` or ``False``.
+import pandas as pd
+
 from mobgap.cadence import CadFromIc
-from mobgap.gait_sequences import GsdIluz
+from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity
 from mobgap.initial_contacts import IcdShinImproved, refine_gs
 from mobgap.laterality import LrcUllrich
+from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.stride_length import SlZijlstra
 from mobgap.turning import TdElGohary
+from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
 from mobgap.walking_speed import WsNaive
 
-gsd = GsdIluz()
+sampling_rate_hz = long_trial.sampling_rate_hz
+participant_metadata = long_trial.participant_metadata
+if use_reorientation:
+    imu_data = long_trial.data_ss
+    gsd = GsdIluzAdaptiveGravity(
+        expected_pa_axis="z", pa_peak_aggregation="max"
+    )
+    reorientation = ReorientationMethodDM(correction_mode="full")
+else:
+    imu_data = to_body_frame(long_trial.data_ss)
+    gsd = GsdIluz()
+    reorientation = None
+
 icd = IcdShinImproved()
 lrc = LrcUllrich()
 cad = CadFromIc()
@@ -242,60 +272,80 @@ speed = WsNaive()
 turn = TdElGohary()
 
 # %%
-# Then we calculate the gait sequences as before.
-#
-# Note that some of the algorithms might need the participant metadata.
-# Hence, we pass it as keyword argument to all the algorithms.
+# Detect gait sequences and group them for preprocessing.
 gsd.detect(imu_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata)
 gait_sequences = gsd.gs_list_
+gs_group_max_gap_s = 10
+group_bounds = merge_intervals(
+    gait_sequences[["start", "end"]].to_numpy(),
+    gap_size=as_samples(gs_group_max_gap_s, sampling_rate_hz),
+)
+gs_groups = pd.DataFrame(group_bounds, columns=["start", "end"]).rename_axis(
+    "gs_group_id"
+)
+group_ids = map_intervals_to_regions(gait_sequences, gs_groups)
+members = gait_sequences.assign(gs_group_id=group_ids).groupby("gs_group_id")
 
 # %%
-# Then we use a nested iterator to go through all the gait sequences and process them.
-# To learn more about this iterator,
-# check out the example about the :ref:`Gait Sequence Iterator <gs_iterator_example>`.
-# Note, that we use the special ``r`` object to store the results of each step and the ``subregion`` method to
-# elegantly handle the refined gait sequence.
+# The outer loop prepares each group once.
+# The inner loop takes the original sequence boundaries
+# relative to the group and slices the prepared signal. The
+# :ref:`Gait Sequence Iterator <gs_iterator_example>` adds the offsets back
+# when it combines the results.
 from mobgap.pipeline import GsIterator
 
 gs_iterator = GsIterator()
 
-for (_, gs_data), r in gs_iterator.iterate(imu_data, gait_sequences):
-    icd = icd.reset().detect(
-        gs_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata
-    )
-    lrc = lrc.reset().predict(
-        gs_data, icd.ic_list_, sampling_rate_hz=sampling_rate_hz
-    )
-    r.ic_list = lrc.ic_lr_list_
-    turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
-    r.turn_list = turn.turn_list_
+for (group, group_data), _ in gs_iterator.iterate(imu_data, gs_groups):
+    prepared = group_data
+    if reorientation is not None:
+        prepared = (
+            reorientation.reset()
+            .detect_correct(group_data, sampling_rate_hz=sampling_rate_hz)
+            .corrected_data_
+        )
 
-    refined_gs, refined_ic_list = refine_gs(r.ic_list)
+    sequences = members.get_group(group.id).copy()
+    sequences[["start", "end"]] -= group.start
+    for (_, gs_data), r in gs_iterator.iterate_subregions(
+        sequences, data=prepared
+    ):
+        icd = icd.reset().detect(
+            gs_data, sampling_rate_hz=sampling_rate_hz, **participant_metadata
+        )
+        lrc = lrc.reset().predict(
+            gs_data, icd.ic_list_, sampling_rate_hz=sampling_rate_hz
+        )
+        r.ic_list = lrc.ic_lr_list_
+        turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
+        r.turn_list = turn.turn_list_
 
-    with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
-        cad = cad.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.cadence_per_sec = cad.cadence_per_sec_
-        sl = sl.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.stride_length_per_sec = sl.stride_length_per_sec_
-        speed = speed.reset().calculate(
-            refined_gs_data,
-            initial_contacts=refined_ic_list,
-            cadence_per_sec=cad.cadence_per_sec_,
-            stride_length_per_sec=sl.stride_length_per_sec_,
-            sampling_rate_hz=sampling_rate_hz,
-            **participant_metadata,
-        )
-        rr.walking_speed_per_sec = speed.walking_speed_per_sec_
+        refined_gs, refined_ic_list = refine_gs(r.ic_list)
+
+        with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
+            cad = cad.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.cadence_per_sec = cad.cadence_per_sec_
+            sl = sl.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.stride_length_per_sec = sl.stride_length_per_sec_
+            speed = speed.reset().calculate(
+                refined_gs_data,
+                initial_contacts=refined_ic_list,
+                cadence_per_sec=cad.cadence_per_sec_,
+                stride_length_per_sec=sl.stride_length_per_sec_,
+                sampling_rate_hz=sampling_rate_hz,
+                **participant_metadata,
+            )
+            rr.walking_speed_per_sec = speed.walking_speed_per_sec_
 
 # %%
 # Now we can access all accumulated and offset-corrected results from the iterator.
@@ -306,9 +356,8 @@ results.ic_list
 # %%
 # We combine all per-sec results into one.
 #
-# Note, that we remove the ``r_gs_id`` index, as we don't need it anymore and each normal ``gs`` is mapped to a single
-# refined ``gs`` anyway.
-# In case we would have multiple refined ``gs`` per normal ``gs``, we might need to keep the ``r_gs_id`` index around.
+# Keep the group, gait sequence and refined sequence IDs alongside the
+# recording-relative sample positions.
 combined_results = pd.concat(
     [
         results.cadence_per_sec,
@@ -316,7 +365,7 @@ combined_results = pd.concat(
         results.walking_speed_per_sec,
     ],
     axis=1,
-).reset_index("r_gs_id", drop=True)
+)
 combined_results
 
 # %%
@@ -327,7 +376,7 @@ combined_results
 from mobgap.laterality import strides_list_from_ic_lr_list
 
 stride_list = (
-    results.ic_list.groupby("gs_id", group_keys=False)
+    results.ic_list.groupby(["gs_id", "gs_group_id"], group_keys=False)
     .apply(strides_list_from_ic_lr_list)
     .assign(
         stride_duration_s=lambda df_: (df_.end - df_.start) / sampling_rate_hz
@@ -343,32 +392,29 @@ stride_list
 # For now, we are using linear interpolation to map the per-second cadence values to per-stride values and derive
 # approximated stride parameters.
 from mobgap.utils.df_operations import create_multi_groupby
+from mobgap.utils.interpolation import naive_sec_paras_to_regions
 
 stride_list_with_approx_paras = create_multi_groupby(
     stride_list,
     combined_results,
-    "gs_id",
+    ["gs_id", "gs_group_id"],
     group_keys=False,
 ).apply(naive_sec_paras_to_regions, sampling_rate_hz=sampling_rate_hz)
 
 stride_list_with_approx_paras
 # %%
 # Now the final strides are regrouped into walking bouts.
-# For this we ignore which gait sequence the strides belong to, hence we remove the ``gs_id`` from the index, but keep
-# it around as column for debugging.
+# Keep the pair of IDs in ``original_gs_id`` so each stride can be traced
+# back to one row of ``pipeline.gs_list_``. Detector GS IDs are unique
+# within the recording, so we can reuse them to build the stride IDs.
 from mobgap.wba import StrideSelection, WbAssembly
 
-flat_index = pd.Index(
-    [
-        "_".join(str(e) for e in s_id)
-        for s_id in stride_list_with_approx_paras.index
-    ],
-    name="s_id",
+stride_index = stride_list_with_approx_paras.index
+stride_list_with_approx_paras.insert(
+    0, "original_gs_id", stride_index.droplevel("s_id").to_flat_index()
 )
-stride_list_with_approx_paras = (
-    stride_list_with_approx_paras.reset_index("gs_id")
-    .rename(columns={"gs_id": "original_gs_id"})
-    .set_index(flat_index)
+stride_list_with_approx_paras.index = pd.Index(
+    [f"{gs_id}_{s_id}" for _, gs_id, s_id in stride_index], name="s_id"
 )
 
 # %%
@@ -467,13 +513,14 @@ from mobgap.pipeline import GenericMobilisedPipeline
 
 pipeline = GenericMobilisedPipeline(
     gait_sequence_detection=gsd,
-    per_gs_reorientation=None,
+    per_gs_reorientation=reorientation,
+    gs_group_max_gap_s=gs_group_max_gap_s,
     initial_contact_detection=icd,
     laterality_classification=lrc,
     cadence_calculation=cad,
     stride_length_calculation=sl,
     turn_detection=turn,
-    walking_speed_calculation=ws,
+    walking_speed_calculation=speed,
     stride_selection=ss,
     wba=wba,
     dmo_thresholds=thresholds,

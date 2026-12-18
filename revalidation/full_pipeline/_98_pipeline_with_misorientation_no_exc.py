@@ -18,15 +18,15 @@ applies the simulated full-recording rotation only when a datapoint is accessed.
 The comparison contains two variants:
 
 * the default :class:`~mobgap.pipeline.MobilisedPipelineUniversal` without
-  per-GS reorientation and with the usual cohort-specific GSD choices,
+  reorientation and with the usual cohort-specific GSD choices,
 * a full-mode reorientation variant where both cohort-specific sub-pipelines
   use :class:`~mobgap.gait_sequences.GsdIonescu` and
-  :class:`~mobgap.re_orientation.ReorientationMethodDM`.
+  :class:`~mobgap.re_orientation.ReorientationMethodDM` once per gait sequence group.
 
 The default regular-walking GSD, :class:`~mobgap.gait_sequences.GsdIluz`, is
 therefore present in the default pipeline only. It is not evaluated with
 reorientation enabled because ``GsdIluz`` requires body-frame input, while
-per-GS reorientation requires the GSD step to work on the unknown sensor frame
+reorientation requires the GSD step to work on the unknown sensor frame
 before correction.
 
 Only the free-living condition is evaluated because this is the intended use

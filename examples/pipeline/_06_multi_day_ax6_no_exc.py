@@ -71,7 +71,7 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # If you expect frequent mounting errors, read the wear-time guidance
 # below before enabling this option. The commented block corrects flipped
 # or sideways mounting during walking. The adaptive detector finds gait
-# before we correct each gait sequence. We assume the sensor's z axis
+# before we correct each gait sequence group. We assume the sensor's z axis
 # still points along the anatomical PA axis in either direction.
 from mobgap.pipeline import MobilisedPipelineHealthy
 
@@ -94,7 +94,7 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
 # the body axes throughout the day. ``to_body_frame`` labels the axes assuming
 # correct mounting. The gait pipeline's optional correction only applies
-# within gait sequences and does not change the wear detector's input.
+# within gait sequence groups and does not change the wear detector's input.
 #
 # .. warning::
 #    If you expect frequent sensor misorientation, you can't rely on any
@@ -153,7 +153,7 @@ from mobgap.secondary_outcomes import (
 def calculate_bout_outcomes(gait, sampling_rate_hz):
     bouts = gait.per_wb_parameters_
     rows = []
-    for bout, signal in gait.iter_preprocessed_gs(intersections=bouts):
+    for bout, signal in gait.iter_preprocessed_gs_groups(intersections=bouts):
         strides = gait.per_stride_parameters_.loc[bout.id].copy()
         strides.loc[:, ["start", "end"]] -= bout.start
         measures = [
@@ -172,7 +172,7 @@ def calculate_bout_outcomes(gait, sampling_rate_hz):
 
 # %%
 # A turn can extend beyond the final bout boundaries. Use every raw turn
-# once, retaining its original gait sequence and turn IDs.
+# once, retaining its original group, gait sequence and turn IDs.
 def calculate_turn_outcomes(gait, sampling_rate_hz):
     turns = gait.raw_turn_list_
     # Without gait sequences the pipeline returns a table without columns.
@@ -180,7 +180,7 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
     if turns.columns.empty:
         return pd.DataFrame(
             columns=["start", "end", "duration_s", "angle_deg", "direction"],
-            index=pd.MultiIndex.from_tuples([], names=["gs_id", "turn_id"]),
+            index=turns.index,
             dtype=float,
         ).astype(
             {
@@ -190,7 +190,7 @@ def calculate_turn_outcomes(gait, sampling_rate_hz):
             }
         )
     rows = []
-    for _, signal in gait.iter_preprocessed_gs(intersections=turns):
+    for _, signal in gait.iter_preprocessed_gs_groups(intersections=turns):
         turn = TurnKinematics().calculate(
             signal, sampling_rate_hz=sampling_rate_hz
         )
@@ -446,6 +446,13 @@ weekly_primary = select_dmo_outcomes(weekly, outcome_set)
 # The full daily file includes recording duration and processing time in
 # seconds alongside wear time and the decision to include each date.
 # If fewer than three days qualify, both weekly files contain only headers.
+#
+# Each gait sequence ID is unique within a day, so we drop the redundant
+# ``gs_group_id`` when saving turns. If you enable reorientation
+# and need to trace mounting changes, omit ``droplevel`` to keep the group ID.
+# During daily processing, also save ``orientation`` and ``correction_applied``
+# from ``gait.gs_list_`` once per group. Use the date and group ID to look up
+# the correction for each turn.
 flatten_dmo_columns = partial(
     flatten_multiindex, levels=["duration_bin", "measure", "aggregation"]
 )
@@ -453,7 +460,7 @@ flatten_dmo_columns = partial(
 output = Path("results")
 output.mkdir(exist_ok=True)
 results.bouts.to_csv(output / "walking_bouts.csv")
-results.turns.to_csv(output / "turns.csv")
+results.turns.droplevel("gs_group_id").to_csv(output / "turns.csv")
 flatten_dmo_columns(results.daily).join(day_info).to_csv(output / "daily.csv")
 flatten_dmo_columns(daily_primary).to_csv(output / "daily_primary.csv")
 flatten_dmo_columns(weekly).assign(n_valid_days=len(valid_days)).to_csv(
@@ -474,14 +481,15 @@ flatten_dmo_columns(weekly_primary).to_csv(
 # applies to secondary bout measures when no bouts were detected.
 #
 # **walking_bouts.csv** has one row per walking bout. Use the date and
-# bout ID together to identify a bout.
+# bout ID together to identify a bout. Walking bout assembly assigns its
+# own IDs because a bout can include strides from several gait sequences.
 #
 # .. code-block:: text
 #
 #    date,wb_id,start,end,...,duration_s,...,walking_speed_mps,...,rms_acc_is,...
 #
 # **turns.csv** has one row per detected turn. Turn IDs restart within
-# each gait sequence, so keep all three ID columns.
+# each gait sequence, so use the date, gait sequence ID and turn ID together.
 #
 # .. code-block:: text
 #

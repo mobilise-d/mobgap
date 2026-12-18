@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **Mobilise-D pipeline result indexes now include gait sequence groups.** `gs_list_` uses
+  `(gs_group_id, gs_id)`. `raw_ic_list_`, `raw_turn_list_`, `raw_per_stride_parameters_` and the corresponding
+  `gs_iterator_.results_` tables gain a leading `gs_group_id`. `raw_per_sec_parameters_` also keeps `r_gs_id`
+  before `sec_center_samples`. The iterator's raw results now include group, sequence and refined sequence
+  entries. Use `iteration_context.get("parent_regions", ())` to identify their ancestors.
+  For standard detector outputs, recover the previous table indexes with `table.droplevel("gs_group_id")` or, for pipeline per-second
+  results, `table.droplevel(["gs_group_id", "r_gs_id"])`. For a custom detector's exact original index,
+  access `pipeline.gait_sequence_detection_.gs_list_` with intermediate retention enabled.
+  In `per_stride_parameters_`, `original_gs_id` is now a `(gs_group_id, gs_id)` tuple. Look up a stride's
+  sequence with `pipeline.gs_list_.loc[stride.original_gs_id]` or use `stride.original_gs_id[1]` to recover
+  the detector ID. The assembled `(wb_id, s_id)` index is unchanged.
+  (https://github.com/mobilise-d/mobgap/pull/312)
+
 - Detectors and pipelines no longer expose `perf_`. `Evaluation` and `EvaluationCV` retain it.
   Use tpcp’s native timing tools to measure performance. `tpcp.misc.measure_time` times a block of code,
   and `tpcp.time_action_methods` records individual action calls.
@@ -49,11 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
   by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
 
+- Nest `GsIterator.iterate_subregions()` and `subregion()` at multiple levels. DataFrame aggregation
+  keeps each ancestor ID and adds all parent offsets to recording-relative sample positions.
+  (https://github.com/mobilise-d/mobgap/pull/312)
+
 - Add `RegionIterator` and `aggregate_series` to collect per-region results in tables that preserve region IDs.
   (https://github.com/mobilise-d/mobgap/pull/277)
 
-- With per-gait-sequence reorientation enabled, `gs_list_` records `orientation` and `correction_applied`.
+- With reorientation enabled, `gs_list_` records the group's `orientation` and `correction_applied` for each sequence.
   (https://github.com/mobilise-d/mobgap/pull/277)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - `DmoAggregator` reports additional summaries for bouts up to 10 seconds
   and bouts longer than 30 and up to 60 seconds. Together with the existing 10–30 and over-60-second groups,
@@ -69,11 +87,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalized metadata shared across all rows. Pass `test_level_names=None` (now the default) to infer index level
   names from the first file's recording hierarchy.
 
-- Use `iter_preprocessed_gs()` to reuse the pipeline's body-frame signals, including any reorientation.
-  Pass `intersections` to extract bouts or turns. Each interval must fit within one gait sequence.
+- Use `iter_preprocessed_gs_groups()` to reuse the pipeline's body-frame signals, including any reorientation.
+  The pipeline groups gait sequences separated by at most `gs_group_max_gap_s` (default 10 seconds) and
+  applies any reorientation once per group. `gs_group_list_` includes the intervening samples. Initial contact
+  detection and gait parameter estimation keep the original sequence boundaries.
+  Pass `intersections` to extract bouts or turns that fit within one group.
   Retention is enabled by default. To save memory, set `retain_intermediate_results=False` to release the
   dataset reference and intermediate results after the run while keeping the output tables.
   (https://github.com/mobilise-d/mobgap/pull/268, https://github.com/mobilise-d/mobgap/pull/277)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 
 - Add an example and TVS evaluation for a potential acceleration-only full pipeline. This configuration remains
   experimental and has not been properly validated; the TVS evaluation uses full IMU recordings.
@@ -82,10 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dataset in the sensor or body frame. (https://github.com/mobilise-d/mobgap/issues/214)
 - Add `GsdIluzAdaptiveGravity` for gait sequence detection when lower-back sensor mounting may be misoriented. It
   estimates the vertical acceleration from accelerometer and gyroscope data and supports sign-independent PA peak
-  counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling per-gait-sequence automatic
+  counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling automatic
   reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
-  After filtering short sequences, it bridges gaps up to `max_gap_s` (default 3.5 seconds).
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
+  (https://github.com/mobilise-d/mobgap/pull/312)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
   `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
   `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
@@ -117,17 +139,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `assemble`, including `None` when turn detection is disabled. Add the keyword-only argument
   `raw_turn_list=None` to overrides and forward it to `super().assemble` to include turn measures in
   `wb_meta_parameters_`. (https://github.com/mobilise-d/mobgap/pull/296)
-
-- **Changed default for gait sequence detection and the healthy pipeline.** `GsdIluz` now merges gaps of up to
-  3.5 seconds after filtering short sequences, matching the Ionescu default. This simplifies downstream
-  processing and sensor reorientation by allowing one orientation correction to cover a walking bout
-  interrupted by short gaps. The new default slightly changes gait detection performance and can affect
-  gait sequence boundaries, walking bout counts and downstream gait parameters. Coordinate `max_gap_s` with
-  `MaxBreakCriteria.max_break_s` to avoid walking bouts spanning separate gait sequences.
-  To restore previous gap handling, use `GsdIluz(max_gap_s=0)` or
-  `MobilisedPipelineHealthy(gait_sequence_detection=GsdIluz(max_gap_s=0))`. For the universal pipeline, use
-  `MobilisedPipelineUniversal().set_params(pipelines__healthy__gait_sequence_detection__max_gap_s=0)`.
-  (https://github.com/mobilise-d/mobgap/pull/294, https://github.com/mobilise-d/mobgap_validation/pull/14)
 
 - Require `tpcp>=3.9.0`, switch inference-only nested algorithm/pipeline calls to `BaseTpcpObject.reset()` (keeping
   `.clone()` where parameters are modified), disable `tpcp` runtime safety checks in Sphinx-Gallery builds,

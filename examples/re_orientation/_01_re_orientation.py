@@ -89,8 +89,9 @@ example_data = LabExampleDataset(
 # If a recording-level orientation error cannot be recovered from protocol
 # information, use the reorientation method as a diagnostic tool. Apply it in
 # ``full`` mode to all detected gait sequences, or run the full pipeline with
-# reorientation enabled. Then inspect whether an unusually large number of gait
-# sequences report the same misorientation, and inspect the raw data manually.
+# reorientation enabled. Look for repeated estimates of the same misorientation
+# and inspect the raw data manually. In the pipeline, count each gait sequence
+# group once. Every sequence in a group reports the same correction.
 # Based on that combined evidence, decide whether to rotate the full recording
 # with a custom orientation matrix.
 #
@@ -115,11 +116,11 @@ example_data = LabExampleDataset(
 # the identity orientation is often much more common than any single mounting
 # error. Ignoring the ``is_up`` front-back flip reduces the risk of falsely
 # rotating a correctly mounted sensor.
-# In the current TVS-based analysis, the rough break-even point between
+# In the TVS analysis of individual reference bouts, the break-even point between
 # ``full`` and ``trust_gravity`` is around 33% total misorientation prevalence,
 # or around 7.5% prevalence for the specific ``is_up`` front-back flip that
-# ``trust_gravity`` intentionally ignores. Treat these values as prevalence
-# guidance, not universal constants.
+# ``trust_gravity`` intentionally ignores. These estimates have not been
+# verified for groups of gait sequences.
 #
 # The decision tree below summarizes those three choices: known mounting,
 # recording-level errors, and mid-recording orientation changes.
@@ -245,7 +246,7 @@ _add_decision_box(
     (
         "Not recoverable\n"
         "Diagnostic use:\n"
-        "run full mode on all GS/WBs,\n"
+        "count each group once,\n"
         "inspect repeated same errors\n"
         "and raw data, then decide."
     ),

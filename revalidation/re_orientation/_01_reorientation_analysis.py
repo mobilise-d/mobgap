@@ -5,9 +5,11 @@ Performance of the reorientation algorithm on simulated TVS misorientations
 ===========================================================================
 
 The TVS dataset does not provide recordings with known lower-back sensor
-misorientations. For this revalidation, we therefore use the INDIP reference
-walking bouts, simulate all supported rough mounting orientations, and treat the
-algorithm response as a multiclass classification problem.
+misorientations. For this revalidation, we group INDIP reference walking
+bouts separated by at most 10 seconds. Each group represents one continuous
+sensor placement, including the samples between bouts. We simulate all eight
+mounting orientations on each group and score one prediction per orientation.
+Using reference intervals keeps gait detection errors out of this comparison.
 
 We compare the full and trust-gravity variants of the
 :class:`~mobgap.re_orientation.ReorientationMethodDM` algorithm.
@@ -101,7 +103,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "main"
+__RESULT_VERSION = "t3/revert-iluz-bridging"
 loader = ValidationResultLoader(
     "re_orientation", result_path=local_data_path, version=__RESULT_VERSION
 )
@@ -164,7 +166,7 @@ cohort_order = ["HA", "CHF", "COPD", "MS", "PD", "PFF"]
 # We report two accuracy views:
 #
 # - The average per-recording accuracy. Every datapoint contributes one value.
-# - The combined accuracy over every simulated walking-bout orientation row.
+# - The combined accuracy over every group and simulated orientation.
 #
 # The confusion matrices use the combined predictions.
 from functools import partial
@@ -476,7 +478,7 @@ fig.show()
 # Laboratory Comparison
 # ---------------------
 # Every datapoint below is one lab trial. The simulated orientation rows are
-# created within every reference walking bout of that trial.
+# created for every reference group of that trial.
 fig, ax = plt.subplots()
 sns.boxplot(data=lab_results, x="algo_with_version", y="accuracy", ax=ax)
 plt.xticks(rotation=45, ha="right")
@@ -551,7 +553,7 @@ fig.show()
 # -------------------------------
 # The simulated validation data contains all supported orientation labels with
 # equal weight. This is useful to stress-test every class, but it is not the
-# expected real-world prevalence. In practice, most walking bouts should already
+# expected real-world prevalence. In practice, most groups should already
 # be correctly oriented. We therefore also calculate weighted accuracies for
 # explicit prevalence scenarios.
 #
@@ -566,7 +568,7 @@ fig.show()
 # already plausible. ``full`` wins on the one front-back flip class that
 # ``trust_gravity`` intentionally leaves unresolved. The relevant question is
 # therefore how common these true orientation errors are compared to correctly
-# mounted walking bouts.
+# mounted groups.
 #
 # We calculate the break-even point by solving:
 #
@@ -654,7 +656,7 @@ break_even_points.style.format("{:.1%}", na_rep="outside [0, 100%]")
 # Compare the two curves across the dashed vertical break-even line below. To
 # the left of the break-even prevalence, ``trust_gravity`` achieves higher
 # weighted accuracy because avoiding false front-back flips on correctly mounted
-# bouts outweighs missing the one uncorrectable flip. To the right, ``full``
+# groups outweighs missing the one uncorrectable flip. To the right, ``full``
 # pulls ahead.
 prevalence_grid = np.linspace(0, 1, 101)
 free_living_weighted_accuracy_curve = calculate_weighted_accuracy_curve(
