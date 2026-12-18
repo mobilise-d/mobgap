@@ -35,7 +35,7 @@ from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_ACC_COLS, BF_SENSOR_COLS
 from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
@@ -50,10 +50,12 @@ from mobgap.weartime.utils.windows_to_weartime import (
     remove_isolated_short_periods_from_intervals,
 )
 from mobgap.weartime.xgboost._features import (
+    ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET,
     ORIENTATION_INVARIANT_FEATURE_SET,
     REDUCED_FEATURE_SET,
     _sensor_values,
     extract_features_batched,
+    gyroscope_dependent_features,
     orientation_dependent_features,
 )
 
@@ -90,8 +92,17 @@ def _extract_recording_feature_batches(
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
+    unknown_cols = [col for col in sensor_cols if col not in BF_SENSOR_COLS]
+    if unknown_cols:
+        raise ValueError(f"Unsupported body-frame sensor_cols: {unknown_cols}. Expected subset of {BF_SENSOR_COLS}.")
     # Named features use anatomical axes, independently of the configured input order.
-    sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
+    ordered_cols = tuple(sorted(set(sensor_cols), key=BF_SENSOR_COLS.index))
+    if not set(BF_ACC_COLS).issubset(ordered_cols):
+        raise ValueError(
+            f"Wear-time feature extraction requires body-frame accelerometer columns {tuple(BF_ACC_COLS)}, "
+            f"got sensor_cols={ordered_cols}."
+        )
+    sensor_frame = data.loc[:, list(ordered_cols)]
     sensor_data = _sensor_values(sensor_frame)
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
@@ -126,10 +137,12 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
 
     The detector extracts time-domain and frequency-domain features from overlapping windows and classifies
     each window with a sklearn-compatible classifier. ``PredefinedParameters.sustain_weartime`` loads the packaged
-    oriented classifier using the 79-feature reduced set (90%% cumulative SHAP importance), and
-    ``PredefinedParameters.sustain_weartime_orientation_invariant`` loads the packaged orientation-invariant classifier
-    using the 74-feature SO(3)-invariant set that does not depend on how the sensor is mounted. Custom models can
-    select any subset or mix of the 304 supported features via ``model_config.feature_names``.
+    oriented classifier using the 79-feature reduced set (90%% cumulative SHAP importance),
+    ``PredefinedParameters.sustain_weartime_orientation_invariant`` loads the packaged 6-axis orientation-invariant
+    classifier using the 74-feature SO(3)-invariant set, and
+    ``PredefinedParameters.sustain_weartime_acc_only_orientation_invariant`` loads the packaged accelerometer-only
+    orientation-invariant classifier using the 77-feature SO(3)-invariant set requiring no gyroscope channels. Custom
+    models can select any subset or mix of the supported features via ``model_config.feature_names``.
 
     **Data Requirements:** Requires the body-frame channels listed in ``model_config.sensor_cols`` (by default all
     six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
@@ -239,6 +252,28 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             )
 
         @classproperty
+        def empty_acc_only_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Create a fresh accelerometer-only orientation-invariant XGBoost classifier (77 SO(3)-invariant features).
+
+            Requires only the three body-frame accelerometer channels (``acc_is``, ``acc_ml``, ``acc_pa``) and no
+            gyroscope channels. Uses unrectified 3D and gravity-frame Welch spectra, pointwise acceleration-norm
+            statistics, smoothed gravity-vector tilt/pseudo-angular-rate dynamics, multi-lag 3D/vertical/horizontal
+            autocorrelations, multi-scale sub-window drift, and 3D/low-pass/horizontal covariance geometry. Invariant
+            to any fixed mounting rotation within a window. Fit with
+            :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer` at the intended native sampling rate before
+            detection.
+            """
+            return MappingProxyType(
+                {
+                    **cls.empty_xgboost,
+                    "model_config": WearTimeModelConfig(
+                        sensor_cols=tuple(BF_ACC_COLS),
+                        feature_names=ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET,
+                    ),
+                }
+            )
+
+        @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load the fitted oriented classifier and its exact trained input requirements."""
             return cls._load_packaged_preset("xgboost_sustain_weartime")
@@ -247,6 +282,11 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load the fitted orientation-invariant classifier and its exact trained input requirements."""
             return cls._load_packaged_preset("xgboost_sustain_weartime_orientation_invariant")
+
+        @classproperty
+        def sustain_weartime_acc_only_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load the fitted accelerometer-only orientation-invariant classifier and its exact input requirements."""
+            return cls._load_packaged_preset("xgboost_sustain_weartime_acc_only_orientation_invariant")
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_xgboost.items()})
     def __init__(
@@ -280,6 +320,16 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         """Whether every feature configured in ``model_config.feature_names`` is SO(3)-invariant."""
         return len(self.orientation_dependent_features) == 0
 
+    @property
+    def gyroscope_dependent_features(self) -> tuple[str, ...]:
+        """Configured features that require gyroscope channels."""
+        return gyroscope_dependent_features(self.model_config.feature_names)
+
+    @property
+    def requires_gyroscope(self) -> bool:
+        """Whether any feature configured in ``model_config.feature_names`` requires gyroscope channels."""
+        return len(self.gyroscope_dependent_features) > 0
+
     @make_action_safe
     @base_weartime_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_: Unpack[dict[str, Any]]) -> Self:
@@ -287,7 +337,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         _validate_waking_hours(self.waking_hours)
-        assert_is_sensor_data(data, frame="body")
+        assert_is_sensor_data(data, frame="body", required_columns=self.model_config.sensor_cols)
 
         clf = self.clf
         check_is_fitted(clf)
@@ -360,7 +410,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
 
     def extract_features(self, data: pd.DataFrame, sampling_rate_hz: float) -> pd.DataFrame:
         """Extract features without running the classifier, including from an untrained input configuration."""
-        assert_is_sensor_data(data, frame="body")
+        assert_is_sensor_data(data, frame="body", required_columns=self.model_config.sensor_cols)
         window_samples, step_samples = self._window_parameters(sampling_rate_hz)
         window_start_end_ = window_start_end(len(data), window_samples, step_samples)
         feature_names = self.model_config.feature_names

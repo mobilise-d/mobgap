@@ -12,19 +12,26 @@ from joblib import Memory, parallel_config
 from numpy.testing import assert_allclose, assert_array_equal
 from pandas.testing import assert_frame_equal
 from scipy.signal import welch
+from scipy.spatial.transform import Rotation
 from scipy.stats import kurtosis, skew
 from sklearn.base import BaseEstimator
+from tpcp import Dataset
 from tpcp.misc import warning_error_context
+from tpcp.optimize import Optimize
 from tpcp.testing import TestAlgorithmMixin
 
 pytest.importorskip("xgboost")
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_ACC_COLS, BF_SENSOR_COLS
+from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
+from mobgap.utils.conversions import to_sensor_frame
 from mobgap.weartime import WearTimeModelConfig
-from mobgap.weartime.xgboost import WtdMegaritisXGBoost
+from mobgap.weartime.pipeline import WtdEmulationPipeline
+from mobgap.weartime.xgboost import WtdMegaritisXGBoost, WtdMegaritisXGBoostTrainer
 from mobgap.weartime.xgboost import _detector as xgb_module
 from mobgap.weartime.xgboost._features import (
     _FEATURE_SPECS,
+    ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET,
     FULL_FEATURE_SET,
     ORIENTATION_INVARIANT_FEATURE_SET,
     REDUCED_FEATURE_SET,
@@ -36,6 +43,7 @@ from mobgap.weartime.xgboost._features import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -204,6 +212,14 @@ class TestWtdMegaritisXGBoost:
         )
         with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
             _ = custom_unknown.is_orientation_invariant
+
+        acc_only = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant)
+        assert acc_only.is_orientation_invariant is True
+        assert acc_only.orientation_dependent_features == ()
+        assert acc_only.requires_gyroscope is False
+        assert acc_only.gyroscope_dependent_features == ()
+        assert inv.requires_gyroscope is True
+        assert oriented.requires_gyroscope is True
 
 
 class TestWtdMegaritisXGBoostFeatureExtraction:
@@ -518,3 +534,175 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
 
         with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
             extract_features_batched(data, np.array([[0, 500]]), fs=100.0, feature_names=("does_not_exist",))
+
+
+def _synthetic_acc_day(seed: int = 0, duration_s: int = 40, sampling_rate_hz: float = 100.0) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    n_samples = int(duration_s * sampling_rate_hz)
+    t = np.arange(n_samples, dtype=np.float64) / sampling_rate_hz
+    half = n_samples // 2
+    acc = np.zeros((n_samples, 3), dtype=np.float64)
+    acc[:half, 0] = 9.81 + 1.4 * np.sin(2 * np.pi * 1.8 * t[:half]) + rng.normal(0, 0.2, half)
+    acc[:half, 1] = 0.7 * np.cos(2 * np.pi * 0.9 * t[:half]) + rng.normal(0, 0.15, half)
+    acc[:half, 2] = 0.5 * np.sin(2 * np.pi * 1.2 * t[:half] + 0.4) + rng.normal(0, 0.15, half)
+    acc[half:] = np.array([6.9, 5.1, 4.9]) + rng.normal(0, 0.005, (n_samples - half, 3))
+    index = pd.date_range("2026-01-01 08:00:00", periods=n_samples, freq="10ms", tz="Europe/London")
+    return pd.DataFrame(acc, index=index, columns=BF_ACC_COLS)
+
+
+def _rotate_acc_frame(data: pd.DataFrame, rotation: Rotation) -> pd.DataFrame:
+    out = data.copy()
+    out[BF_ACC_COLS] = data[BF_ACC_COLS].to_numpy() @ rotation.as_matrix().T
+    return out
+
+
+class _ToyAccOnlyWearTimeDataset(Dataset):
+    def __init__(
+        self,
+        recordings: list[pd.DataFrame],
+        *,
+        groupby_cols: Sequence[str] | str | None = None,
+        subset_index: pd.DataFrame | None = None,
+    ) -> None:
+        self.recordings = recordings
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+
+    def create_index(self) -> pd.DataFrame:
+        return pd.DataFrame({"participant_id": [f"p{i}" for i in range(len(self.recordings))]})
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        self.assert_is_single(None, "data_ss")
+        return to_sensor_frame(self.recordings[int(self.index.index[0])])
+
+    @property
+    def data(self) -> dict[str, pd.DataFrame]:
+        return {"LowerBack": self.data_ss}
+
+    @property
+    def sampling_rate_hz(self) -> float:
+        return 100.0
+
+    @property
+    def participant_metadata(self) -> dict[str, object]:
+        return {}
+
+    @property
+    def recording_metadata(self) -> dict[str, object]:
+        return {}
+
+    @property
+    def reference_weartime_(self) -> pd.DataFrame:
+        n = len(self.data_ss)
+        return pd.DataFrame(
+            {
+                "start": [0],
+                "end": [n // 2],
+                "duration": [n // 2],
+                "duration_s": [(n // 2) / self.sampling_rate_hz],
+                "label": pd.Categorical(["wear"], categories=["wear", "uncertain"]),
+            }
+        ).rename_axis("weartime_id")
+
+
+class TestAccOnlyOrientationInvariantXGBoost:
+    """Tests for the 77-feature accelerometer-only SO(3)-invariant XGBoost detector."""
+
+    def test_feature_set_metadata_and_sensor_cols(self) -> None:
+        """Verify the curated acc-only feature set has 77 unique acc-only SO(3)-invariant features."""
+        assert len(ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET) == 77
+        assert len(set(ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET)) == 77
+        det = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant)
+        assert det.model_config.sensor_cols == tuple(BF_ACC_COLS)
+        assert det.model_config.feature_names == ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET
+        assert det.is_orientation_invariant is True
+        assert det.requires_gyroscope is False
+
+    @pytest.mark.parametrize(
+        "rotation",
+        [
+            *REORIENTATION_ROTATIONS.values(),
+            Rotation.from_euler("xyz", [37.0, -53.0, 129.0], degrees=True),
+        ],
+    )
+    def test_acc_only_features_exact_so3_invariance_and_6axis_parity(self, rotation: Rotation) -> None:
+        """Verify all 77 acc-only features are SO(3)-invariant and ignore gyroscope columns when present."""
+        data_acc = _synthetic_acc_day(seed=7, duration_s=20)
+        data_6axis = data_acc.assign(gyr_is=np.inf, gyr_ml=np.nan, gyr_pa=-np.inf)
+        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant)
+
+        base_acc = detector.extract_features(data_acc, sampling_rate_hz=100.0)
+        base_6axis = detector.extract_features(data_6axis, sampling_rate_hz=100.0)
+        rotated_acc = detector.extract_features(_rotate_acc_frame(data_acc, rotation), sampling_rate_hz=100.0)
+
+        assert tuple(base_acc.columns) == ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET
+        assert_frame_equal(base_acc, base_6axis)
+        assert_allclose(base_acc.to_numpy(), rotated_acc.to_numpy(), rtol=1e-6, atol=1e-6)
+
+    @pytest.mark.parametrize("gravity", [9.81, 0.0])
+    def test_constant_gravity_and_zero_windows_are_invariant_and_finite(self, gravity: float) -> None:
+        """Verify constant-gravity and all-zero acc-only windows are finite and rotation-invariant."""
+        index = pd.date_range("2026-01-01", periods=1000, freq="10ms", tz="Europe/London")
+        data = pd.DataFrame(np.zeros((1000, 3)), index=index, columns=BF_ACC_COLS)
+        data["acc_is"] = gravity
+        detector = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant)
+        oblique = Rotation.from_euler("xyz", [41.0, 62.0, -28.0], degrees=True)
+
+        base = detector.extract_features(data, sampling_rate_hz=100.0)
+        rotated = detector.extract_features(_rotate_acc_frame(data, oblique), sampling_rate_hz=100.0)
+        assert np.isfinite(base.to_numpy()).all()
+        assert_allclose(base.to_numpy(), rotated.to_numpy(), rtol=1e-6, atol=1e-6)
+
+    def test_train_and_detect_end_to_end_ax3_acc_only_rotation_invariance(self) -> None:
+        """Verify end-to-end training, detection, and pipeline execution on AX3-style acc-only data."""
+        ds = _ToyAccOnlyWearTimeDataset([_synthetic_acc_day(seed=21), _synthetic_acc_day(seed=22)])
+        trainer = WtdMegaritisXGBoostTrainer(
+            **WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_acc_only_orientation_invariant
+        ).set_params(algo__clf__n_estimators=20, algo__clf__max_depth=3)
+        detector = Optimize(trainer).optimize(ds).optimized_pipeline_.algo
+        assert detector.model_config.sensor_cols == tuple(BF_ACC_COLS)
+
+        test_acc = _synthetic_acc_day(seed=99)
+        ref = detector.clone().detect(test_acc, sampling_rate_hz=100.0)
+        for label, rot in [
+            *REORIENTATION_ROTATIONS.items(),
+            ("oblique", Rotation.from_euler("xyz", [51.0, -34.0, 142.0], degrees=True)),
+        ]:
+            out = detector.clone().detect(_rotate_acc_frame(test_acc, rot), sampling_rate_hz=100.0)
+            assert_allclose(out.window_probabilities_, ref.window_probabilities_, rtol=0, atol=1e-6)
+            assert_frame_equal(out.weartime_list_, ref.weartime_list_, obj=label)
+
+        pipe_out = WtdEmulationPipeline(detector).run(_ToyAccOnlyWearTimeDataset([test_acc])[0])
+        assert_frame_equal(pipe_out.weartime_list_, ref.weartime_list_)
+
+    def test_acc_only_rejects_gyroscope_features_and_supports_subsets(self) -> None:
+        """Reject gyroscope-dependent features when gyro is absent, and match reordered acc-only subsets."""
+        data_acc = _synthetic_acc_day(seed=3, duration_s=20)
+        gyr_cfg = WearTimeModelConfig(sensor_cols=tuple(BF_ACC_COLS), feature_names=("rot3d_gyr_3d_psd_total",))
+        gyr_det = WtdMegaritisXGBoost(
+            **{**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant, "model_config": gyr_cfg}
+        )
+        with pytest.raises(ValueError, match="Gyroscope data is required"):
+            gyr_det.extract_features(data_acc, sampling_rate_hz=100.0)
+
+        full_det = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant)
+        full_feats = full_det.extract_features(data_acc, sampling_rate_hz=100.0)
+        subset = (
+            ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET[55],
+            ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET[0],
+            ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET[42],
+            ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET[-1],
+        )
+        sub_det = WtdMegaritisXGBoost(
+            **{
+                **WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant,
+                "model_config": WearTimeModelConfig(sensor_cols=tuple(BF_ACC_COLS), feature_names=subset),
+            }
+        )
+        assert_frame_equal(sub_det.extract_features(data_acc, sampling_rate_hz=100.0), full_feats.loc[:, list(subset)])
+
+    def test_acc_only_search_preset_has_expected_keys(self) -> None:
+        """Verify acc-only orientation-invariant Optuna preset exposes the expected search settings."""
+        preset = WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_acc_only_orientation_invariant
+        assert "create_search_space" in preset
+        assert preset["n_trials"] == 50

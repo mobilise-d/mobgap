@@ -181,6 +181,18 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             )
 
         @classproperty
+        def empty_acc_only_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Configure a fresh accelerometer-only orientation-invariant XGBoost detector and fitting settings."""
+            return MappingProxyType(
+                {
+                    **cls.empty_xgboost,
+                    "algo": WtdMegaritisXGBoost(
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_acc_only_orientation_invariant
+                    ),
+                }
+            )
+
+        @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Load fitting settings for the oriented SUSTAIN model without constructing or loading a model."""
             with (
@@ -196,6 +208,16 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             with (
                 files("mobgap.weartime.xgboost._models")
                 .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
+                .open() as file
+            ):
+                return MappingProxyType(json.load(file))
+
+        @classproperty
+        def sustain_weartime_acc_only_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load fitting settings for the acc-only orientation-invariant SUSTAIN model without loading weights."""
+            with (
+                files("mobgap.weartime.xgboost._models")
+                .joinpath("xgboost_sustain_weartime_acc_only_orientation_invariant_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType(json.load(file))
@@ -242,6 +264,16 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         @classproperty
         def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Search over tree and regularization hyperparameters for the orientation-invariant XGBoost model."""
+            return MappingProxyType(
+                {
+                    "create_search_space": cls._create_orientation_invariant_search_space,
+                    **_sustain_weartime_optimization_defaults(),
+                }
+            )
+
+        @classproperty
+        def sustain_weartime_acc_only_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Search over tree and regularization hyperparameters for the acc-only orientation-invariant model."""
             return MappingProxyType(
                 {
                     "create_search_space": cls._create_orientation_invariant_search_space,

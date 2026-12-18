@@ -21,7 +21,7 @@ from scipy import __version__ as scipy_version
 from scipy.fft import rfft, rfftfreq
 from scipy.signal import find_peaks, get_window
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_ACC_COLS, BF_SENSOR_COLS
 
 # SciPy changed its near-constant convention when adding array API support in 1.14.
 _MOMENT_ZERO_TOLERANCE = (
@@ -449,9 +449,22 @@ def _windowed_sensor_arrays(
     data: pd.DataFrame | np.ndarray,
     starts: np.ndarray,
     window_samples: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Build window views in ``BF_SENSOR_COLS`` anatomical order."""
-    sensor_values = _sensor_values(data.loc[:, BF_SENSOR_COLS]) if isinstance(data, pd.DataFrame) else np.asarray(data)
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Build window views in anatomical order, supporting both 6-axis IMU and 3-axis acc-only inputs."""
+    if isinstance(data, pd.DataFrame):
+        if set(BF_SENSOR_COLS).issubset(data.columns):
+            sensor_values = _sensor_values(data.loc[:, BF_SENSOR_COLS])
+        elif set(BF_ACC_COLS).issubset(data.columns):
+            sensor_values = _sensor_values(data.loc[:, BF_ACC_COLS])
+        else:
+            missing = set(BF_ACC_COLS) - set(data.columns)
+            raise KeyError(f"Missing required body-frame accelerometer column(s): {sorted(missing)}")
+    else:
+        sensor_values = np.asarray(data)
+        if sensor_values.ndim != 2 or sensor_values.shape[1] not in (3, 6):
+            raise ValueError(
+                f"Expected a 2D sensor array with 3 (acc-only) or 6 (acc+gyr) columns, got shape {sensor_values.shape}."
+            )
 
     step = int(starts[1] - starts[0]) if len(starts) > 1 else 1
     if (
@@ -464,7 +477,9 @@ def _windowed_sensor_arrays(
         windows = windows[starts[0] : starts[-1] + 1 : step].transpose(0, 2, 1)
     else:
         windows = sensor_values[starts[:, None] + np.arange(window_samples)]
-    return windows[:, :, :3], windows[:, :, 3:]
+    acc = windows[:, :, :3]
+    gyr = windows[:, :, 3:] if windows.shape[2] == 6 else None
+    return acc, gyr
 
 
 _T = TypeVar("_T")
@@ -474,25 +489,26 @@ _NEAR_ZERO_THR = 0.02
 _ROLLING_WIN = 10
 _ZERO_VAR_TOL = 1e-14
 _ROUND_DECIMALS = 8
+_ANGLE_ZERO_TOL = 1e-10
 
 
 class _Batch(TypedDict):
     """Plain dict holding one float64 IMU chunk, sampling rate, and its lazy cache."""
 
     acc: np.ndarray
-    gyr: np.ndarray
+    gyr: np.ndarray | None
     fs: float
     cache: dict[tuple, Any]
 
 
-def _make_batch(acc: np.ndarray, gyr: np.ndarray, *, fs: float) -> _Batch:
+def _make_batch(acc: np.ndarray, gyr: np.ndarray | None, *, fs: float) -> _Batch:
     # Promote only this chunk, keeping the full recording in its native dtype.
     # Float64 cannot restore precision lost in float32 storage; it reduces
     # catastrophic cancellation and rounding during mean subtraction, variance,
     # IQR, moments, norms, and 3D rotations.
     return {
         "acc": np.asarray(acc, dtype=np.float64),
-        "gyr": np.asarray(gyr, dtype=np.float64),
+        "gyr": np.asarray(gyr, dtype=np.float64) if gyr is not None else None,
         "fs": fs,
         "cache": {},
     }
@@ -502,7 +518,7 @@ def _cached(func: Callable[..., _T]) -> Callable[..., _T]:
     """Cache by function and positional arguments for the lifetime of one batch dict."""
 
     @wraps(func)
-    def get(batch: _Batch, *args: str) -> _T:
+    def get(batch: _Batch, *args: Any) -> _T:
         key = (func, *args)
         cache = batch["cache"]
         if key not in cache:
@@ -513,7 +529,12 @@ def _cached(func: Callable[..., _T]) -> Callable[..., _T]:
 
 
 def _triad(batch: _Batch, sensor: str) -> np.ndarray:
-    return batch["acc"] if sensor == "acc" else batch["gyr"]
+    if sensor == "acc":
+        return batch["acc"]
+    gyr = batch["gyr"]
+    if gyr is None:
+        raise ValueError("Gyroscope data is required for gyroscope-dependent wear-time features.")
+    return gyr
 
 
 @_cached
@@ -644,14 +665,46 @@ def _rot3d_power(batch: _Batch, name: str) -> np.ndarray:
 
 
 @_cached
+def _rot3d_psd_total(batch: _Batch, name: str) -> np.ndarray:
+    return _rot3d_power(batch, name)[:, _frequencies(batch) > 0].sum(axis=1)
+
+
+@_cached
 def _rot3d_lf_power(batch: _Batch, name: str) -> np.ndarray:
     freq = _frequencies(batch)
     return _rot3d_power(batch, name)[:, (freq > 0) & (freq <= 0.5)].sum(axis=1)
 
 
+@_cached
+def _rot3d_mid_power(batch: _Batch, name: str) -> np.ndarray:
+    freq = _frequencies(batch)
+    return _rot3d_power(batch, name)[:, (freq > 0.5) & (freq <= 5.0)].sum(axis=1)
+
+
+@_cached
+def _rot3d_vhf_power(batch: _Batch, name: str) -> np.ndarray:
+    return _rot3d_power(batch, name)[:, _frequencies(batch) > 15.0].sum(axis=1)
+
+
+def _rot3d_band_power(batch: _Batch, name: str, low: float, high: float) -> np.ndarray:
+    freq = _frequencies(batch)
+    return _rot3d_power(batch, name)[:, (freq > low) & (freq <= high)].sum(axis=1)
+
+
+def _rot3d_safe_ratio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
+    return _safe_divide(numerator, np.where(denominator > _ZERO_VAR_TOL, denominator, 0.0))
+
+
 def _rot3d_lf_hf_ratio(batch: _Batch, name: str) -> np.ndarray:
     high = _rot3d_power(batch, name)[:, _frequencies(batch) > 0.5].sum(axis=1)
     return _safe_divide(_rot3d_lf_power(batch, name), high)
+
+
+def _rot3d_horiz_band_frac(batch: _Batch, band: str) -> np.ndarray:
+    band_fn = {"lf": _rot3d_lf_power, "mid": _rot3d_mid_power, "vhf": _rot3d_vhf_power}[band]
+    horiz = band_fn(batch, "acc_horiz")
+    vert = band_fn(batch, "acc_vert")
+    return _rot3d_safe_ratio(horiz, horiz + vert)
 
 
 @_cached
@@ -709,6 +762,101 @@ def _centered_energy(batch: _Batch, sensor: str) -> np.ndarray:
     return np.einsum("wnc,wnc->w", centered, centered)
 
 
+def _unit_vectors(vec: np.ndarray) -> np.ndarray:
+    """Normalize 3D vectors along the last axis, returning 0 where norm is tiny."""
+    norms = np.linalg.norm(vec, axis=-1, keepdims=True)
+    return _safe_divide(vec, np.where(norms > 1e-12, norms, 0.0))
+
+
+def _geodesic_angle(u1: np.ndarray, u2: np.ndarray) -> np.ndarray:
+    """Numerically stable, exact SO(3)-invariant geodesic angle in [0, pi] between unit vectors."""
+    chord = np.linalg.norm(u1 - u2, axis=-1)
+    chord = np.where(chord > _ANGLE_ZERO_TOL, chord, 0.0)
+    return 2.0 * np.arcsin(np.clip(chord * 0.5, 0.0, 1.0))
+
+
+def _moving_average_3d(arr: np.ndarray, win: int) -> np.ndarray:
+    """Exact SO(3)-covariant valid moving average along axis 1 of ``(W, N, 3)``."""
+    n_samples = arr.shape[1]
+    win = max(1, min(win, n_samples))
+    if win == 1:
+        return arr
+    cumsum = np.cumsum(arr, axis=1, dtype=np.float64)
+    padded = np.concatenate([np.zeros((arr.shape[0], 1, arr.shape[2]), dtype=np.float64), cumsum], axis=1)
+    return (padded[:, win:, :] - padded[:, :-win, :]) / float(win)
+
+
+@_cached
+def _acc_unit(batch: _Batch) -> np.ndarray:
+    return _unit_vectors(batch["acc"])
+
+
+@_cached
+def _acc_tilt(batch: _Batch) -> np.ndarray:
+    return _geodesic_angle(_acc_unit(batch), _up(batch)[:, None, :]).round(_ROUND_DECIMALS)
+
+
+@_cached
+def _acc_ang_rate_raw(batch: _Batch) -> np.ndarray:
+    acc_unit = _acc_unit(batch)
+    if acc_unit.shape[1] <= 1:
+        return np.zeros((len(acc_unit), 1), dtype=np.float64)
+    return (_geodesic_angle(acc_unit[:, :-1, :], acc_unit[:, 1:, :]) * batch["fs"]).round(_ROUND_DECIMALS)
+
+
+@_cached
+def _acc_ma_025(batch: _Batch) -> np.ndarray:
+    return _moving_average_3d(batch["acc"], max(1, round(0.25 * batch["fs"])))
+
+
+@_cached
+def _acc_ang_rate_smooth(batch: _Batch) -> np.ndarray:
+    fs = batch["fs"]
+    step = max(1, round(0.10 * fs))
+    u_ma = _unit_vectors(_acc_ma_025(batch))
+    if u_ma.shape[1] <= step:
+        return np.zeros((len(u_ma), 1), dtype=np.float64)
+    return (_geodesic_angle(u_ma[:, :-step, :], u_ma[:, step:, :]) * (fs / step)).round(_ROUND_DECIMALS)
+
+
+@_cached
+def _acc_vert_raw(batch: _Batch) -> np.ndarray:
+    return np.einsum("wnc,wc->wn", _centered(batch, "acc"), _up(batch))
+
+
+@_cached
+def _acc_horiz_vec(batch: _Batch) -> np.ndarray:
+    return _centered(batch, "acc") - _acc_vert_raw(batch)[:, :, None] * _up(batch)[:, None, :]
+
+
+def _scalar_autocorr(values: np.ndarray, lag_s: float, fs: float) -> np.ndarray:
+    """Compute exact lag-k autocorrelation for centered 1D windows ``(W, N)``."""
+    lag = max(1, round(lag_s * fs))
+    n_samples = values.shape[1]
+    if lag >= n_samples:
+        return np.zeros(values.shape[0], dtype=np.float64)
+    energy = np.einsum("wn,wn->w", values, values)
+    num = np.einsum("wn,wn->w", values[:, :-lag], values[:, lag:])
+    scale = energy * ((n_samples - lag) / n_samples)
+    out = np.zeros(values.shape[0], dtype=np.float64)
+    np.divide(num, scale, out=out, where=(energy > _ZERO_VAR_TOL) & (scale > _ZERO_VAR_TOL))
+    return out
+
+
+def _vector_autocorr_array(centered: np.ndarray, lag_s: float, fs: float) -> np.ndarray:
+    """Compute exact O(3)-invariant 3D vector lag-k autocorrelation for centered windows ``(W, N, 3)``."""
+    lag = max(1, round(lag_s * fs))
+    n_samples = centered.shape[1]
+    if lag >= n_samples:
+        return np.zeros(centered.shape[0], dtype=np.float64)
+    energy = np.einsum("wnc,wnc->w", centered, centered)
+    num = np.einsum("wnc,wnc->w", centered[:, :-lag], centered[:, lag:])
+    scale = energy * ((n_samples - lag) / n_samples)
+    out = np.zeros(centered.shape[0], dtype=np.float64)
+    np.divide(num, scale, out=out, where=(energy > _ZERO_VAR_TOL) & (scale > _ZERO_VAR_TOL))
+    return out
+
+
 def _vector_autocorr(batch: _Batch, sensor: str, lag_s: float) -> np.ndarray:
     """Compute exact O(3)-invariant 3D vector lag-k autocorrelation."""
     lag = max(1, round(lag_s * batch["fs"]))
@@ -735,17 +883,49 @@ def _block_means(batch: _Batch, sensor: str) -> np.ndarray:
     return np.stack([block.mean(axis=1) for block in _blocks(batch, sensor)], axis=1)
 
 
-def _block_f_ratio(batch: _Batch, sensor: str) -> np.ndarray:
+@_cached
+def _block_within_vars(batch: _Batch, sensor: str) -> np.ndarray:
     means = _block_means(batch, sensor)
-    between = ((means - _mean(batch, sensor)[:, None, :]) ** 2).sum(axis=2).mean(axis=1)
-    within = np.mean(
+    return np.stack(
         [
             ((block - means[:, i : i + 1, :]) ** 2).sum(axis=2).mean(axis=1)
             for i, block in enumerate(_blocks(batch, sensor))
         ],
-        axis=0,
+        axis=1,
+    )
+
+
+@_cached
+def _block_stds(batch: _Batch, sensor: str) -> np.ndarray:
+    return np.sqrt(_block_within_vars(batch, sensor).clip(min=0.0))
+
+
+def _block_f_ratio(batch: _Batch, sensor: str) -> np.ndarray:
+    means = _block_means(batch, sensor)
+    between = ((means - _mean(batch, sensor)[:, None, :]) ** 2).sum(axis=2).mean(axis=1)
+    within = _block_within_vars(batch, sensor).mean(axis=1)
+    return _safe_divide(between, np.where(within > _ZERO_VAR_TOL, within, 0.0))
+
+
+def _block_horiz_f_ratio(batch: _Batch) -> np.ndarray:
+    horiz = _acc_horiz_vec(batch)
+    blocks = np.array_split(horiz, min(5, horiz.shape[1]), axis=1)
+    means = np.stack([block.mean(axis=1) for block in blocks], axis=1)
+    between = (means**2).sum(axis=2).mean(axis=1)
+    within = np.mean(
+        [((block - means[:, i : i + 1, :]) ** 2).sum(axis=2).mean(axis=1) for i, block in enumerate(blocks)], axis=0
     )
     return _safe_divide(between, np.where(within > _ZERO_VAR_TOL, within, 0.0))
+
+
+def _half_mean_diff(batch: _Batch) -> np.ndarray:
+    acc = batch["acc"]
+    n_samples = acc.shape[1]
+    half = max(1, n_samples // 2)
+    h1_mean = acc[:, :half, :].mean(axis=1)
+    h2_mean = acc[:, half:, :].mean(axis=1) if half < n_samples else h1_mean
+    diff = np.linalg.norm(h2_mean - h1_mean, axis=1)
+    return np.where(diff > _ANGLE_ZERO_TOL, diff, 0.0)
 
 
 def _max_tilt(batch: _Batch) -> np.ndarray:
@@ -770,16 +950,39 @@ def _cov_eigs(batch: _Batch, sensor: str) -> np.ndarray:
     return eigs[:, ::-1]
 
 
-def _eig_dominance(batch: _Batch, sensor: str) -> np.ndarray:
+def _eig_ratio(batch: _Batch, sensor: str, index: int, scale: float = 1.0) -> np.ndarray:
     eigs = _cov_eigs(batch, sensor)
     trace = eigs.sum(axis=1)
-    return _safe_divide(eigs[:, 0], np.where(trace > _ZERO_VAR_TOL, trace, 0.0))
+    return _safe_divide(scale * eigs[:, index], np.where(trace > _ZERO_VAR_TOL, trace, 0.0))
+
+
+def _eig_dominance(batch: _Batch, sensor: str) -> np.ndarray:
+    return _eig_ratio(batch, sensor, 0)
 
 
 def _vert_var_frac(batch: _Batch, sensor: str) -> np.ndarray:
     variance = np.einsum("wi,wij,wj->w", _up(batch), _cov(batch, sensor), _up(batch)).clip(min=0.0)
     trace = _cov_eigs(batch, sensor).sum(axis=1)
     return _safe_divide(variance, np.where(trace > _ZERO_VAR_TOL, trace, 0.0))
+
+
+def _low_vert_var_frac(batch: _Batch) -> np.ndarray:
+    low_centered = _acc_ma_025(batch) - _mean(batch, "acc")[:, None, :]
+    cov_low = low_centered.swapaxes(1, 2) @ low_centered / max(low_centered.shape[1], 1)
+    low_trace = cov_low.trace(axis1=1, axis2=2).clip(min=0.0)
+    low_vert = np.einsum("wi,wij,wj->w", _up(batch), cov_low, _up(batch)).clip(min=0.0)
+    return _safe_divide(low_vert, np.where(low_trace > _ZERO_VAR_TOL, low_trace, 0.0))
+
+
+def _horiz_anisotropy(batch: _Batch) -> np.ndarray:
+    horiz = _acc_horiz_vec(batch)
+    cov_h = horiz.swapaxes(1, 2) @ horiz / max(horiz.shape[1], 1)
+    valid = np.isfinite(cov_h).all(axis=(1, 2))
+    eigs = np.zeros((len(cov_h), 3), dtype=np.float64)
+    if np.any(valid):
+        eigs[valid] = np.linalg.eigvalsh(cov_h[valid]).clip(min=0.0)[:, ::-1]
+    total = eigs[:, 0] + eigs[:, 1]
+    return _safe_divide(eigs[:, 0] - eigs[:, 1], np.where(total > _ZERO_VAR_TOL, total, 0.0))
 
 
 def _ag_cov_norm_frob(batch: _Batch) -> np.ndarray:
@@ -795,20 +998,22 @@ _FeatureExtractor = Callable[[_Batch], np.ndarray]
 
 
 class _FeatureSpec(NamedTuple):
-    """Single feature entry pairing its lazy calculator with orientation-invariance metadata."""
+    """Single feature entry pairing its lazy calculator with invariance and sensor metadata."""
 
     compute: _FeatureExtractor
     is_orientation_invariant: bool
+    requires_gyroscope: bool = False
 
 
 def _time_feature_specs(name: str) -> dict[str, _FeatureSpec]:
     sensor, axis = name.split("_")
     is_invariant = axis == "norm"
+    requires_gyr = sensor == "gyr"
     jerk = f"{sensor}_jerk" if is_invariant else f"{name}_jerk"
     suffix = "_norm" if is_invariant else ""
 
     def spec(fn: _FeatureExtractor) -> _FeatureSpec:
-        return _FeatureSpec(fn, is_orientation_invariant=is_invariant)
+        return _FeatureSpec(fn, is_orientation_invariant=is_invariant, requires_gyroscope=requires_gyr)
 
     features: dict[str, _FeatureSpec] = {
         f"{name}_mean": spec(lambda b: _time_stats(b, name).mean),
@@ -834,9 +1039,10 @@ def _time_feature_specs(name: str) -> dict[str, _FeatureSpec]:
 
 def _spectral_feature_specs(name: str) -> dict[str, _FeatureSpec]:
     is_invariant = name.endswith("_norm")
+    requires_gyr = name.startswith("gyr_")
 
     def spec(fn: _FeatureExtractor) -> _FeatureSpec:
-        return _FeatureSpec(fn, is_orientation_invariant=is_invariant)
+        return _FeatureSpec(fn, is_orientation_invariant=is_invariant, requires_gyroscope=requires_gyr)
 
     return {
         f"{name}_psd_total": spec(lambda b: _welch(b, name).sum(axis=1)),
@@ -857,116 +1063,267 @@ def _spectral_feature_specs(name: str) -> dict[str, _FeatureSpec]:
 
 
 def _pair_feature_specs(first: str, second: str) -> dict[str, _FeatureSpec]:
+    requires_gyr = first.startswith("gyr_") or second.startswith("gyr_")
     return {
         f"{first}_{second}_energy_ratio": _FeatureSpec(
-            lambda b: _abs_sum(b, first) / (_abs_sum(b, second) + 1e-12), is_orientation_invariant=False
+            lambda b: _abs_sum(b, first) / (_abs_sum(b, second) + 1e-12),
+            is_orientation_invariant=False,
+            requires_gyroscope=requires_gyr,
         ),
         f"{first}_{second}_psd_ratio": _FeatureSpec(
-            lambda b: _rfft_sum(b, first) / (_rfft_sum(b, second) + 1e-12), is_orientation_invariant=False
+            lambda b: _rfft_sum(b, first) / (_rfft_sum(b, second) + 1e-12),
+            is_orientation_invariant=False,
+            requires_gyroscope=requires_gyr,
         ),
         f"{first}_{second}_coherence_mean": _FeatureSpec(
-            lambda b: _batched_coherence_mean(_spectrum(b, first), _spectrum(b, second)), is_orientation_invariant=False
+            lambda b: _batched_coherence_mean(_spectrum(b, first), _spectrum(b, second)),
+            is_orientation_invariant=False,
+            requires_gyroscope=requires_gyr,
         ),
     }
 
 
 def _rot3d_spectral_specs(name: str, *, extended: bool = True) -> dict[str, _FeatureSpec]:
     prefix = f"rot3d_{name}"
+    requires_gyr = name.startswith("gyr_")
+
+    def spec(fn: _FeatureExtractor) -> _FeatureSpec:
+        return _FeatureSpec(fn, is_orientation_invariant=True, requires_gyroscope=requires_gyr)
+
     features: dict[str, _FeatureSpec] = {
-        f"{prefix}_psd_total": _FeatureSpec(
-            lambda b: _rot3d_power(b, name)[:, _frequencies(b) > 0].sum(axis=1), is_orientation_invariant=True
-        ),
-        f"{prefix}_lf_power": _FeatureSpec(lambda b: _rot3d_lf_power(b, name), is_orientation_invariant=True),
+        f"{prefix}_psd_total": spec(lambda b: _rot3d_psd_total(b, name)),
+        f"{prefix}_lf_power": spec(lambda b: _rot3d_lf_power(b, name)),
     }
     if extended:
-        features[f"{prefix}_mid_power"] = _FeatureSpec(
-            lambda b: _rot3d_power(b, name)[:, (_frequencies(b) > 0.5) & (_frequencies(b) <= 5.0)].sum(axis=1),
-            is_orientation_invariant=True,
-        )
-    features[f"{prefix}_spectral_centroid"] = _FeatureSpec(
-        lambda b: _batched_spectral_centroid(_frequencies(b), _rot3d_power(b, name)), is_orientation_invariant=True
+        features[f"{prefix}_mid_power"] = spec(lambda b: _rot3d_mid_power(b, name))
+    features[f"{prefix}_spectral_centroid"] = spec(
+        lambda b: _batched_spectral_centroid(_frequencies(b), _rot3d_power(b, name))
     )
     if extended:
-        features[f"{prefix}_spectral_slope"] = _FeatureSpec(
-            lambda b: _batched_spectral_slope(_frequencies(b), _rot3d_power(b, name)), is_orientation_invariant=True
+        features[f"{prefix}_spectral_slope"] = spec(
+            lambda b: _batched_spectral_slope(_frequencies(b), _rot3d_power(b, name))
         )
     return features
 
 
+def _acc_only_extra_spectral_specs(name: str) -> dict[str, _FeatureSpec]:
+    prefix = f"rot3d_{name}"
+
+    def spec(fn: _FeatureExtractor) -> _FeatureSpec:
+        return _FeatureSpec(fn, is_orientation_invariant=True, requires_gyroscope=False)
+
+    features: dict[str, _FeatureSpec] = {
+        f"{prefix}_upper_mid_power": spec(lambda b: _rot3d_band_power(b, name, 5.0, 15.0)),
+        f"{prefix}_vhf_power": spec(lambda b: _rot3d_vhf_power(b, name)),
+        f"{prefix}_human_band_frac": spec(
+            lambda b: _rot3d_safe_ratio(_rot3d_band_power(b, name, 0.0, 5.0), _rot3d_psd_total(b, name))
+        ),
+    }
+    if name in ("acc_3d", "acc_horiz"):
+        features[f"{prefix}_low_mid_power"] = spec(lambda b: _rot3d_band_power(b, name, 0.5, 2.0))
+        features[f"{prefix}_upper_human_power"] = spec(lambda b: _rot3d_band_power(b, name, 2.0, 5.0))
+        features[f"{prefix}_mid_to_vhf_ratio"] = spec(
+            lambda b: _rot3d_safe_ratio(_rot3d_mid_power(b, name), _rot3d_vhf_power(b, name))
+        )
+    if name == "acc_3d":
+        features[f"{prefix}_lf_to_vhf_ratio"] = spec(
+            lambda b: _rot3d_safe_ratio(_rot3d_lf_power(b, name), _rot3d_vhf_power(b, name))
+        )
+    if name == "acc_horiz":
+        features[f"{prefix}_lf_hf_ratio"] = spec(lambda b: _rot3d_lf_hf_ratio(b, name))
+        features[f"{prefix}_spectral_slope"] = spec(
+            lambda b: _batched_spectral_slope(_frequencies(b), _rot3d_power(b, name))
+        )
+        features[f"{prefix}_dom_freq"] = spec(
+            lambda b: _batched_top_peak_freqs(_frequencies(b), _rot3d_power(b, name), 1)[:, 0]
+        )
+    if name == "acc_vert":
+        features[f"{prefix}_vhf_frac"] = spec(
+            lambda b: _rot3d_safe_ratio(_rot3d_vhf_power(b, name), _rot3d_psd_total(b, name))
+        )
+        features[f"{prefix}_spectral_entropy"] = spec(lambda b: _batched_spectral_entropy(_rot3d_power(b, name)))
+        features[f"{prefix}_dom_freq"] = spec(
+            lambda b: _batched_top_peak_freqs(_frequencies(b), _rot3d_power(b, name), 1)[:, 0]
+        )
+    return features
+
+
+def _pw_acc_norm_kurtosis(batch: _Batch) -> np.ndarray:
+    kurt = _batched_time_statistics(_pw_norm(batch, "acc"), higher_moments=True).kurtosis
+    return np.where(np.isfinite(kurt), kurt, 0.0)
+
+
+def _acc_ang_smooth_to_raw_ratio(batch: _Batch) -> np.ndarray:
+    raw_mean = _acc_ang_rate_raw(batch).mean(axis=1)
+    return _safe_divide(_acc_ang_rate_smooth(batch).mean(axis=1), np.where(raw_mean > 1e-8, raw_mean, 0.0))
+
+
+def _acc_block_mean_drift(batch: _Batch) -> np.ndarray:
+    drift = np.linalg.norm(_block_means(batch, "acc") - _mean(batch, "acc")[:, None, :], axis=2).mean(axis=1)
+    return np.where(drift > _ANGLE_ZERO_TOL, drift, 0.0)
+
+
+def _acc_block_std_cv(batch: _Batch) -> np.ndarray:
+    stds = _block_stds(batch, "acc")
+    mean = stds.mean(axis=1)
+    return _safe_divide(stds.std(axis=1, ddof=0), np.where(mean > 1e-8, mean, 0.0))
+
+
+def _acc_block_std_range_ratio(batch: _Batch) -> np.ndarray:
+    stds = _block_stds(batch, "acc")
+    mean = stds.mean(axis=1)
+    return _safe_divide(stds.max(axis=1) - stds.min(axis=1), np.where(mean > 1e-8, mean, 0.0))
+
+
+def _acc_resultant_ratio(batch: _Batch) -> np.ndarray:
+    norm_mean = _channel(batch, "acc_norm").mean(axis=1)
+    return _safe_divide(np.linalg.norm(_mean(batch, "acc"), axis=1), np.where(norm_mean > 1e-12, norm_mean, 0.0))
+
+
+def _acc_only_extra_feature_specs() -> dict[str, _FeatureSpec]:
+    def spec(fn: _FeatureExtractor) -> _FeatureSpec:
+        return _FeatureSpec(fn, is_orientation_invariant=True, requires_gyroscope=False)
+
+    return {
+        **_acc_only_extra_spectral_specs("acc_3d"),
+        **_acc_only_extra_spectral_specs("acc_horiz"),
+        **_acc_only_extra_spectral_specs("acc_vert"),
+        "rot3d_acc_horiz_frac_lf": spec(lambda b: _rot3d_horiz_band_frac(b, "lf")),
+        "rot3d_acc_horiz_frac_mid": spec(lambda b: _rot3d_horiz_band_frac(b, "mid")),
+        "rot3d_acc_horiz_frac_vhf": spec(lambda b: _rot3d_horiz_band_frac(b, "vhf")),
+        "pw_acc_norm_kurtosis": spec(_pw_acc_norm_kurtosis),
+        "pw_acc_norm_moving_range_mean": spec(
+            lambda b: _batched_moving_range_mean(_pw_norm(b, "acc"), max(2, round(0.1 * b["fs"])))
+        ),
+        "pw_acc_norm_lf_power": spec(
+            lambda b: _pw_welch(b, "acc")[:, (_frequencies(b) > 0) & (_frequencies(b) <= 0.5)].sum(axis=1)
+        ),
+        "pw_acc_norm_burst_count": spec(lambda b: _burst_count(_pw_norm(b, "acc")).astype(np.float64)),
+        "rot3d_acc_ang_rate_smooth_std": spec(lambda b: _std(_acc_ang_rate_smooth(b))),
+        "rot3d_acc_ang_rate_smooth_max": spec(lambda b: _acc_ang_rate_smooth(b).max(axis=1)),
+        "rot3d_acc_ang_rate_smooth_mean": spec(lambda b: _acc_ang_rate_smooth(b).mean(axis=1)),
+        "rot3d_acc_ang_rate_raw_mean": spec(lambda b: _acc_ang_rate_raw(b).mean(axis=1)),
+        "rot3d_acc_ang_rate_raw_std": spec(lambda b: _std(_acc_ang_rate_raw(b))),
+        "rot3d_acc_ang_smooth_to_raw_ratio": spec(_acc_ang_smooth_to_raw_ratio),
+        "rot3d_acc_tilt_max": spec(lambda b: _acc_tilt(b).max(axis=1)),
+        "rot3d_acc_tilt_perm_entropy": spec(lambda b: _batched_permutation_entropy_order3(_acc_tilt(b))),
+        "rot3d_acc_ac_010": spec(lambda b: _vector_autocorr(b, "acc", 0.10)),
+        "rot3d_acc_vert_ac_001": spec(lambda b: _scalar_autocorr(_acc_vert_raw(b), 0.01, b["fs"])),
+        "rot3d_acc_vert_ac_005": spec(lambda b: _scalar_autocorr(_acc_vert_raw(b), 0.05, b["fs"])),
+        "rot3d_acc_vert_ac_025": spec(lambda b: _scalar_autocorr(_acc_vert_raw(b), 0.25, b["fs"])),
+        "rot3d_acc_horiz_ac_001": spec(lambda b: _vector_autocorr_array(_acc_horiz_vec(b), 0.01, b["fs"])),
+        "rot3d_acc_horiz_ac_005": spec(lambda b: _vector_autocorr_array(_acc_horiz_vec(b), 0.05, b["fs"])),
+        "rot3d_acc_block_mean_drift": spec(_acc_block_mean_drift),
+        "rot3d_acc_block_horiz_f_ratio": spec(_block_horiz_f_ratio),
+        "rot3d_acc_block_std_cv": spec(_acc_block_std_cv),
+        "rot3d_acc_block_std_range_ratio": spec(_acc_block_std_range_ratio),
+        "rot3d_acc_half_mean_diff": spec(_half_mean_diff),
+        "rot3d_acc_eig_planarity": spec(lambda b: _eig_ratio(b, "acc", 1)),
+        "rot3d_acc_horiz_anisotropy": spec(_horiz_anisotropy),
+        "rot3d_acc_low_vert_var_frac": spec(_low_vert_var_frac),
+        "rot3d_acc_eig_sphericity": spec(lambda b: _eig_ratio(b, "acc", 2, scale=3.0)),
+        "rot3d_acc_resultant_ratio": spec(_acc_resultant_ratio),
+    }
+
+
 _FEATURE_SPECS: dict[str, _FeatureSpec] = {
-    "pct_above_noise_norm": _FeatureSpec(_gyr_active, is_orientation_invariant=True),
-    "duty_cycle_norm": _FeatureSpec(_gyr_active, is_orientation_invariant=True),
+    "pct_above_noise_norm": _FeatureSpec(_gyr_active, is_orientation_invariant=True, requires_gyroscope=True),
+    "duty_cycle_norm": _FeatureSpec(_gyr_active, is_orientation_invariant=True, requires_gyroscope=True),
     "median_near_zero_duration_norm": _FeatureSpec(
         lambda b: _run_duration(_channel(b, "gyr_norm") < _NEAR_ZERO_THR, 1.0 / b["fs"], median=True),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "max_near_zero_duration_norm": _FeatureSpec(
         lambda b: _run_duration(_channel(b, "acc_norm") < _NEAR_ZERO_THR, 1.0 / b["fs"], median=False),
         is_orientation_invariant=True,
+        requires_gyroscope=False,
     ),
-    "burst_count_norm": _FeatureSpec(lambda b: _burst_count(_channel(b, "gyr_norm")), is_orientation_invariant=True),
+    "burst_count_norm": _FeatureSpec(
+        lambda b: _burst_count(_channel(b, "gyr_norm")), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rolling_var_mean_norm": _FeatureSpec(
         lambda b: _rolling_variance(_channel(b, "gyr_norm"), _ROLLING_WIN).mean(axis=1),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "rolling_var_std_norm": _FeatureSpec(
         lambda b: _sample_std(_rolling_variance(_channel(b, "acc_norm"), _ROLLING_WIN)),
         is_orientation_invariant=True,
+        requires_gyroscope=False,
     ),
     "moving_range_mean_norm": _FeatureSpec(
         lambda b: _batched_moving_range_mean(_channel(b, "gyr_norm"), _ROLLING_WIN),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "corr_is_ml": _FeatureSpec(
-        lambda b: _batched_corrcoef(_channel(b, "gyr_is"), _channel(b, "gyr_ml")), is_orientation_invariant=False
+        lambda b: _batched_corrcoef(_channel(b, "gyr_is"), _channel(b, "gyr_ml")),
+        is_orientation_invariant=False,
+        requires_gyroscope=True,
     ),
     "corr_is_pa": _FeatureSpec(
-        lambda b: _batched_corrcoef(_channel(b, "gyr_is"), _channel(b, "gyr_pa")), is_orientation_invariant=False
+        lambda b: _batched_corrcoef(_channel(b, "gyr_is"), _channel(b, "gyr_pa")),
+        is_orientation_invariant=False,
+        requires_gyroscope=True,
     ),
     "corr_ml_pa": _FeatureSpec(
-        lambda b: _batched_corrcoef(_channel(b, "gyr_ml"), _channel(b, "gyr_pa")), is_orientation_invariant=False
+        lambda b: _batched_corrcoef(_channel(b, "gyr_ml"), _channel(b, "gyr_pa")),
+        is_orientation_invariant=False,
+        requires_gyroscope=True,
     ),
     "axis_dominance_ratio": _FeatureSpec(
         lambda b: _safe_divide(_axis_energy(b, "gyr").max(axis=1), _axis_energy(b, "gyr").sum(axis=1)),
         is_orientation_invariant=False,
+        requires_gyroscope=True,
     ),
     "time_gyr_norm_to_dominant_ratio": _FeatureSpec(
-        lambda b: _dominant_ratio(b, "gyr"), is_orientation_invariant=False
+        lambda b: _dominant_ratio(b, "gyr"), is_orientation_invariant=False, requires_gyroscope=True
     ),
     "freq_gyr_norm_to_dominant_ratio": _FeatureSpec(
-        lambda b: _dominant_ratio(b, "gyr"), is_orientation_invariant=False
+        lambda b: _dominant_ratio(b, "gyr"), is_orientation_invariant=False, requires_gyroscope=True
     ),
     "time_acc_norm_to_dominant_ratio": _FeatureSpec(
-        lambda b: _dominant_ratio(b, "acc"), is_orientation_invariant=False
+        lambda b: _dominant_ratio(b, "acc"), is_orientation_invariant=False, requires_gyroscope=False
     ),
     "freq_acc_norm_to_dominant_ratio": _FeatureSpec(
-        lambda b: _dominant_ratio(b, "acc"), is_orientation_invariant=False
+        lambda b: _dominant_ratio(b, "acc"), is_orientation_invariant=False, requires_gyroscope=False
     ),
-    # 3D gravity-frame and pointwise orientation-invariant features (order matches packaged model).
+    # 3D gravity-frame and pointwise 6-axis orientation-invariant features (order matches packaged model).
     **_rot3d_spectral_specs("gyr_3d"),
     **_rot3d_spectral_specs("gyr_horiz"),
     **_rot3d_spectral_specs("acc_3d"),
     **_rot3d_spectral_specs("acc_vert"),
     **_rot3d_spectral_specs("gyr_vert", extended=False),
     **_rot3d_spectral_specs("acc_horiz", extended=False),
-    "rot3d_gyr_3d_lf_hf_ratio": _FeatureSpec(lambda b: _rot3d_lf_hf_ratio(b, "gyr_3d"), is_orientation_invariant=True),
-    "rot3d_gyr_horiz_lf_hf_ratio": _FeatureSpec(
-        lambda b: _rot3d_lf_hf_ratio(b, "gyr_horiz"), is_orientation_invariant=True
+    "rot3d_gyr_3d_lf_hf_ratio": _FeatureSpec(
+        lambda b: _rot3d_lf_hf_ratio(b, "gyr_3d"), is_orientation_invariant=True, requires_gyroscope=True
     ),
-    "rot3d_acc_3d_lf_hf_ratio": _FeatureSpec(lambda b: _rot3d_lf_hf_ratio(b, "acc_3d"), is_orientation_invariant=True),
+    "rot3d_gyr_horiz_lf_hf_ratio": _FeatureSpec(
+        lambda b: _rot3d_lf_hf_ratio(b, "gyr_horiz"), is_orientation_invariant=True, requires_gyroscope=True
+    ),
+    "rot3d_acc_3d_lf_hf_ratio": _FeatureSpec(
+        lambda b: _rot3d_lf_hf_ratio(b, "acc_3d"), is_orientation_invariant=True, requires_gyroscope=False
+    ),
     "rot3d_gyr_3d_spectral_entropy": _FeatureSpec(
-        lambda b: _batched_spectral_entropy(_rot3d_power(b, "gyr_3d")), is_orientation_invariant=True
+        lambda b: _batched_spectral_entropy(_rot3d_power(b, "gyr_3d")),
+        is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "rot3d_gyr_3d_dom_freq": _FeatureSpec(
         lambda b: _batched_top_peak_freqs(_frequencies(b), _rot3d_power(b, "gyr_3d"), 1)[:, 0],
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "rot3d_acc_3d_spectral_entropy": _FeatureSpec(
-        lambda b: _batched_spectral_entropy(_rot3d_power(b, "acc_3d")), is_orientation_invariant=True
+        lambda b: _batched_spectral_entropy(_rot3d_power(b, "acc_3d")),
+        is_orientation_invariant=True,
+        requires_gyroscope=False,
     ),
     "rot3d_acc_3d_dom_freq": _FeatureSpec(
         lambda b: _batched_top_peak_freqs(_frequencies(b), _rot3d_power(b, "acc_3d"), 1)[:, 0],
         is_orientation_invariant=True,
+        requires_gyroscope=False,
     ),
     "pw_acc_norm_mean": _FeatureSpec(lambda b: _pw_norm(b, "acc").mean(axis=1), is_orientation_invariant=True),
     "pw_acc_norm_std": _FeatureSpec(lambda b: _sample_std(_pw_norm(b, "acc")), is_orientation_invariant=True),
@@ -986,23 +1343,35 @@ _FEATURE_SPECS: dict[str, _FeatureSpec] = {
     "pw_acc_norm_perm_entropy": _FeatureSpec(
         lambda b: _batched_permutation_entropy_order3(_pw_norm(b, "acc")), is_orientation_invariant=True
     ),
-    "pw_gyr_norm_mean": _FeatureSpec(lambda b: _pw_norm(b, "gyr").mean(axis=1), is_orientation_invariant=True),
+    "pw_gyr_norm_mean": _FeatureSpec(
+        lambda b: _pw_norm(b, "gyr").mean(axis=1), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "pw_gyr_norm_moving_range_mean": _FeatureSpec(
         lambda b: _batched_moving_range_mean(_pw_norm(b, "gyr"), max(2, round(0.1 * b["fs"]))),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "pw_gyr_norm_lf_power": _FeatureSpec(
         lambda b: _pw_welch(b, "gyr")[:, (_frequencies(b) > 0) & (_frequencies(b) <= 0.5)].sum(axis=1),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "pw_gyr_norm_burst_count": _FeatureSpec(
-        lambda b: _burst_count(_pw_norm(b, "gyr")).astype(np.float64), is_orientation_invariant=True
+        lambda b: _burst_count(_pw_norm(b, "gyr")).astype(np.float64),
+        is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "pw_gyr_norm_perm_entropy": _FeatureSpec(
-        lambda b: _batched_permutation_entropy_order3(_pw_norm(b, "gyr")), is_orientation_invariant=True
+        lambda b: _batched_permutation_entropy_order3(_pw_norm(b, "gyr")),
+        is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
-    "pw_acc_gyr_cos_iqr": _FeatureSpec(lambda b: _batched_iqr(_acc_gyr_cos(b)), is_orientation_invariant=True),
-    "pw_acc_gyr_cos_range": _FeatureSpec(lambda b: np.ptp(_acc_gyr_cos(b), axis=1), is_orientation_invariant=True),
+    "pw_acc_gyr_cos_iqr": _FeatureSpec(
+        lambda b: _batched_iqr(_acc_gyr_cos(b)), is_orientation_invariant=True, requires_gyroscope=True
+    ),
+    "pw_acc_gyr_cos_range": _FeatureSpec(
+        lambda b: np.ptp(_acc_gyr_cos(b), axis=1), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_acc_dyn_std": _FeatureSpec(lambda b: _std(_centered_norm(b, "acc")), is_orientation_invariant=True),
     "rot3d_acc_horiz_std": _FeatureSpec(lambda b: _std(_horizontal(b, "acc")), is_orientation_invariant=True),
     "rot3d_acc_vert_std": _FeatureSpec(lambda b: _std(_vertical(b, "acc")), is_orientation_invariant=True),
@@ -1012,14 +1381,22 @@ _FEATURE_SPECS: dict[str, _FeatureSpec] = {
     "rot3d_acc_vert_perm_entropy": _FeatureSpec(
         lambda b: _batched_permutation_entropy_order3(_vertical(b, "acc")), is_orientation_invariant=True
     ),
-    "rot3d_gyr_cen_std": _FeatureSpec(lambda b: _std(_centered_norm(b, "gyr")), is_orientation_invariant=True),
+    "rot3d_gyr_cen_std": _FeatureSpec(
+        lambda b: _std(_centered_norm(b, "gyr")), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_gyr_cen_pct_above_noise": _FeatureSpec(
-        lambda b: np.mean(_centered_norm(b, "gyr") > _NOISE_FLOOR, axis=1), is_orientation_invariant=True
+        lambda b: np.mean(_centered_norm(b, "gyr") > _NOISE_FLOOR, axis=1),
+        is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "rot3d_gyr_cen_perm_entropy": _FeatureSpec(
-        lambda b: _batched_permutation_entropy_order3(_centered_norm(b, "gyr")), is_orientation_invariant=True
+        lambda b: _batched_permutation_entropy_order3(_centered_norm(b, "gyr")),
+        is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
-    "rot3d_gyr_horiz_std": _FeatureSpec(lambda b: _std(_horizontal(b, "gyr")), is_orientation_invariant=True),
+    "rot3d_gyr_horiz_std": _FeatureSpec(
+        lambda b: _std(_horizontal(b, "gyr")), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_acc_vec_jerk_rms": _FeatureSpec(
         lambda b: _batched_rms(_vector_jerk(b, "acc")), is_orientation_invariant=True
     ),
@@ -1027,29 +1404,45 @@ _FEATURE_SPECS: dict[str, _FeatureSpec] = {
         lambda b: _vector_jerk(b, "acc").max(axis=1), is_orientation_invariant=True
     ),
     "rot3d_gyr_vec_jerk_rms": _FeatureSpec(
-        lambda b: _batched_rms(_vector_jerk(b, "gyr")), is_orientation_invariant=True
+        lambda b: _batched_rms(_vector_jerk(b, "gyr")), is_orientation_invariant=True, requires_gyroscope=True
     ),
     "rot3d_acc_ac_001": _FeatureSpec(lambda b: _vector_autocorr(b, "acc", 0.01), is_orientation_invariant=True),
     "rot3d_acc_ac_005": _FeatureSpec(lambda b: _vector_autocorr(b, "acc", 0.05), is_orientation_invariant=True),
-    "rot3d_gyr_ac_001": _FeatureSpec(lambda b: _vector_autocorr(b, "gyr", 0.01), is_orientation_invariant=True),
-    "rot3d_gyr_ac_005": _FeatureSpec(lambda b: _vector_autocorr(b, "gyr", 0.05), is_orientation_invariant=True),
+    "rot3d_gyr_ac_001": _FeatureSpec(
+        lambda b: _vector_autocorr(b, "gyr", 0.01), is_orientation_invariant=True, requires_gyroscope=True
+    ),
+    "rot3d_gyr_ac_005": _FeatureSpec(
+        lambda b: _vector_autocorr(b, "gyr", 0.05), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_acc_block_f_ratio": _FeatureSpec(lambda b: _block_f_ratio(b, "acc"), is_orientation_invariant=True),
     "rot3d_acc_block_max_tilt": _FeatureSpec(_max_tilt, is_orientation_invariant=True),
-    "rot3d_gyr_block_f_ratio": _FeatureSpec(lambda b: _block_f_ratio(b, "gyr"), is_orientation_invariant=True),
+    "rot3d_gyr_block_f_ratio": _FeatureSpec(
+        lambda b: _block_f_ratio(b, "gyr"), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_gyr_block_mean_drift": _FeatureSpec(
         lambda b: np.linalg.norm(_block_means(b, "gyr") - _mean(b, "gyr")[:, None, :], axis=2).mean(axis=1),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
     "rot3d_acc_eig_dominance": _FeatureSpec(lambda b: _eig_dominance(b, "acc"), is_orientation_invariant=True),
-    "rot3d_gyr_eig_dominance": _FeatureSpec(lambda b: _eig_dominance(b, "gyr"), is_orientation_invariant=True),
+    "rot3d_gyr_eig_dominance": _FeatureSpec(
+        lambda b: _eig_dominance(b, "gyr"), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_acc_vert_var_frac": _FeatureSpec(lambda b: _vert_var_frac(b, "acc"), is_orientation_invariant=True),
-    "rot3d_gyr_vert_var_frac": _FeatureSpec(lambda b: _vert_var_frac(b, "gyr"), is_orientation_invariant=True),
+    "rot3d_gyr_vert_var_frac": _FeatureSpec(
+        lambda b: _vert_var_frac(b, "gyr"), is_orientation_invariant=True, requires_gyroscope=True
+    ),
     "rot3d_gyr_resultant_ratio": _FeatureSpec(
         lambda b: _safe_divide(np.linalg.norm(_mean(b, "gyr"), axis=1), _channel(b, "gyr_norm").mean(axis=1)),
         is_orientation_invariant=True,
+        requires_gyroscope=True,
     ),
-    "rot3d_ag_cov_norm_frob": _FeatureSpec(_ag_cov_norm_frob, is_orientation_invariant=True),
+    "rot3d_ag_cov_norm_frob": _FeatureSpec(_ag_cov_norm_frob, is_orientation_invariant=True, requires_gyroscope=True),
 }
+# Capture the exact 74-feature 6-axis orientation-invariant order before adding extra acc-only features.
+ORIENTATION_INVARIANT_FEATURE_SET = tuple(name for name in _FEATURE_SPECS if name.startswith(("rot3d_", "pw_")))
+
+_FEATURE_SPECS.update(_acc_only_extra_feature_specs())
 for _sensor, _axes in _AXES.items():
     for _name in (*_axes, f"{_sensor}_norm"):
         _FEATURE_SPECS.update(_time_feature_specs(_name))
@@ -1057,8 +1450,94 @@ for _sensor, _axes in _AXES.items():
     for _first, _second in combinations(_axes, 2):
         _FEATURE_SPECS.update(_pair_feature_specs(_first, _second))
 
+# Curated 77-feature accelerometer-only SO(3)-invariant set selected via native-100 Hz SUSTAIN ablation.
+ACC_ONLY_ORIENTATION_INVARIANT_FEATURE_SET: tuple[str, ...] = (
+    # Unrectified 3D, horizontal, and vertical Welch PSDs (36)
+    "rot3d_acc_3d_psd_total",
+    "rot3d_acc_3d_lf_power",
+    "rot3d_acc_3d_low_mid_power",
+    "rot3d_acc_3d_upper_human_power",
+    "rot3d_acc_3d_upper_mid_power",
+    "rot3d_acc_3d_vhf_power",
+    "rot3d_acc_3d_lf_hf_ratio",
+    "rot3d_acc_3d_human_band_frac",
+    "rot3d_acc_3d_lf_to_vhf_ratio",
+    "rot3d_acc_3d_mid_to_vhf_ratio",
+    "rot3d_acc_3d_spectral_centroid",
+    "rot3d_acc_3d_spectral_slope",
+    "rot3d_acc_3d_dom_freq",
+    "rot3d_acc_horiz_psd_total",
+    "rot3d_acc_horiz_lf_power",
+    "rot3d_acc_horiz_low_mid_power",
+    "rot3d_acc_horiz_upper_human_power",
+    "rot3d_acc_horiz_upper_mid_power",
+    "rot3d_acc_horiz_vhf_power",
+    "rot3d_acc_horiz_lf_hf_ratio",
+    "rot3d_acc_horiz_human_band_frac",
+    "rot3d_acc_horiz_mid_to_vhf_ratio",
+    "rot3d_acc_horiz_spectral_slope",
+    "rot3d_acc_horiz_dom_freq",
+    "rot3d_acc_vert_lf_power",
+    "rot3d_acc_vert_upper_mid_power",
+    "rot3d_acc_vert_vhf_power",
+    "rot3d_acc_vert_human_band_frac",
+    "rot3d_acc_vert_vhf_frac",
+    "rot3d_acc_vert_spectral_centroid",
+    "rot3d_acc_vert_spectral_slope",
+    "rot3d_acc_vert_spectral_entropy",
+    "rot3d_acc_vert_dom_freq",
+    "rot3d_acc_horiz_frac_lf",
+    "rot3d_acc_horiz_frac_mid",
+    "rot3d_acc_horiz_frac_vhf",
+    # Pointwise acceleration norm statistics and spectrum (11)
+    "pw_acc_norm_mean",
+    "pw_acc_norm_iqr",
+    "pw_acc_norm_kurtosis",
+    "pw_acc_norm_moving_range_mean",
+    "pw_acc_norm_jerk_rms",
+    "pw_acc_norm_lf_power",
+    "pw_acc_norm_spectral_centroid",
+    "pw_acc_norm_spectral_slope",
+    "pw_acc_norm_spectral_entropy",
+    "pw_acc_norm_perm_entropy",
+    "pw_acc_norm_burst_count",
+    # Gravity-vector tilt and pseudo-angular-rate dynamics (8)
+    "rot3d_acc_ang_rate_smooth_std",
+    "rot3d_acc_ang_rate_smooth_max",
+    "rot3d_acc_ang_rate_smooth_mean",
+    "rot3d_acc_ang_rate_raw_mean",
+    "rot3d_acc_ang_rate_raw_std",
+    "rot3d_acc_ang_smooth_to_raw_ratio",
+    "rot3d_acc_tilt_max",
+    "rot3d_acc_tilt_perm_entropy",
+    # Multi-lag 3D, vertical, and horizontal autocorrelations (8)
+    "rot3d_acc_ac_001",
+    "rot3d_acc_ac_005",
+    "rot3d_acc_ac_010",
+    "rot3d_acc_vert_ac_001",
+    "rot3d_acc_vert_ac_005",
+    "rot3d_acc_vert_ac_025",
+    "rot3d_acc_horiz_ac_001",
+    "rot3d_acc_horiz_ac_005",
+    # Multi-scale sub-window drift and non-stationarity (7)
+    "rot3d_acc_block_mean_drift",
+    "rot3d_acc_block_horiz_f_ratio",
+    "rot3d_acc_block_f_ratio",
+    "rot3d_acc_block_std_cv",
+    "rot3d_acc_block_std_range_ratio",
+    "rot3d_acc_block_max_tilt",
+    "rot3d_acc_half_mean_diff",
+    # 3D, low-pass, and horizontal covariance geometry (7)
+    "rot3d_acc_vert_var_frac",
+    "rot3d_acc_eig_planarity",
+    "rot3d_acc_horiz_anisotropy",
+    "rot3d_acc_low_vert_var_frac",
+    "rot3d_acc_eig_dominance",
+    "rot3d_acc_eig_sphericity",
+    "rot3d_acc_resultant_ratio",
+)
+
 FULL_FEATURE_SET = tuple(_FEATURE_SPECS)
-ORIENTATION_INVARIANT_FEATURE_SET = tuple(name for name in _FEATURE_SPECS if name.startswith(("rot3d_", "pw_")))
 
 
 def orientation_dependent_features(feature_names: Sequence[str]) -> tuple[str, ...]:
@@ -1067,6 +1546,14 @@ def orientation_dependent_features(feature_names: Sequence[str]) -> tuple[str, .
     if unknown:
         raise ValueError(f"Unsupported XGBoost feature(s): {sorted(unknown)}")
     return tuple(name for name in feature_names if not _FEATURE_SPECS[name].is_orientation_invariant)
+
+
+def gyroscope_dependent_features(feature_names: Sequence[str]) -> tuple[str, ...]:
+    """Return the subset of ``feature_names`` that require gyroscope channels."""
+    unknown = set(feature_names) - _FEATURE_SPECS.keys()
+    if unknown:
+        raise ValueError(f"Unsupported XGBoost feature(s): {sorted(unknown)}")
+    return tuple(name for name in feature_names if _FEATURE_SPECS[name].requires_gyroscope)
 
 
 def extract_features_batched(
@@ -1097,6 +1584,13 @@ def extract_features_batched(
         )
 
     acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples)
+    if gyr_data is None:
+        gyr_needed = gyroscope_dependent_features(requested)
+        if gyr_needed:
+            raise ValueError(
+                f"Gyroscope data is required for XGBoost feature(s): {list(gyr_needed[:5])}"
+                + ("..." if len(gyr_needed) > 5 else "")
+            )
     batch = _make_batch(acc_data, gyr_data, fs=fs)
     return pd.DataFrame(
         {name: _FEATURE_SPECS[name].compute(batch) for name in requested},
