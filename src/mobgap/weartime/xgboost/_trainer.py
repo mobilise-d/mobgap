@@ -43,8 +43,8 @@ from mobgap.weartime.xgboost._detector import (
     WtdMegaritisXGBoost,
     _FeatureExtractionKwargs,
     _recording_feature_batches,
+    _validate_sensor_cols,
 )
-from mobgap.weartime.xgboost._features import FEATURE_ORDER_90PCT
 
 
 class _TrainingFeatureKwargs(_FeatureExtractionKwargs):
@@ -172,11 +172,35 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             )
 
         @classproperty
+        def empty_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Configure a fresh orientation-invariant XGBoost detector and initial fitting settings."""
+            return MappingProxyType(
+                {
+                    **cls.empty_xgboost,
+                    "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant),
+                }
+            )
+
+        @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings without constructing or loading a model."""
+            """Load fitting settings for the oriented SUSTAIN model without constructing or loading a model."""
             with (
                 files("mobgap.weartime.xgboost._models")
                 .joinpath("xgboost_sustain_weartime_training_params.json")
+                .open() as file
+            ):
+                return MappingProxyType(json.load(file))
+
+        @classproperty
+        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load fitting settings for the orientation-invariant SUSTAIN model without loading weights.
+
+            Combine with ``PredefinedParameters.empty_orientation_invariant`` to configure the untrained
+            orientation-invariant detector alongside these fitting settings.
+            """
+            with (
+                files("mobgap.weartime.xgboost._models")
+                .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType(json.load(file))
@@ -196,11 +220,38 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             }.items():
                 trial.suggest_categorical(f"algo__clf__{name}", choices)
 
+        @staticmethod
+        def _create_orientation_invariant_search_space(trial: Any) -> None:
+            for name, choices in {
+                "n_estimators": [50, 100, 200, 350, 500],
+                "max_depth": [2, 3, 4, 5, 6, 7],
+                "subsample": [0.6, 0.7, 0.8, 0.9, 1.0],
+                "colsample_bytree": [0.4, 0.6, 0.8, 1.0],
+                "colsample_bylevel": [0.5, 0.75, 1.0],
+                "min_child_weight": [1, 3, 5, 10, 20],
+                "gamma": [0.0, 0.1, 0.5, 1.0, 2.0],
+                "scale_pos_weight": [0.5, 0.75, 1.0, 1.25, 1.5],
+            }.items():
+                trial.suggest_categorical(f"algo__clf__{name}", choices)
+            trial.suggest_float("algo__clf__learning_rate", 0.015, 0.2, log=True)
+            trial.suggest_float("algo__clf__reg_alpha", 1e-4, 10.0, log=True)
+            trial.suggest_float("algo__clf__reg_lambda", 1e-2, 50.0, log=True)
+
         @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
             """Search with human participant folds and sampled training days."""
             return MappingProxyType(
                 {"create_search_space": cls._create_search_space, **_sustain_weartime_optimization_defaults()}
+            )
+
+        @classproperty
+        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Search over tree and regularization hyperparameters for the orientation-invariant XGBoost model."""
+            return MappingProxyType(
+                {
+                    "create_search_space": cls._create_orientation_invariant_search_space,
+                    **_sustain_weartime_optimization_defaults(),
+                }
             )
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_xgboost.items()})
@@ -264,6 +315,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         """
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
+        _validate_sensor_cols(algo.model_config.sensor_cols)
         if algo.model_config.sampling_rate_hz is not None:
             algo.model_config.validate_sampling_rate(sampling_rate_hz)
         config = replace(algo.model_config, sampling_rate_hz=sampling_rate_hz)
@@ -281,7 +333,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             window_samples=window_samples,
             step_samples=step_samples,
             window_chunk_size=self.algo.window_chunk_size,
-            version="lightweight" if set(config.feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             sensor_cols=config.sensor_cols,
             feature_names=config.feature_names,
         ):

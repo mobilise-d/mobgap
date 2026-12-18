@@ -8,7 +8,7 @@ from datetime import time
 from functools import lru_cache
 from importlib.resources import files
 from types import MappingProxyType
-from typing import Any, Literal, Self, TypedDict, Unpack
+from typing import Any, Self, TypedDict, Unpack
 
 import numpy as np
 import pandas as pd
@@ -36,9 +36,11 @@ from mobgap.weartime.utils.windows_to_weartime import (
     remove_isolated_short_periods_from_intervals,
 )
 from mobgap.weartime.xgboost._features import (
-    FEATURE_ORDER_90PCT,
-    _prepare_lightweight_recording,
+    ORIENTATION_INVARIANT_FEATURE_SET,
+    REDUCED_FEATURE_SET,
+    _sensor_values,
     extract_features_batched,
+    orientation_dependent_features,
 )
 
 _SklearnWearTimeClassifier = BaseEstimator
@@ -56,9 +58,16 @@ class _FeatureExtractionKwargs(TypedDict):
     window_samples: int
     step_samples: int
     window_chunk_size: int
-    version: Literal["full", "lightweight"]
     sensor_cols: tuple[str, ...]
     feature_names: tuple[str, ...]
+
+
+def _validate_sensor_cols(sensor_cols: Sequence[str]) -> None:
+    if len(sensor_cols) != len(BF_SENSOR_COLS) or set(sensor_cols) != set(BF_SENSOR_COLS):
+        raise ValueError(
+            f"XGBoost wear-time extraction requires all six unique body-frame IMU columns {BF_SENSOR_COLS}, "
+            f"got {tuple(sensor_cols)}."
+        )
 
 
 def _extract_recording_feature_batches(
@@ -68,35 +77,24 @@ def _extract_recording_feature_batches(
     window_samples: int,
     step_samples: int,
     window_chunk_size: int,
-    version: Literal["full", "lightweight"],
     sensor_cols: tuple[str, ...],
     feature_names: tuple[str, ...],
 ) -> list[np.ndarray]:
-    """Extract float32 batches with shared signals, compensated moments and wide quartile interpolation."""
+    """Keep the recording in its native dtype and return float32 feature batches for XGBoost."""
+    _validate_sensor_cols(sensor_cols)
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
-    dt = 1.0 / sampling_rate_hz
     # Named features use anatomical axes, independently of the configured input order.
     sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
-    sensor_data = sensor_frame.to_numpy(copy=False)
-    if sensor_data.dtype not in (np.float32, np.float64):
-        sensor_data = sensor_frame.to_numpy(dtype=float, copy=False, na_value=np.nan)
-    prepared = (
-        _prepare_lightweight_recording(sensor_data, window_samples, step_samples, dt)
-        if version == "lightweight"
-        else None
-    )
+    sensor_data = _sensor_values(sensor_frame)
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
         return extract_features_batched(
             sensor_data,
             batch_start_end,
             fs=sampling_rate_hz,
-            dt=dt,
             feature_names=feature_names,
-            version=version,
-            _prepared=prepared,
         ).to_numpy(dtype=np.float32, copy=False)
 
     return Parallel()(
@@ -122,12 +120,14 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
     """Detect wear-time intervals from windowed lower-back IMU features using XGBoost.
 
     The detector extracts time-domain and frequency-domain features from overlapping windows and classifies
-    each window with a sklearn-compatible classifier. The full extractor computes 230 features; the lightweight
-    extractor uses 79 features selected from 90%% SHAP importance. Supply a fitted classifier for detection.
-    ``PredefinedParameters.sustain_weartime`` loads the packaged fitted classifier and its input configuration.
+    each window with a sklearn-compatible classifier. ``PredefinedParameters.sustain_weartime`` loads the packaged
+    oriented classifier using the 79-feature reduced set (90%% cumulative SHAP importance), and
+    ``PredefinedParameters.sustain_weartime_orientation_invariant`` loads the packaged orientation-invariant classifier
+    using the 74-feature SO(3)-invariant set that does not depend on how the sensor is mounted. Custom models can
+    select any subset or mix of the 304 supported features via ``model_config.feature_names``.
 
-    **Data Requirements:** Requires the body-frame channels listed in ``model_config.sensor_cols`` (by default all
-    six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
+    **Data Requirements:** Requires all six ``acc_*`` and ``gyr_*`` body-frame channels (``model_config.sensor_cols``
+    must contain all six unique body-frame channels) at the fitted model's native sampling rate
     ``model_config.sampling_rate_hz``. Passing a different sampling rate raises ``ValueError`` (data is never
     resampled implicitly).
 
@@ -204,7 +204,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                         random_state=42,
                         n_jobs=4,
                     ),
-                    "model_config": WearTimeModelConfig(feature_names=tuple(FEATURE_ORDER_90PCT)),
+                    "model_config": WearTimeModelConfig(feature_names=REDUCED_FEATURE_SET),
                     "overlap": 0.75,
                     "prediction_threshold": 0.5,
                     "window_chunk_size": 1024,
@@ -214,18 +214,40 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                 }
             )
 
-        @classproperty
-        def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load the fitted classifier and its exact trained input requirements."""
-            with (
-                files("mobgap.weartime.xgboost._models")
-                .joinpath("xgboost_sustain_weartime_model_config.json")
-                .open() as file
-            ):
+        @staticmethod
+        def _load_packaged_preset(prefix: str) -> MappingProxyType[str, Any]:
+            with files("mobgap.weartime.xgboost._models").joinpath(f"{prefix}_model_config.json").open() as file:
                 config = WearTimeModelConfig.from_dict(json.load(file))
             return MappingProxyType(
-                {"clf": clone(_load_pickle_resource("xgboost_sustain_weartime_model.pkl")), "model_config": config}
+                {"clf": clone(_load_pickle_resource(f"{prefix}_model.pkl")), "model_config": config}
             )
+
+        @classproperty
+        def empty_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Create a fresh orientation-invariant XGBoost classifier with 74 SO(3)-invariant features.
+
+            Uses unrectified 3D and gravity-frame Welch spectra, pointwise norm/angle statistics,
+            gravity-frame dynamics and 3D vector jerk, short-lag 3D autocorrelations, 5-block
+            sub-window drift ratios, and 3D covariance/coupling invariants. Invariant to any fixed
+            mounting rotation within a window. Fit with :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoostTrainer`
+            at the intended native sampling rate before detection.
+            """
+            return MappingProxyType(
+                {
+                    **cls.empty_xgboost,
+                    "model_config": WearTimeModelConfig(feature_names=ORIENTATION_INVARIANT_FEATURE_SET),
+                }
+            )
+
+        @classproperty
+        def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load the fitted oriented classifier and its exact trained input requirements."""
+            return cls._load_packaged_preset("xgboost_sustain_weartime")
+
+        @classproperty
+        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load the fitted orientation-invariant classifier and its exact trained input requirements."""
+            return cls._load_packaged_preset("xgboost_sustain_weartime_orientation_invariant")
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_xgboost.items()})
     def __init__(
@@ -248,6 +270,16 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.n_jobs_features = n_jobs_features
         self.memory = memory
         self.waking_hours = waking_hours
+
+    @property
+    def orientation_dependent_features(self) -> tuple[str, ...]:
+        """Configured features that depend on sensor mounting orientation."""
+        return orientation_dependent_features(self.model_config.feature_names)
+
+    @property
+    def is_orientation_invariant(self) -> bool:
+        """Whether every feature configured in ``model_config.feature_names`` is SO(3)-invariant."""
+        return len(self.orientation_dependent_features) == 0
 
     @make_action_safe
     @base_weartime_docfiller
@@ -362,6 +394,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         window_start_end_: np.ndarray,
         feature_names: Sequence[str],
     ) -> list[np.ndarray]:
+        _validate_sensor_cols(self.model_config.sensor_cols)
         if len(window_start_end_) == 0:
             return []
         if self.window_chunk_size <= 0:
@@ -375,7 +408,6 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             "window_samples": window_samples,
             "step_samples": step_samples,
             "window_chunk_size": self.window_chunk_size,
-            "version": "lightweight" if set(feature_names).issubset(FEATURE_ORDER_90PCT) else "full",
             "sensor_cols": self.model_config.sensor_cols,
             "feature_names": tuple(feature_names),
         }
