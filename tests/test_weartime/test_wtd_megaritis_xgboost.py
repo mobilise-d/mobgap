@@ -434,6 +434,22 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
         q25_f64, q75_f64 = np.percentile(near_const.astype(np.float64), [25, 75], axis=1)
         assert_allclose(_batched_iqr(near_const), q75_f64 - q25_f64, rtol=1e-12)
 
+    @pytest.mark.parametrize("step", [125, 250, 500])
+    def test_block_fast_path_matches_full_subset_including_nans(self, step: int) -> None:
+        """Keep block-decomposed lightweight extraction aligned with full features across overlaps and NaNs."""
+        rng = np.random.default_rng(99 + step)
+        values = rng.normal(size=(1500, len(BF_SENSOR_COLS)))
+        values[300, 0] = np.nan
+        values[900, 4] = np.nan
+        data = pd.DataFrame(values, columns=BF_SENSOR_COLS)
+        starts = np.arange(0, len(data) - 499, step, dtype=np.int64)
+        windows = np.column_stack([starts, starts + 500])
+
+        lightweight = extract_features_90pct_batched(data, windows, fs=100.0, dt=0.01)
+        full_subset = extract_full_features_batched(data, windows, fs=100.0, dt=0.01, feature_names=FEATURE_ORDER_90PCT)
+
+        assert_allclose(lightweight.to_numpy(), full_subset.to_numpy(), rtol=1e-10, atol=1e-10, equal_nan=True)
+
     def test_batched_welch_matches_scipy_welch(self) -> None:
         """Match scipy.signal.welch and produce zero power on constant float32 signals."""
         values = np.random.default_rng(123).normal(size=(4, 50))
