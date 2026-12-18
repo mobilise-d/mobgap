@@ -74,21 +74,25 @@ assumed to be aligned.
 
 ## Choosing the Frame at Data Loading Time
 
-Every :class:`~mobgap.data.base.BaseGaitDataset` exposes an ``assume_correctly_aligned_to_body_frame`` parameter that
-sets the coordinate frame of ``data_ss`` (the single-sensor signal consumed by all pipelines), while ``data`` (the
-multi-sensor dictionary) always stays in the raw sensor frame:
+:class:`~mobgap.data.base.BaseGaitDataset` does not force a specific alignment parameter on custom datasets—each dataset
+implementation decides whether ``data_ss`` returns **body-frame** columns (``acc_is``, ``acc_ml``, ``acc_pa``, ...) or
+**sensor-frame** columns (``acc_x``, ``acc_y``, ``acc_z``, ...) based on what is known about sensor mounting, while
+``data`` (the multi-sensor dictionary) always stays in the raw sensor frame:
 
-- Set ``assume_correctly_aligned_to_body_frame=True`` when you **know** the lower-back sensor was mounted in the
-  expected Mobilise-D orientation (``x -> is``, ``y -> ml``, ``z -> pa``). ``data_ss`` is returned in the **body
-  frame**. Mobilise-D protocol datasets such as :class:`~mobgap.data.LabExampleDataset`,
-  :class:`~mobgap.data.TVSLabDataset`, :class:`~mobgap.data.TVSFreeLivingDataset`, and
-  :class:`~mobgap.data.GenericMobilisedDataset` default to ``True``.
-- Keep ``assume_correctly_aligned_to_body_frame=False`` when mounting orientation is **unknown, unverified, or may
-  change** during a recording. ``data_ss`` stays in the **sensor frame**, so body-frame-only pipelines and algorithms
-  fail loudly instead of silently producing wrong outputs. Raw/free-living loaders such as
-  :class:`~mobgap.data.AX6Dataset`, :class:`~mobgap.data.SustainWearTimeDataset`,
-  :class:`~mobgap.data.GaitDatasetFromData`, and :class:`~mobgap.re_orientation.evaluation.MisorientedDataset` default
-  to ``False``.
+- Return **body-frame** ``data_ss`` when you **know** the lower-back sensor was mounted in the expected Mobilise-D
+  orientation (``x -> is``, ``y -> ml``, ``z -> pa``).
+- Return **sensor-frame** ``data_ss`` when mounting orientation is **unknown, unverified, or may change** during a
+  recording, so body-frame-only pipelines and algorithms fail loudly instead of silently producing wrong outputs.
+
+For convenience, MobGap's built-in loaders expose an ``assume_correctly_aligned_to_body_frame`` option so you can
+switch ``data_ss`` between sensor frame and body frame without subclassing:
+
+- Mobilise-D protocol datasets (:class:`~mobgap.data.LabExampleDataset`, :class:`~mobgap.data.TVSLabDataset`,
+  :class:`~mobgap.data.TVSFreeLivingDataset`, :class:`~mobgap.data.GenericMobilisedDataset`,
+  :class:`~mobgap.data.MsProjectDataset`) default to ``assume_correctly_aligned_to_body_frame=True``.
+- Raw/free-living loaders (:class:`~mobgap.data.AX6Dataset`, :class:`~mobgap.data.SustainWearTimeDataset`,
+  :class:`~mobgap.data.GaitDatasetFromData`, :class:`~mobgap.re_orientation.evaluation.MisorientedDataset`) default
+  to ``assume_correctly_aligned_to_body_frame=False``.
 
 Pipelines never silently call :func:`~mobgap.utils.conversions.to_body_frame`. A standard
 :class:`~mobgap.pipeline.MobilisedPipelineHealthy` / :class:`~mobgap.pipeline.MobilisedPipelineImpaired` without
@@ -97,8 +101,8 @@ Pipelines never silently call :func:`~mobgap.utils.conversions.to_body_frame`. A
 
 ### Recipe: overriding the frame in a custom loader or test
 
-If you use a third-party or custom dataset loader that does not expose ``assume_correctly_aligned_to_body_frame``—or
-if you need to force a specific frame for testing—subclass the dataset and override ``data_ss``:
+If you use a custom dataset loader that returns a fixed frame—or if you need to force a specific frame for testing—
+subclass the dataset and override ``data_ss``:
 
 ```{code-block} python
 import pandas as pd

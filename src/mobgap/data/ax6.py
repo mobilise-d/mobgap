@@ -14,7 +14,13 @@ import pandas as pd
 from tpcp.caching import hybrid_cache
 
 from mobgap.consts import GRAV_MS2, SF_ACC_COLS, SF_SENSOR_COLS
-from mobgap.data.base import IMU_DATA_DTYPE, BaseGaitDataset, ParticipantMetadata, RecordingMetadata
+from mobgap.data.base import (
+    IMU_DATA_DTYPE,
+    BaseGaitDataset,
+    ParticipantMetadata,
+    RecordingMetadata,
+    _to_body_frame_if_aligned,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -243,11 +249,8 @@ class BaseAX6Dataset(BaseGaitDataset):
         self.additional_sensors_enabled = additional_sensors_enabled
         self.sensor_name = sensor_name
         self.memory = memory
-        super().__init__(
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
-            groupby_cols=groupby_cols,
-            subset_index=subset_index,
-        )
+        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def _get_file_paths(self) -> Sequence[Path]:
         """Return the CWA files represented by this dataset."""
@@ -344,7 +347,7 @@ class BaseAX6Dataset(BaseGaitDataset):
     @property
     def data_ss(self) -> pd.DataFrame:
         """The selected recording window in body frame when aligned, else sensor frame."""
-        return self._apply_frame_convention(self._load_raw_data_ss())
+        return _to_body_frame_if_aligned(self._load_raw_data_ss(), aligned=self.assume_correctly_aligned_to_body_frame)
 
 
 class AX6Dataset(BaseAX6Dataset):

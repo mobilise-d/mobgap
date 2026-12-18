@@ -29,6 +29,7 @@ from mobgap.data.base import (
     ParticipantMetadata,
     RecordingMetadata,
     ReferenceData,
+    _to_body_frame_if_aligned,
     base_gait_dataset_docfiller_dict,
 )
 from mobgap.utils.conversions import as_samples
@@ -82,6 +83,7 @@ matlab_dataset_docfiller = make_filldoc(
         ``reference_parameters_``.
         ``raw_reference_parameters_`` will always contain both in an unformatted way.
     """
+        + base_gait_dataset_docfiller_dict["alignment_dataset_args"]
         + base_gait_dataset_docfiller_dict["general_dataset_args"],
         "dataset_data_attrs": base_gait_dataset_docfiller_dict["common_dataset_data_attrs"]
         + base_gait_dataset_docfiller_dict["common_dataset_reference_attrs"]
@@ -1044,6 +1046,7 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
     missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"]
     missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"]
     memory: joblib.Memory
+    assume_correctly_aligned_to_body_frame: bool
 
     _not_expected_per_ref_system: ClassVar[Optional[list[tuple[str, list[str]]]]] = None
 
@@ -1072,12 +1075,9 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
         self.memory = memory
         self.missing_sensor_error_type = missing_sensor_error_type
         self.missing_reference_error_type = missing_reference_error_type
+        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
 
-        super().__init__(
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
-            groupby_cols=groupby_cols,
-            subset_index=subset_index,
-        )
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
     def _paths_list(self) -> list[Path]:
@@ -1108,7 +1108,9 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
 
     @property
     def data_ss(self) -> pd.DataFrame:
-        return self._apply_frame_convention(self.data[self.single_sensor_position])
+        return _to_body_frame_if_aligned(
+            self.data[self.single_sensor_position], aligned=self.assume_correctly_aligned_to_body_frame
+        )
 
     def _get_not_expected_for_ref_system(self, ref_system: Optional[str]) -> list[str]:
         if not self._not_expected_per_ref_system:

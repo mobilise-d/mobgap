@@ -17,6 +17,7 @@ from mobgap.data.base import (
     ParticipantMetadata,
     RecordingMetadata,
     ReferenceData,
+    _to_body_frame_if_aligned,
 )
 from mobgap.re_orientation.pipeline import (
     REORIENTATION_LABELS,
@@ -73,6 +74,7 @@ class MisorientedDataset(
     wrapped_dataset: BaseGaitDatasetWithReference
     orientations: OrientationSpec
     orientation_col: str
+    assume_correctly_aligned_to_body_frame: bool
 
     def __init__(
         self,
@@ -87,11 +89,8 @@ class MisorientedDataset(
         self.wrapped_dataset = wrapped_dataset
         self.orientations = orientations
         self.orientation_col = orientation_col
-        super().__init__(
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
-            groupby_cols=groupby_cols,
-            subset_index=subset_index,
-        )
+        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
     def orientation_map(self) -> dict[str, Rotation]:
@@ -148,7 +147,10 @@ class MisorientedDataset(
     @property
     def data_ss(self) -> pd.DataFrame:
         """Return single-sensor data with simulated orientation applied."""
-        return self._apply_frame_convention(self._rotate_imu_data(self.wrapped_datapoint.data_ss))
+        return _to_body_frame_if_aligned(
+            self._rotate_imu_data(self.wrapped_datapoint.data_ss),
+            aligned=self.assume_correctly_aligned_to_body_frame,
+        )
 
     @property
     def sampling_rate_hz(self) -> float:

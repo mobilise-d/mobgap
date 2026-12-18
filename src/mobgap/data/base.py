@@ -13,6 +13,12 @@ IMU_DATA_DTYPE = dict[str, pd.DataFrame]
 
 base_gait_dataset_docfiller_dict = {
     "general_dataset_args": """
+    groupby_cols
+        Columns to group the data by. See :class:`~tpcp.Dataset` for details.
+    subset_index
+        The selected subset of the index. See :class:`~tpcp.Dataset` for details.
+    """,
+    "alignment_dataset_args": """
     assume_correctly_aligned_to_body_frame
         Whether the single-sensor recording exposed via ``data_ss`` is assumed to be mounted in the expected
         Mobilise-D lower-back orientation so its sensor axes align with the anatomical body axes
@@ -27,10 +33,6 @@ base_gait_dataset_docfiller_dict = {
           algorithms fail loudly unless reorientation or orientation-invariant alternatives are used.
 
         The multi-sensor ``data`` dictionary always remains in the raw sensor frame.
-    groupby_cols
-        Columns to group the data by. See :class:`~tpcp.Dataset` for details.
-    subset_index
-        The selected subset of the index. See :class:`~tpcp.Dataset` for details.
     """,
     "dataset_memory_args": """
     memory
@@ -48,9 +50,9 @@ base_gait_dataset_docfiller_dict = {
         Which sensor is considered the "single sensor" might be different for each dataset.
         Most datasets use a configuration of ``single_sensor_name=...`` or ``single_sensor_position=...`` to allow
         the user to select the sensor.
-        When ``assume_correctly_aligned_to_body_frame=True``, the IMU axes are returned in the body frame
-        (``acc_is``, ``acc_ml``, ``acc_pa``, ...); when ``False``, they remain in the sensor frame
-        (``acc_x``, ``acc_y``, ``acc_z``, ...).
+        Dataset implementations should return body-frame columns (``acc_is``, ``acc_ml``, ``acc_pa``, ...) when the
+        sensor mounting orientation is known to match the Mobilise-D lower-back convention, or sensor-frame columns
+        (``acc_x``, ``acc_y``, ``acc_z``, ...) when mounting orientation is unknown or unverified.
     sampling_rate_hz
         The sampling rate of the IMU data in Hz.
     participant_metadata
@@ -86,6 +88,16 @@ base_gait_dataset_docfiller = make_filldoc(
     base_gait_dataset_docfiller_dict,
     doc_summary="Decorator to fill common parts of the docstring for subclasses of :class:`BaseGaitDataset`.",
 )
+
+
+def _to_body_frame_if_aligned(data: pd.DataFrame, *, aligned: bool) -> pd.DataFrame:
+    """Rename sensor-frame IMU columns to body frame when ``aligned`` is True, preserving extra columns."""
+    if not aligned:
+        return data
+    frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
+    if frame == "body":
+        return data
+    return data.rename(columns=dict(zip(SF_SENSOR_COLS, BF_SENSOR_COLS, strict=True)))
 
 
 @base_gait_dataset_docfiller
@@ -198,32 +210,11 @@ class BaseGaitDataset(Dataset):
         gyr: str = "deg/s"
         mag: str = "uT"
 
-    assume_correctly_aligned_to_body_frame: bool
-
     sampling_rate_hz: float
     data: IMU_DATA_DTYPE
     data_ss: pd.DataFrame
     participant_metadata: ParticipantMetadata
     recording_metadata: RecordingMetadata
-
-    def __init__(
-        self,
-        *,
-        assume_correctly_aligned_to_body_frame: bool = False,
-        groupby_cols: Optional[Union[list[str], str]] = None,
-        subset_index: Optional[pd.DataFrame] = None,
-    ) -> None:
-        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
-        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
-
-    def _apply_frame_convention(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Convert single-sensor data to body frame when ``assume_correctly_aligned_to_body_frame`` is True."""
-        if not self.assume_correctly_aligned_to_body_frame:
-            return data
-        frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
-        if frame == "body":
-            return data
-        return data.rename(columns=dict(zip(SF_SENSOR_COLS, BF_SENSOR_COLS, strict=True)))
 
 
 @base_gait_dataset_docfiller

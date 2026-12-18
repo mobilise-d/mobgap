@@ -8,16 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- Coordinate-frame selection is now explicit at the dataset boundary via
-  `BaseGaitDataset(assume_correctly_aligned_to_body_frame=...)` instead of silent sensor-to-body relabeling inside
+- Coordinate-frame selection is now explicit at the dataset boundary instead of silent sensor-to-body relabeling inside
   pipelines:
-  - `data_ss` returns body-frame columns (`acc_is`, `acc_ml`, `acc_pa`, `gyr_is`, `gyr_ml`, `gyr_pa`) when
-    `assume_correctly_aligned_to_body_frame=True` and sensor-frame columns (`acc_x`, `acc_y`, `acc_z`, ...) when
-    `False`. Multi-sensor `data` remains in the raw sensor frame.
-  - Mobilise-D protocol datasets (`BaseGenericMobilisedDataset`, `GenericMobilisedDataset`, `LabExampleDataset`,
-    `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`) default to `assume_correctly_aligned_to_body_frame=True`.
-    Raw/free-living datasets (`BaseGaitDataset`, `BaseAX6Dataset`, `AX6Dataset`, `SustainWearTimeDataset`,
-    `GaitDatasetFromData`, `MisorientedDataset`) default to `False`.
+  - Dataset loaders decide whether `data_ss` returns body-frame columns (`acc_is`, `acc_ml`, `acc_pa`, `gyr_is`,
+    `gyr_ml`, `gyr_pa`) when sensor mounting is verified, or sensor-frame columns (`acc_x`, `acc_y`, `acc_z`, ...)
+    when mounting orientation is unknown or unverified. Multi-sensor `data` remains in the raw sensor frame.
+  - Built-in loaders expose `assume_correctly_aligned_to_body_frame` as a convenience option so users do not need to
+    subclass them to switch frames: Mobilise-D protocol datasets (`BaseGenericMobilisedDataset`,
+    `GenericMobilisedDataset`, `LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`)
+    default to `True`, while raw/free-living loaders (`BaseAX6Dataset`, `AX6Dataset`, `SustainWearTimeDataset`,
+    `GaitDatasetFromData`, `MisorientedDataset`) default to `False`. `BaseGaitDataset` itself does not impose this
+    parameter on custom subclasses.
   - Removed silent `to_body_frame` conversions and `convert_to_body_frame` parameters from `GenericMobilisedPipeline`,
     `WtdEmulationPipeline`, `WtdMegaritisXGBoostTrainer`, `WtdMegaritisCNNTrainer`, `GsdEmulationPipeline`,
     `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and `LrcEmulationPipeline`.

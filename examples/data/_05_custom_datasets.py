@@ -307,16 +307,11 @@ class CsvExampleData(BaseGaitDataset):
         self,
         base_path: Path,
         *,
-        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
         self.base_path = base_path
-        super().__init__(
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
-            groupby_cols=groupby_cols,
-            subset_index=subset_index,
-        )
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def _path_from_index(self) -> Path:
         self.assert_is_single(None, "_path_from_index")
@@ -381,16 +376,11 @@ class CsvExampleData(BaseGaitDataset):
         self,
         base_path: Path,
         *,
-        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
         self.base_path = base_path
-        super().__init__(
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
-            groupby_cols=groupby_cols,
-            subset_index=subset_index,
-        )
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def _path_from_index(self) -> Path:
         self.assert_is_single(None, "_path_from_index")
@@ -437,7 +427,10 @@ class CsvExampleData(BaseGaitDataset):
     @property
     def data_ss(self) -> pd.DataFrame:
         self.assert_is_single(None, "data_ss")
-        return self._apply_frame_convention(self.data["LowerBack"])
+        # This lab dataset was recorded in the expected Mobilise-D lower-back orientation,
+        # so we expose ``data_ss`` in the body frame. Keep sensor-frame columns instead
+        # when mounting orientation is unknown or unverified.
+        return to_body_frame(self.data["LowerBack"])
 
 
 # %%
