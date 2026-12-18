@@ -28,7 +28,7 @@ flips used in the :ref:`GSD <gsd_misorientation_val_results>` and
 evaluations):
 
 - ``WtdMegaritisSignal`` (default)
-- ``WtdMegaritisXGBoost`` (oriented, 79 axis-dependent features)
+- ``WtdMegaritisXGBoost`` (oriented, 79-feature reduced set)
 - ``WtdMegaritisXGBoost`` (orientation-invariant, 74 SO(3)-invariant features)
 - ``WtdMegaritisCNN`` (packaged SUSTAIN CNN)
 - ``WtdMegaritisCNNLSTM`` (packaged SUSTAIN CNN-LSTM)
@@ -194,9 +194,9 @@ _orientation_variance_table("mean_abs_weartime_error_min").style.format(
 # %%
 # Classification performance by simulated orientation
 # ---------------------------------------------------
-# Each marker below is one sampled day in one simulated mounting orientation.
-# Vertical spread across colors within an algorithm shows sensitivity to how
-# the sensor is flipped or rotated.
+# Each boxplot summarizes the sampled days in one simulated mounting orientation
+# (with white diamonds marking the mean). Vertical spread across colors within
+# an algorithm shows sensitivity to how the sensor is flipped or rotated.
 sns.set_context("talk")
 
 fig, axes = plt.subplots(

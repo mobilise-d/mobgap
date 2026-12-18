@@ -62,6 +62,14 @@ class _FeatureExtractionKwargs(TypedDict):
     feature_names: tuple[str, ...]
 
 
+def _validate_sensor_cols(sensor_cols: Sequence[str]) -> None:
+    if len(sensor_cols) != len(BF_SENSOR_COLS) or set(sensor_cols) != set(BF_SENSOR_COLS):
+        raise ValueError(
+            f"XGBoost wear-time extraction requires all six unique body-frame IMU columns {BF_SENSOR_COLS}, "
+            f"got {tuple(sensor_cols)}."
+        )
+
+
 def _extract_recording_feature_batches(
     data: pd.DataFrame,
     *,
@@ -73,6 +81,7 @@ def _extract_recording_feature_batches(
     feature_names: tuple[str, ...],
 ) -> list[np.ndarray]:
     """Keep the recording in its native dtype and return float32 feature batches for XGBoost."""
+    _validate_sensor_cols(sensor_cols)
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
@@ -117,8 +126,8 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
     using the 74-feature SO(3)-invariant set that does not depend on how the sensor is mounted. Custom models can
     select any subset or mix of the 304 supported features via ``model_config.feature_names``.
 
-    **Data Requirements:** Requires the body-frame channels listed in ``model_config.sensor_cols`` (by default all
-    six ``acc_*`` and ``gyr_*`` body-frame channels) at the fitted model's native sampling rate
+    **Data Requirements:** Requires all six ``acc_*`` and ``gyr_*`` body-frame channels (``model_config.sensor_cols``
+    must contain all six unique body-frame channels) at the fitted model's native sampling rate
     ``model_config.sampling_rate_hz``. Passing a different sampling rate raises ``ValueError`` (data is never
     resampled implicitly).
 
@@ -385,6 +394,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         window_start_end_: np.ndarray,
         feature_names: Sequence[str],
     ) -> list[np.ndarray]:
+        _validate_sensor_cols(self.model_config.sensor_cols)
         if len(window_start_end_) == 0:
             return []
         if self.window_chunk_size <= 0:

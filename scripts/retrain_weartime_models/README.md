@@ -39,18 +39,19 @@ including on failure. Keep that directory on local disk.
 
 ## Revalidation
 
-Generate results, then run their analysis:
+Generate results, then run their analysis (set `MOBGAP_VALIDATION_USE_LOCAL_DATA=1` to read newly generated local
+results from `MOBGAP_VALIDATION_DATA_PATH` instead of fetching remote companion files):
 
 ```bash
 uv run python revalidation/weartime/_02_wtd_result_generation_no_exc.py
-uv run python revalidation/weartime/_01_wtd_analysis_no_exc.py
+MOBGAP_VALIDATION_USE_LOCAL_DATA=1 uv run python revalidation/weartime/_01_wtd_analysis.py
 ```
 
 To run the orientation-dependency check across the eight simulated lower-back mounting flips on a four-day human sample:
 
 ```bash
 uv run python revalidation/weartime/_04_wtd_misorientation_result_generation_no_exc.py
-uv run python revalidation/weartime/_03_wtd_misorientation_analysis_no_exc.py
+MOBGAP_VALIDATION_USE_LOCAL_DATA=1 uv run python revalidation/weartime/_03_wtd_misorientation_analysis.py
 ```
 
 To run selected algorithms, temporarily comment out the other entries in the

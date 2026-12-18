@@ -12,6 +12,7 @@ from joblib import Memory, parallel_config
 from numpy.testing import assert_allclose, assert_array_equal
 from pandas.testing import assert_frame_equal
 from scipy.signal import welch
+from scipy.spatial.transform import Rotation
 from scipy.stats import kurtosis, skew
 from sklearn.base import BaseEstimator
 from tpcp.misc import warning_error_context
@@ -204,6 +205,80 @@ class TestWtdMegaritisXGBoost:
         )
         with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
             _ = custom_unknown.is_orientation_invariant
+
+    @pytest.mark.parametrize("dtype", [np.float64, np.float32])
+    def test_orientation_invariant_preset_is_invariant_under_oblique_rotation(self, dtype: type) -> None:
+        """Preserve features and wear probabilities under an oblique 3D rotation, including degenerate axes."""
+        rng = np.random.default_rng(28)
+        t = np.arange(500) / 100.0
+        # Window 1: pure vertical gyroscope motion (guards against horizontal FFT cancellation).
+        w_vert_gyr = np.zeros((500, 6), dtype=np.float64)
+        w_vert_gyr[:, :3] = rng.normal(0, 0.05, (500, 3))
+        w_vert_gyr[:, :3] -= w_vert_gyr[:, :3].mean(axis=0)
+        w_vert_gyr[:, 0] += 9.81
+        w_vert_gyr[:, 3] = 25.0 * np.sin(2 * np.pi * 12.0 * t) + rng.normal(0, 1.0, 500)
+
+        # Window 2: pure horizontal acceleration (guards against -0.0 sign-bit ZCR flips).
+        w_horiz_acc = np.zeros((500, 6), dtype=np.float64)
+        w_horiz_acc[:, 0] = 9.81
+        w_horiz_acc[:, 1] = 2.0 * np.sin(2 * np.pi * 2.0 * t)
+        w_horiz_acc[:, 2] = 1.5 * np.cos(2 * np.pi * 3.0 * t)
+
+        # Window 3: general 3D wear-like motion.
+        w_general = rng.normal(0, 0.5, (500, 6))
+        w_general[:, 0] += 9.81
+
+        # Window 4: zero-mean degenerate gravity.
+        w_zero_g = np.zeros((500, 6), dtype=np.float64)
+
+        # Quantizing rotated constant gravity to float32 adds ~1e-6 vertical jitter above 1e-8 rounding,
+        # so the noiseless pure-horizontal window is an exact float64 regression case.
+        windows = (
+            [w_vert_gyr, w_horiz_acc, w_general, w_zero_g] if dtype is np.float64 else [w_vert_gyr, w_general, w_zero_g]
+        )
+        raw = np.vstack(windows)
+        rot = Rotation.from_euler("xyz", [37.0, -53.0, 129.0], degrees=True).as_matrix()
+        rotated = (raw.reshape(-1, 3) @ rot.T).reshape(-1, 6)
+
+        df_base = pd.DataFrame(raw.astype(dtype), columns=BF_SENSOR_COLS)
+        df_rot = pd.DataFrame(rotated.astype(dtype), columns=BF_SENSOR_COLS)
+
+        det = WtdMegaritisXGBoost(
+            **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant,
+            overlap=0.0,
+        )
+        feats_base = det.extract_features(df_base, sampling_rate_hz=100.0)
+        feats_rot = det.extract_features(df_rot, sampling_rate_hz=100.0)
+        assert list(feats_base.columns) == list(ORIENTATION_INVARIANT_FEATURE_SET)
+        assert np.isfinite(feats_base.to_numpy()).all()
+        if dtype is np.float64:
+            assert feats_base["rot3d_acc_vert_zcr"].iloc[1] == 0.0
+            assert feats_rot["rot3d_acc_vert_zcr"].iloc[1] == 0.0
+        tol = 1e-5 if dtype is np.float64 else 1e-4
+        assert_allclose(feats_base.to_numpy(), feats_rot.to_numpy(), rtol=tol, atol=tol)
+
+        out_base = det.clone().detect(df_base, sampling_rate_hz=100.0)
+        out_rot = det.clone().detect(df_rot, sampling_rate_hz=100.0)
+        assert_allclose(out_base.window_probabilities_, out_rot.window_probabilities_, rtol=0, atol=1e-6)
+        assert_array_equal(out_base.window_predictions_, out_rot.window_predictions_)
+
+    @pytest.mark.parametrize(
+        "bad_cols",
+        [
+            ("acc_pa",),
+            ("gyr_is", "gyr_ml", "gyr_pa"),
+            ("acc_is", "acc_ml", "gyr_is", "gyr_ml", "gyr_pa"),
+            ("acc_is", "acc_is", "acc_pa", "gyr_is", "gyr_ml", "gyr_pa"),
+        ],
+    )
+    def test_rejects_incomplete_or_duplicate_sensor_cols(self, bad_cols: tuple[str, ...]) -> None:
+        """Refuse partial or duplicate sensor_cols instead of slicing mismatched channels."""
+        data = pd.DataFrame(np.ones((500, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        algo = WtdMegaritisXGBoost(
+            model_config=WearTimeModelConfig(sensor_cols=bad_cols, feature_names=("acc_is_mean",)),
+        )
+        with pytest.raises(ValueError, match="requires all six unique body-frame IMU columns"):
+            algo.extract_features(data, sampling_rate_hz=100.0)
 
 
 class TestWtdMegaritisXGBoostFeatureExtraction:
@@ -518,3 +593,11 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
 
         with pytest.raises(ValueError, match="Unsupported XGBoost feature"):
             extract_features_batched(data, np.array([[0, 500]]), fs=100.0, feature_names=("does_not_exist",))
+
+        with pytest.raises(ValueError, match="Expected a 2D array with 6 columns"):
+            extract_features_batched(
+                np.ones((500, 3)),
+                np.array([[0, 500]]),
+                fs=100.0,
+                feature_names=("acc_is_mean",),
+            )

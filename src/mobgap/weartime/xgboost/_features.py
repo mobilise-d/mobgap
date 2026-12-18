@@ -451,7 +451,15 @@ def _windowed_sensor_arrays(
     window_samples: int,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build window views in ``BF_SENSOR_COLS`` anatomical order."""
-    sensor_values = _sensor_values(data.loc[:, BF_SENSOR_COLS]) if isinstance(data, pd.DataFrame) else np.asarray(data)
+    if isinstance(data, pd.DataFrame):
+        sensor_values = _sensor_values(data.loc[:, BF_SENSOR_COLS])
+    else:
+        sensor_values = np.asarray(data)
+        if sensor_values.ndim != 2 or sensor_values.shape[1] != len(BF_SENSOR_COLS):
+            raise ValueError(
+                f"Expected a 2D array with {len(BF_SENSOR_COLS)} columns in {BF_SENSOR_COLS} order, "
+                f"got shape {sensor_values.shape}."
+            )
 
     step = int(starts[1] - starts[0]) if len(starts) > 1 else 1
     if (
@@ -611,7 +619,8 @@ def _centered(batch: _Batch, sensor: str) -> np.ndarray:
 @_cached
 def _up(batch: _Batch) -> np.ndarray:
     mean = _mean(batch, "acc")
-    return mean / np.maximum(np.linalg.norm(mean, axis=1, keepdims=True), 1e-12)
+    norm = np.linalg.norm(mean, axis=1, keepdims=True)
+    return np.divide(mean, norm, out=np.zeros_like(mean), where=norm > _ZERO_VAR_TOL)
 
 
 @_cached
@@ -622,24 +631,25 @@ def _spectrum_3d(batch: _Batch, sensor: str) -> np.ndarray:
 
 
 @_cached
-def _projected_power(batch: _Batch, sensor: str, component: str) -> np.ndarray:
-    spectrum = _spectrum_3d(batch, sensor)
-    if component == "3d":
-        raw = (spectrum.real**2 + spectrum.imag**2).sum(axis=2)
-    else:
-        vertical = np.einsum("wfc,wc->wf", spectrum, _up(batch))
-        raw = vertical.real**2 + vertical.imag**2
-    return _one_sided_power(raw, batch["acc"].shape[1], batch["fs"])
+def _vertical_spectrum(batch: _Batch, sensor: str) -> np.ndarray:
+    return np.einsum("wfc,wc->wf", _spectrum_3d(batch, sensor), _up(batch))
 
 
 @_cached
 def _rot3d_power(batch: _Batch, name: str) -> np.ndarray:
     sensor, component = name.split("_")
-    if component == "horiz":
-        power = _projected_power(batch, sensor, "3d") - _projected_power(batch, sensor, "vert")
+    spectrum = _spectrum_3d(batch, sensor)
+    if component == "3d":
+        raw = (spectrum.real**2 + spectrum.imag**2).sum(axis=2)
+    elif component == "vert":
+        vertical = _vertical_spectrum(batch, sensor)
+        raw = vertical.real**2 + vertical.imag**2
     else:
-        power = _projected_power(batch, sensor, component)
-    # Suppress rotation roundoff only after subtracting the vertical component.
+        # Project onto the horizontal plane before squaring to avoid cancellation
+        # when motion is parallel to gravity.
+        horizontal = spectrum - _vertical_spectrum(batch, sensor)[:, :, None] * _up(batch)[:, None, :]
+        raw = (horizontal.real**2 + horizontal.imag**2).sum(axis=2)
+    power = _one_sided_power(raw, batch["acc"].shape[1], batch["fs"])
     return np.where(power > _ZERO_VAR_TOL, power, 0.0)
 
 
@@ -668,13 +678,14 @@ def _pw_welch(batch: _Batch, sensor: str) -> np.ndarray:
 @_cached
 def _acc_gyr_cos(batch: _Batch) -> np.ndarray:
     dot = np.einsum("wnc,wnc->wn", batch["acc"], batch["gyr"])
-    return _safe_divide(dot, _channel(batch, "acc_norm") * _channel(batch, "gyr_norm")).round(_ROUND_DECIMALS)
+    return _safe_divide(dot, _channel(batch, "acc_norm") * _channel(batch, "gyr_norm")).round(_ROUND_DECIMALS) + 0.0
 
 
 @_cached
 def _vertical(batch: _Batch, sensor: str) -> np.ndarray:
     values = _centered(batch, "acc") if sensor == "acc" else batch["gyr"]
-    return np.einsum("wnc,wc->wn", values, _up(batch)).round(_ROUND_DECIMALS)
+    # Canonicalize -0.0 to +0.0 so sign-bit zero-crossing counts stay rotation-invariant.
+    return np.einsum("wnc,wc->wn", values, _up(batch)).round(_ROUND_DECIMALS) + 0.0
 
 
 def _horizontal(batch: _Batch, sensor: str) -> np.ndarray:

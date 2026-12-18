@@ -43,6 +43,7 @@ from mobgap.weartime.xgboost._detector import (
     WtdMegaritisXGBoost,
     _FeatureExtractionKwargs,
     _recording_feature_batches,
+    _validate_sensor_cols,
 )
 
 
@@ -192,7 +193,11 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
 
         @classproperty
         def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings for the orientation-invariant SUSTAIN model without loading weights."""
+            """Load fitting settings for the orientation-invariant SUSTAIN model without loading weights.
+
+            Combine with ``PredefinedParameters.empty_orientation_invariant`` to configure the untrained
+            orientation-invariant detector alongside these fitting settings.
+            """
             with (
                 files("mobgap.weartime.xgboost._models")
                 .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
@@ -310,6 +315,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         """
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
+        _validate_sensor_cols(algo.model_config.sensor_cols)
         if algo.model_config.sampling_rate_hz is not None:
             algo.model_config.validate_sampling_rate(sampling_rate_hz)
         config = replace(algo.model_config, sampling_rate_hz=sampling_rate_hz)
