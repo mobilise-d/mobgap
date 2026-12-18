@@ -75,6 +75,37 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
     -----
     %(step_by_step)s
 
+    .. _mobilised-pipeline-result-indexes:
+
+    .. rubric:: Pipeline result indexes
+
+    The raw tables follow the :ref:`MultiIndex conventions <multi-index-dataframes>`.
+    Per-second estimates include the refined gait sequence ID (``r_gs_id``).
+
+    .. list-table::
+       :header-rows: 1
+
+       * - Pipeline result
+         - Index levels, outermost first
+       * - ``gs_group_list_``
+         - ``gs_group_id``
+       * - ``gs_list_``
+         - ``gs_group_id``, ``gs_id``
+       * - ``raw_ic_list_``
+         - ``gs_group_id``, ``gs_id``, ``step_id``
+       * - ``raw_turn_list_``
+         - ``gs_group_id``, ``gs_id``, ``turn_id``
+       * - ``raw_per_sec_parameters_``
+         - ``gs_group_id``, ``gs_id``, ``r_gs_id``, ``sec_center_samples``
+       * - ``raw_per_stride_parameters_``
+         - ``gs_group_id``, ``gs_id``, ``s_id``
+       * - ``per_stride_parameters_``
+         - ``wb_id``, ``s_id``
+
+    A walking bout can contain strides from several gait sequences. Each assembled stride keeps its
+    ``(gs_group_id, gs_id)`` pair in ``original_gs_id``. For a row from ``per_stride_parameters_``,
+    use ``pipeline.gs_list_.loc[stride.original_gs_id]`` to retrieve the sequence that produced it.
+
     See Also
     --------
     mobgap.pipeline.MobilisedPipelineHealthy : A predefined pipeline for healthy/mildly impaired walking.

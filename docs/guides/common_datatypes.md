@@ -148,34 +148,17 @@ parameters with the original data or adjust the data offset if needed.
 TODO
 
 
-### Multi-index Dataframes and their usecases
+(multi-index-dataframes)=
+### Multi-index DataFrames
 
-In some cases, we use the dataframes described above, but with a multi-index.
-This usually happens when we want to represent a group of results/data in one dataframe.
-The most common usecase of this is in the output of the {py:class}`~mobgap.pipeline.GsIterator` class.
-It allows to apply a set of algorithms to each gait sequence in a dataset and then combine the results in a single
-dataframe.
+A MultiIndex identifies rows when several regions share a single DataFrame.
+By default, {py:class}`~mobgap.pipeline.GsIterator` prepends one index level per region,
+from the outermost to the innermost, and converts sample positions to recording-relative coordinates.
+For example, the Mobilise-D pipeline identifies a turn by `(gs_group_id, gs_id, turn_id)`
+because turn IDs restart within each gait sequence.
 
-The iterator prepends one index level per region, from the outermost to the innermost.
-For example, the Mobilise-D pipeline first iterates over groups of nearby gait sequences,
-then over the original sequences, and finally over refined sequences for per-second parameters.
-All sample positions in the combined tables are relative to the recording.
-
-| Pipeline result | Index levels |
-| --- | --- |
-| `gs_group_list_` | `gs_group_id` |
-| `gs_list_` | `gs_group_id`, `gs_id` |
-| `raw_ic_list_` | `gs_group_id`, `gs_id`, `step_id` |
-| `raw_turn_list_` | `gs_group_id`, `gs_id`, `turn_id` |
-| `raw_per_sec_parameters_` | `gs_group_id`, `gs_id`, `r_gs_id`, `sec_center_samples` |
-| `raw_per_stride_parameters_` | `gs_group_id`, `gs_id`, `s_id` |
-| `per_stride_parameters_` | `wb_id`, `s_id` |
-
-Walking bout assembly can combine strides from different gait sequences.
-Each assembled stride keeps its `(gs_group_id, gs_id)` pair in `original_gs_id`.
-For example, `pipeline.gs_list_.loc[stride.original_gs_id]` returns the sequence that produced the stride.
-
-Further, we use multi-index dataframes to represent aggregated parameters of multiple recordings/participants/etc.
+See the {ref}`pipeline result indexes <mobilised-pipeline-result-indexes>` for the other tables.
+We also use MultiIndexes to combine results across recordings and participants.
 
 ## Datasets
 
