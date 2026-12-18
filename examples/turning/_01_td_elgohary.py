@@ -24,8 +24,7 @@ It uses the angular velocity around the SI axis of a lower back IMU to detect tu
 # Hence, it can not really be considered a reference system, in this context.
 #
 # The turn algorithm requires the data to be in the body frame (see the User Guide on this topic).
-# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
-# body frame.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 from mobgap.data import LabExampleDataset
 
 example_data = LabExampleDataset(

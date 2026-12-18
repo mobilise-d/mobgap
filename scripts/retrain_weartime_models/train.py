@@ -67,7 +67,6 @@ def main() -> None:
         Path(DATASET_PATH or get_env_var("MOBGAP_SUSTAIN_WEARTIME_DATASET_PATH")).expanduser(),
         additional_sensors_enabled=(),
         memory=Memory(cache_dir, verbose=0),
-        assume_correctly_aligned_to_body_frame=True,
     )
 
     # Cap independent CNN trial workers at the scheduler-visible GPU count.

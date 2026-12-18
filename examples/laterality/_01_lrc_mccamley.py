@@ -23,8 +23,7 @@ from mobgap.data import LabExampleDataset
 # We only use the data from the "simulated daily living" activity test from a single participant.
 #
 # Like most algorithms, the algorithm requires the data to be in body frame coordinates.
-# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
-# body frame.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 example_data = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"
 )

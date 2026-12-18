@@ -95,8 +95,7 @@ def load_matlab_output(datapoint):
 # Below we apply the algorithm to a lab trail, where we only expect a single gait sequence.
 #
 # Like most algorithms, the GsdIluz requires the data to be in body frame coordinates.
-# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
-# body frame.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 from mobgap.gait_sequences import GsdIluz
 
 short_trial = lab_example_data.get_subset(

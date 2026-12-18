@@ -34,8 +34,7 @@ example_data = LabExampleDataset(
 # Below we apply the algorithm to a lab trail, where we only expect a single gait sequence.
 #
 # Like most algorithms, the algorithm requires the data to be in body frame coordinates.
-# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
-# body frame.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 single_test = example_data.get_subset(
     cohort="HA", participant_id="001", test="Test11", trial="Trial1"
 )

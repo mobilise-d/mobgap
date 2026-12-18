@@ -97,7 +97,7 @@ class _MeanAccIsSlCalculator(BaseSlCalculator):
         return self
 
 
-def _sensor_frame_test_dataset(*, assume_correctly_aligned_to_body_frame: bool = False) -> GaitDatasetFromData:
+def _sensor_frame_test_dataset(*, assume_single_sensor_aligned_to_body_frame: bool = False) -> GaitDatasetFromData:
     sensor_data = pd.DataFrame(
         {
             "acc_x": 9.81,
@@ -114,12 +114,12 @@ def _sensor_frame_test_dataset(*, assume_correctly_aligned_to_body_frame: bool =
         100.0,
         _participant_metadata={"test": {"height_m": 1.7, "sensor_height_m": 1.0, "cohort": "HA"}},
         _recording_metadata={"test": {"measurement_condition": "laboratory"}},
-        assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
+        assume_single_sensor_aligned_to_body_frame=assume_single_sensor_aligned_to_body_frame,
     )[0]
 
 
 def _body_frame_test_dataset() -> GaitDatasetFromData:
-    return _sensor_frame_test_dataset(assume_correctly_aligned_to_body_frame=True)
+    return _sensor_frame_test_dataset(assume_single_sensor_aligned_to_body_frame=True)
 
 
 def _minimal_pipeline(**overrides: Any) -> GenericMobilisedPipeline:
@@ -228,7 +228,7 @@ class TestFullPipelineEdgeCases:
             example.sampling_rate_hz,
             _participant_metadata={"test": example.participant_metadata},
             _recording_metadata={"test": example.recording_metadata},
-            assume_correctly_aligned_to_body_frame=True,
+            assume_single_sensor_aligned_to_body_frame=True,
         )[0]
         pipeline = GenericMobilisedPipeline(
             **(
@@ -267,11 +267,11 @@ class TestFullPipelineEdgeCases:
         pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_[0], dataset.data_ss)
 
     def test_without_per_gs_reorientation_rejects_sensor_frame_data(self) -> None:
-        with pytest.raises(ValueError, match="assume_correctly_aligned_to_body_frame=True"):
+        with pytest.raises(ValueError, match="assume_single_sensor_aligned_to_body_frame=True"):
             _minimal_pipeline().run(_sensor_frame_test_dataset())
 
     def test_with_per_gs_reorientation_rejects_body_frame_data(self) -> None:
-        with pytest.raises(ValueError, match="assume_correctly_aligned_to_body_frame=False"):
+        with pytest.raises(ValueError, match="assume_single_sensor_aligned_to_body_frame=False"):
             _minimal_pipeline(per_gs_reorientation=_SensorToBodyFrameReorientation()).run(_body_frame_test_dataset())
 
     def test_per_gs_reorientation_keeps_gsd_in_sensor_frame_and_downstream_data_in_body_frame(self) -> None:
@@ -379,7 +379,7 @@ class TestFullPipelineEdgeCases:
         assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
         # A later run with correction disabled returns the unextended detector table.
         pipeline.set_params(per_gs_reorientation=None).run(
-            dataset.clone().set_params(assume_correctly_aligned_to_body_frame=True)
+            dataset.clone().set_params(assume_single_sensor_aligned_to_body_frame=True)
         )
         assert pipeline.gs_list_.columns.tolist() == (["gs_id", "start", "end"] if column_ids else ["start", "end"])
 
@@ -445,8 +445,12 @@ class TestFullPipelineEdgeCases:
         pd.testing.assert_frame_equal(pipeline.gs_list_, expected)
 
     def test_healthy_pipeline_with_per_gs_reorientation_fails_because_gsd_iluz_requires_body_frame(self) -> None:
-        dataset = LabExampleDataset(assume_correctly_aligned_to_body_frame=False).get_subset(
-            cohort="HA", participant_id="001", test="Test5", trial="Trial2"
+        trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")[0]
+        dataset = GaitDatasetFromData(
+            {"trial": trial.data},
+            trial.sampling_rate_hz,
+            _participant_metadata={"trial": trial.participant_metadata},
+            _recording_metadata={"trial": trial.recording_metadata},
         )[0]
 
         with pytest.raises(AssertionError, match="no valid imu data in the body frame"):

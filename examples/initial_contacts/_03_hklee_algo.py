@@ -21,8 +21,7 @@ from mobgap.initial_contacts._hklee_algo_improved import IcdHKLeeImproved
 # We will use the INDIP output for initial contacts ("ic") as ground truth.
 #
 # Like most algorithms, the algorithm requires the data to be in body frame coordinates.
-# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
-# body frame.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 
 example_data = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"

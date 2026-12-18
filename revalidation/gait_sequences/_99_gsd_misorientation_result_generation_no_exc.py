@@ -76,9 +76,10 @@ pipelines = {
 # Setting up the dataset
 # ----------------------
 # ``MisorientedDataset`` expands each TVS datapoint by an additional
-# ``orientation`` index column and preserves the wrapped dataset frame. For TVS,
-# this means the GSD emulation pipeline receives sensor-frame data and performs
-# its standard sensor-to-body-frame conversion internally.
+# ``orientation`` index column and applies the simulated mounting rotation.
+# Passing ``assume_correctly_aligned_to_body_frame=True`` exposes the rotated
+# data with body-frame column names so body-frame GSD algorithms can be
+# stress-tested under unrecognized mounting errors.
 cache_dir = Path(get_env_var("MOBGAP_CACHE_DIR_PATH", PROJECT_ROOT / ".cache"))
 
 datasets_free_living = MisorientedDataset(

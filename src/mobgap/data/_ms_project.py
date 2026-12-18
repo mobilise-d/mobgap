@@ -13,7 +13,7 @@ from mobgap.data._mobilised_matlab_loader import (
     ReferenceData,
     matlab_dataset_docfiller,
 )
-from mobgap.data.base import ParticipantMetadata, RecordingMetadata
+from mobgap.data.base import ParticipantMetadata, RecordingMetadata, _to_body_frame_if_aligned
 
 
 @lru_cache(maxsize=1)
@@ -88,7 +88,6 @@ class MsProjectDataset(BaseGenericMobilisedDataset):
         missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"] = "skip",
         missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"] = "ignore",
         memory: joblib.Memory = joblib.Memory(None),
-        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -103,13 +102,16 @@ class MsProjectDataset(BaseGenericMobilisedDataset):
             missing_sensor_error_type=missing_sensor_error_type,
             missing_reference_error_type=missing_reference_error_type,
             memory=memory,
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
         # Note that needs to be below to have the correct types and avoid overwriting the reference_system by the base
         # class default
         self.reference_system = reference_system
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return _to_body_frame_if_aligned(super().data_ss, aligned=True)
 
     @property
     def _paths_list(self) -> list[Path]:

@@ -453,13 +453,11 @@ class TestReorientationMethodDMRegression:
 
     @pytest.mark.parametrize(
         "datapoint",
-        LabExampleDataset(
-            reference_system="INDIP", reference_para_level="wb", assume_correctly_aligned_to_body_frame=False
-        ),
+        LabExampleDataset(reference_system="INDIP", reference_para_level="wb"),
     )
     def test_example_lab_data_full_correction_mode(self, datapoint, snapshot):
         """Test full correction mode on all lab data walking bouts."""
-        data = datapoint.data_ss
+        data = datapoint.data["LowerBack"]
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
 
         if len(ref_walk_bouts) == 0:
@@ -491,13 +489,11 @@ class TestReorientationMethodDMRegression:
 
     @pytest.mark.parametrize(
         "datapoint",
-        LabExampleDataset(
-            reference_system="INDIP", reference_para_level="wb", assume_correctly_aligned_to_body_frame=False
-        ),
+        LabExampleDataset(reference_system="INDIP", reference_para_level="wb"),
     )
     def test_example_lab_data_trust_gravity_correction_mode(self, datapoint, snapshot):
         """Test trust-gravity mode on all lab data walking bouts."""
-        data = datapoint.data_ss
+        data = datapoint.data["LowerBack"]
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
 
         if len(ref_walk_bouts) == 0:

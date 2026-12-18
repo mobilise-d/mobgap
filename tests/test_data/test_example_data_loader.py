@@ -39,15 +39,11 @@ class TestLabExampleDataset:
             == PROJECT_ROOT / "example_data/" / "data" / "lab" / "HA" / "002" / "data.mat"
         )
 
-    def test_assume_correctly_aligned_to_body_frame(self):
+    def test_coordinate_frame_contract(self):
         from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 
-        aligned = LabExampleDataset()[0]
-        assert aligned.assume_correctly_aligned_to_body_frame is True
-        assert aligned.data_ss.columns.tolist() == BF_SENSOR_COLS
-        assert aligned.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS
-
-        unaligned = LabExampleDataset(assume_correctly_aligned_to_body_frame=False)[0]
-        assert unaligned.assume_correctly_aligned_to_body_frame is False
-        assert unaligned.data_ss.columns.tolist() == SF_SENSOR_COLS
-        assert unaligned.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS
+        datapoint = LabExampleDataset()[0]
+        assert not hasattr(datapoint, "assume_correctly_aligned_to_body_frame")
+        assert not hasattr(datapoint, "assume_single_sensor_aligned_to_body_frame")
+        assert datapoint.data_ss.columns.tolist() == BF_SENSOR_COLS
+        assert datapoint.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS

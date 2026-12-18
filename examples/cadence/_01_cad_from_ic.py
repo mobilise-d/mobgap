@@ -121,8 +121,8 @@ cad_from_ic_detector = CadFromIcDetector(IcdShinImproved())
 # However, internally the algorithm will ignore the provided ICs and rerun the IC detection using the provided IC
 # detector.
 #
-# Note, that ``short_trial.data_ss`` is already in the body frame because ``LabExampleDataset`` defaults to
-# ``assume_correctly_aligned_to_body_frame=True``.
+# Note, that ``short_trial.data_ss`` is already in the body frame because ``LabExampleDataset`` represents an aligned
+# Mobilise-D lower-back lab protocol.
 cad_from_ic_detector.calculate(
     data_in_gs,
     initial_contacts=ics_in_gs,

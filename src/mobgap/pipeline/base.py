@@ -27,14 +27,18 @@ mobilised_pipeline_docfiller = make_filldoc(
         "per_gs_reorientation": """
     per_gs_reorientation
         Optional per-gait-sequence reorientation algorithm.
-        If provided, ``datapoint.data_ss`` must be in the sensor frame (for built-in loaders,
-        ``assume_correctly_aligned_to_body_frame=False``). The pipeline passes sensor-frame gait-sequence data to the
+        If provided, ``datapoint.data_ss`` must be in the sensor frame (e.g.
+        ``assume_correctly_aligned_to_body_frame=False`` on :class:`~mobgap.data.AX6Dataset`, or
+        ``assume_single_sensor_aligned_to_body_frame=False`` on :class:`~mobgap.data.GenericMobilisedDataset` /
+        :class:`~mobgap.data.GaitDatasetFromData`). The pipeline passes sensor-frame gait-sequence data to the
         algorithm and expects body-frame data back via ``corrected_data_``, which is then used for all later
         per-gait-sequence algorithms.
         The algorithm's ``correction_`` and ``correction_applied_`` outputs are recorded in ``gs_list_``.
         Set to None to disable (default). In that case, ``datapoint.data_ss`` must already be in the body frame
-        (for built-in loaders, ``assume_correctly_aligned_to_body_frame=True``), and passing sensor-frame data raises a
-        ``ValueError``.
+        (e.g. fixed-study Mobilise-D datasets, ``assume_correctly_aligned_to_body_frame=True`` on
+        :class:`~mobgap.data.AX6Dataset`, or ``assume_single_sensor_aligned_to_body_frame=True`` on
+        :class:`~mobgap.data.GenericMobilisedDataset` / :class:`~mobgap.data.GaitDatasetFromData`), and passing
+        sensor-frame data raises a ``ValueError``.
 
         .. warning:: Use this only if you have no other way to fix the orientation from prior mounting knowledge.
                      Because this correction runs after gait sequence detection, all algorithms before it must either

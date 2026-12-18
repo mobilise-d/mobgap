@@ -101,7 +101,9 @@ def test_reads_real_cwa_as_mobgap_sensor_data() -> None:
 def test_ax6_assume_correctly_aligned_to_body_frame_contract() -> None:
     """AX6 defaults to sensor frame and switches only `data_ss` to body frame when aligned."""
     from mobgap.consts import BF_ACC_COLS
+    from mobgap.data.ax6 import BaseAX6Dataset
 
+    assert "assume_correctly_aligned_to_body_frame" not in BaseAX6Dataset.__init__.__code__.co_varnames
     default_ds = _dataset()
     assert default_ds.assume_correctly_aligned_to_body_frame is False
     assert default_ds.data_ss.columns.tolist() == SF_ACC_COLS

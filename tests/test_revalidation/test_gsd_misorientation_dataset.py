@@ -16,7 +16,7 @@ class ReferenceGaitDatasetFromData(GaitDatasetFromData):
         *,
         single_sensor_name="LowerBack",
         index_cols=None,
-        assume_correctly_aligned_to_body_frame=False,
+        assume_single_sensor_aligned_to_body_frame=False,
         groupby_cols=None,
         subset_index=None,
         reference_parameters=None,
@@ -29,7 +29,7 @@ class ReferenceGaitDatasetFromData(GaitDatasetFromData):
             _recording_metadata,
             single_sensor_name=single_sensor_name,
             index_cols=index_cols,
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
+            assume_single_sensor_aligned_to_body_frame=assume_single_sensor_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

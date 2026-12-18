@@ -373,6 +373,22 @@ def test_split_by_day_loads_selected_day_with_seconds_cut(tmp_path, monkeypatch)
     assert cuts == [(2.0, 86402.0)]
 
 
+def test_sustain_dataset_returns_body_frame_data_ss_and_sensor_frame_data(tmp_path):
+    from mobgap.consts import BF_ACC_COLS, SF_ACC_COLS
+
+    base_path = _create_sustain_layout(tmp_path)
+    datapoint = SustainWearTimeDataset(
+        base_path,
+        splitter=None,
+        additional_sensors_enabled=("temperature",),
+    ).get_subset(recording_id=HUMAN_RECORDING_ID)
+
+    assert not hasattr(datapoint, "assume_correctly_aligned_to_body_frame")
+    assert not hasattr(datapoint, "assume_single_sensor_aligned_to_body_frame")
+    assert datapoint.data_ss.columns.tolist() == [*BF_ACC_COLS, "temperature"]
+    assert datapoint.data["LowerBack"].columns.tolist() == [*SF_ACC_COLS, "temperature"]
+
+
 @requires_sustain_data
 def test_real_dataset_index_smoke():
     dataset = SustainWearTimeDataset(SUSTAIN_DATA_PATH)

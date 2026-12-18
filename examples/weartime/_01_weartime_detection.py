@@ -113,7 +113,7 @@ recording = GaitDatasetFromData(
     sampling_rate_hz,
     _participant_metadata={"demo_recording": lab_trial.participant_metadata},
     _recording_metadata={"demo_recording": lab_trial.recording_metadata},
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )[0]
 
 # %%
@@ -141,7 +141,7 @@ detectors = {
 # ----------------------------------------
 # ``WtdEmulationPipeline`` passes ``recording.data_ss`` straight through alongside
 # the sampling rate and metadata. Because ``recording`` uses body-frame columns
-# (``assume_correctly_aligned_to_body_frame=True``), both orientation-dependent
+# (``assume_single_sensor_aligned_to_body_frame=True``), both orientation-dependent
 # detectors (Signal, CNN, CNN-LSTM) and the orientation-invariant XGBoost
 # detector run on the same input. Compare each estimate with the two simulated
 # wear intervals of about 53 minutes each.

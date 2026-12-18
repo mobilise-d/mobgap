@@ -102,7 +102,7 @@ class TestDatasetFromData:
         assert dataset.get_subset(level_0="p2", level_1="s1").data_ss is data[("p2", "s1")]["pos1"]
         assert dataset.get_subset(level_0="p1", level_1="s1").sampling_rate_hz == sampling_rate_hz
 
-    def test_assume_correctly_aligned_to_body_frame_contract(self):
+    def test_assume_single_sensor_aligned_to_body_frame_contract(self):
         from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 
         sensor_df = pd.DataFrame(
@@ -110,7 +110,7 @@ class TestDatasetFromData:
             columns=[*SF_SENSOR_COLS, "temperature"],
         )
         raw_ds = GaitDatasetFromData({"p1": {"LowerBack": sensor_df}}, 100.0, index_cols="participant_id")
-        assert raw_ds.assume_correctly_aligned_to_body_frame is False
+        assert raw_ds.assume_single_sensor_aligned_to_body_frame is False
         assert raw_ds[0].data_ss.columns.tolist() == [*SF_SENSOR_COLS, "temperature"]
         assert raw_ds[0].data["LowerBack"].columns.tolist() == [*SF_SENSOR_COLS, "temperature"]
 
@@ -118,10 +118,10 @@ class TestDatasetFromData:
             {"p1": {"LowerBack": sensor_df}},
             100.0,
             index_cols="participant_id",
-            assume_correctly_aligned_to_body_frame=True,
+            assume_single_sensor_aligned_to_body_frame=True,
         )
         subset = aligned_ds.get_subset(participant_id="p1")
-        assert subset.assume_correctly_aligned_to_body_frame is True
+        assert subset.assume_single_sensor_aligned_to_body_frame is True
         assert subset.data_ss.columns.tolist() == [*BF_SENSOR_COLS, "temperature"]
         assert subset.data_ss["temperature"].iloc[0] == 25.0
         # Multi-sensor `data` stays in the raw sensor frame.
@@ -132,6 +132,6 @@ class TestDatasetFromData:
         already_body = GaitDatasetFromData(
             {"p1": {"LowerBack": body_df}},
             100.0,
-            assume_correctly_aligned_to_body_frame=True,
+            assume_single_sensor_aligned_to_body_frame=True,
         )[0]
         pd.testing.assert_frame_equal(already_body.data_ss, body_df)

@@ -166,7 +166,6 @@ dataset_sustain_weartime = SustainWearTimeDataset(
     tz="Europe/London",
     additional_sensors_enabled=(),
     memory=Memory(cache_dir),
-    assume_correctly_aligned_to_body_frame=True,
 )
 # See the module warning above for the data-leakage caveats of each setup:
 # the CNN variants skip nested hyperparameter search and only retrain weights

@@ -19,7 +19,7 @@ base_gait_dataset_docfiller_dict = {
         The selected subset of the index. See :class:`~tpcp.Dataset` for details.
     """,
     "alignment_dataset_args": """
-    assume_correctly_aligned_to_body_frame
+    assume_single_sensor_aligned_to_body_frame
         Whether the single-sensor recording exposed via ``data_ss`` is assumed to be mounted in the expected
         Mobilise-D lower-back orientation so its sensor axes align with the anatomical body axes
         (``x -> is``, ``y -> ml``, ``z -> pa``).

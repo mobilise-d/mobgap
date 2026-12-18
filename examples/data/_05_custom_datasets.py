@@ -248,7 +248,7 @@ dataset_from_data = GaitDatasetFromData(
     participant_metadata_for_dataset_from_data,
     recording_metadata_for_dataset_from_data,
     index_cols=["cohort", "participant_id", "time_measure", "test", "trial"],
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 dataset_from_data
 

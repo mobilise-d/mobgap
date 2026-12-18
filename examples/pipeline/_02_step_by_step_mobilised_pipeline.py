@@ -34,8 +34,7 @@ For more information about the individual steps, please refer to the respective 
 # gait sequence detector can handle the uncorrected sensor-frame data.
 #
 # In the "real" pipeline, ``datapoint.data_ss`` is expected to already be in the body frame when
-# ``per_gs_reorientation=None`` (via ``assume_correctly_aligned_to_body_frame=True`` on the dataset), or in the sensor
-# frame when ``per_gs_reorientation`` is enabled.
+# ``per_gs_reorientation=None``, or in the sensor frame when ``per_gs_reorientation`` is enabled.
 # This changes which GSD algorithms you can use, because some require body-frame input and others work on sensor-frame
 # data. Below we run without reorientation and show the reorientation interface briefly in Step 1.5.
 import pandas as pd

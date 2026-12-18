@@ -74,35 +74,40 @@ assumed to be aligned.
 
 ## Choosing the Frame at Data Loading Time
 
-:class:`~mobgap.data.base.BaseGaitDataset` does not force a specific alignment parameter on custom datasets—each dataset
-implementation decides whether ``data_ss`` returns **body-frame** columns (``acc_is``, ``acc_ml``, ``acc_pa``, ...) or
-**sensor-frame** columns (``acc_x``, ``acc_y``, ``acc_z``, ...) based on what is known about sensor mounting, while
-``data`` (the multi-sensor dictionary) always stays in the raw sensor frame:
+Base dataset classes ({py:class}`~mobgap.data.base.BaseGaitDataset`,
+{py:class}`~mobgap.data.BaseGenericMobilisedDataset`, {py:class}`~mobgap.data.BaseAX6Dataset`,
+{py:class}`~mobgap.data.BaseTVSDataset`) do not impose an alignment parameter on subclasses—each concrete dataset
+decides whether `data_ss` returns **body-frame** columns (`acc_is`, `acc_ml`, `acc_pa`, ...) or **sensor-frame**
+columns (`acc_x`, `acc_y`, `acc_z`, ...) based on what is known about sensor mounting, while `data` (the multi-sensor
+dictionary) always stays in the raw sensor frame:
 
-- Return **body-frame** ``data_ss`` when you **know** the lower-back sensor was mounted in the expected Mobilise-D
-  orientation (``x -> is``, ``y -> ml``, ``z -> pa``).
-- Return **sensor-frame** ``data_ss`` when mounting orientation is **unknown, unverified, or may change** during a
+- Return **body-frame** `data_ss` when you **know** the lower-back sensor was mounted in the expected Mobilise-D
+  orientation (`x -> is`, `y -> ml`, `z -> pa`).
+- Return **sensor-frame** `data_ss` when mounting orientation is **unknown, unverified, or may change** during a
   recording, so body-frame-only pipelines and algorithms fail loudly instead of silently producing wrong outputs.
 
-For convenience, MobGap's built-in loaders expose an ``assume_correctly_aligned_to_body_frame`` option so you can
-switch ``data_ss`` between sensor frame and body frame without subclassing:
+Built-in concrete datasets handle this according to how much is known about the underlying recording protocol:
 
-- Mobilise-D protocol datasets (:class:`~mobgap.data.LabExampleDataset`, :class:`~mobgap.data.TVSLabDataset`,
-  :class:`~mobgap.data.TVSFreeLivingDataset`, :class:`~mobgap.data.GenericMobilisedDataset`,
-  :class:`~mobgap.data.MsProjectDataset`) default to ``assume_correctly_aligned_to_body_frame=True``.
-- Raw/free-living loaders (:class:`~mobgap.data.AX6Dataset`, :class:`~mobgap.data.SustainWearTimeDataset`,
-  :class:`~mobgap.data.GaitDatasetFromData`, :class:`~mobgap.re_orientation.evaluation.MisorientedDataset`) default
-  to ``assume_correctly_aligned_to_body_frame=False``.
+- **Fixed-study datasets** ({py:class}`~mobgap.data.LabExampleDataset`, {py:class}`~mobgap.data.TVSLabDataset`,
+  {py:class}`~mobgap.data.TVSFreeLivingDataset`, {py:class}`~mobgap.data.MsProjectDataset`,
+  {py:class}`~mobgap.data.SustainWearTimeDataset`) represent studies with a known aligned lower-back mounting protocol
+  and always return body-frame `data_ss` (no alignment flag).
+- **Single-sensor generic loaders and evaluation wrappers** ({py:class}`~mobgap.data.AX6Dataset`,
+  {py:class}`~mobgap.re_orientation.evaluation.MisorientedDataset`) expose
+  `assume_correctly_aligned_to_body_frame: bool = False`, keeping `data_ss` in the sensor frame by default.
+- **Multi-sensor generic loaders** ({py:class}`~mobgap.data.GenericMobilisedDataset` defaulting to `True`, and
+  {py:class}`~mobgap.data.GaitDatasetFromData` defaulting to `False`) expose
+  `assume_single_sensor_aligned_to_body_frame` because the alignment assumption applies only to the selected single
+  sensor exposed via `data_ss`, while `data` always preserves raw sensor-frame columns.
 
-Pipelines never silently call :func:`~mobgap.utils.conversions.to_body_frame`. A standard
-:class:`~mobgap.pipeline.MobilisedPipelineHealthy` / :class:`~mobgap.pipeline.MobilisedPipelineImpaired` without
-``per_gs_reorientation`` requires body-frame ``data_ss``; enabling ``per_gs_reorientation`` requires sensor-frame
-``data_ss``.
+Pipelines never silently call {py:func}`~mobgap.utils.conversions.to_body_frame`. A standard
+{py:class}`~mobgap.pipeline.MobilisedPipelineHealthy` / {py:class}`~mobgap.pipeline.MobilisedPipelineImpaired` without
+`per_gs_reorientation` requires body-frame `data_ss`; enabling `per_gs_reorientation` requires sensor-frame `data_ss`.
 
 ### Recipe: overriding the frame in a custom loader or test
 
-If you use a custom dataset loader that returns a fixed frame—or if you need to force a specific frame for testing—
-subclass the dataset and override ``data_ss``:
+If you use a dataset loader that returns a fixed frame—or if you need to force a specific frame for testing—subclass
+the dataset and override `data_ss`:
 
 ```{code-block} python
 import pandas as pd
@@ -116,7 +121,7 @@ class AlignedAX6Dataset(AX6Dataset):
         return to_body_frame(super().data_ss)
 ```
 
-Use :func:`~mobgap.utils.conversions.to_sensor_frame` in the same pattern when forcing a body-frame dataset back into
+Use {py:func}`~mobgap.utils.conversions.to_sensor_frame` in the same pattern when forcing a body-frame dataset back into
 the sensor frame.
 
 ## Sensor Frame
@@ -172,7 +177,9 @@ cross-spectral phase analysis separates. The green circle shows PA direction: do
 forward.
 
 Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default and runs per
-gait sequence when enabled. Load the dataset in the sensor frame (``assume_correctly_aligned_to_body_frame=False``),
+gait sequence when enabled. Load the dataset in the sensor frame (e.g. `assume_correctly_aligned_to_body_frame=False`
+on {py:class}`~mobgap.data.AX6Dataset`, or `assume_single_sensor_aligned_to_body_frame=False` on
+{py:class}`~mobgap.data.GenericMobilisedDataset` / {py:class}`~mobgap.data.GaitDatasetFromData`),
 and for a lower-back sensor whose `z` axis lies along PA, pair
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
 `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the

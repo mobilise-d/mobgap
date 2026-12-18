@@ -132,9 +132,9 @@ class TestGsdIluzAdaptiveGravity:
 
     def test_detects_with_gravity_on_different_sensor_axis(self):
         data = (
-            LabExampleDataset(assume_correctly_aligned_to_body_frame=False)
+            LabExampleDataset()
             .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
-            .data_ss
+            .data["LowerBack"]
         )
         rotated_data = _rotate_sensor_axes_around_z(data)
 
@@ -145,9 +145,9 @@ class TestGsdIluzAdaptiveGravity:
 
     def test_expected_pa_axis_uses_raw_sensor_axis(self):
         data = (
-            LabExampleDataset(assume_correctly_aligned_to_body_frame=False)
+            LabExampleDataset()
             .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
-            .data_ss
+            .data["LowerBack"]
         )
         rotated_data = _rotate_sensor_axes_around_x(data)
 
@@ -158,9 +158,9 @@ class TestGsdIluzAdaptiveGravity:
 
     def test_sensor_frame_input_rejects_body_frame_axis_on_real_data(self):
         data = (
-            LabExampleDataset(assume_correctly_aligned_to_body_frame=False)
+            LabExampleDataset()
             .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
-            .data_ss
+            .data["LowerBack"]
         )
 
         with pytest.raises(ValueError, match="Sensor-frame data requires"):
@@ -186,9 +186,9 @@ class TestGsdIluzAdaptiveGravity:
 
     def test_orientation_estimation_parameter_is_used(self):
         data = (
-            LabExampleDataset(assume_correctly_aligned_to_body_frame=False)
+            LabExampleDataset()
             .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
-            .data_ss
+            .data["LowerBack"]
         )
 
         output = GsdIluzAdaptiveGravity(orientation_estimation=_IdentityOrientationEstimation()).detect(

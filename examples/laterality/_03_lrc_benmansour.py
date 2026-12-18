@@ -26,9 +26,8 @@ from mobgap.data import LabExampleDataset
 #
 # We load one simulated daily-living trial (``Test11``, ``Trial1``) from an MS
 # participant together with its INDIP reference walking bouts and initial
-# contacts. ``LabExampleDataset`` defaults to
-# ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in
-# body-frame axes.
+# contacts. ``LabExampleDataset`` exposes ``data_ss`` directly in body-frame
+# axes.
 
 example_data = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"

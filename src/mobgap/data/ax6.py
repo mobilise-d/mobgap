@@ -240,7 +240,6 @@ class BaseAX6Dataset(BaseGaitDataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
-        assume_correctly_aligned_to_body_frame: bool = False,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -249,7 +248,6 @@ class BaseAX6Dataset(BaseGaitDataset):
         self.additional_sensors_enabled = additional_sensors_enabled
         self.sensor_name = sensor_name
         self.memory = memory
-        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def _get_file_paths(self) -> Sequence[Path]:
@@ -346,8 +344,8 @@ class BaseAX6Dataset(BaseGaitDataset):
 
     @property
     def data_ss(self) -> pd.DataFrame:
-        """The selected recording window in body frame when aligned, else sensor frame."""
-        return _to_body_frame_if_aligned(self._load_raw_data_ss(), aligned=self.assume_correctly_aligned_to_body_frame)
+        """The selected recording window in the MobGap sensor frame."""
+        return self._load_raw_data_ss()
 
 
 class AX6Dataset(BaseAX6Dataset):
@@ -425,16 +423,21 @@ class AX6Dataset(BaseAX6Dataset):
         self.participant_metadata = participant_metadata
         self.recording_metadata = recording_metadata
         self.splitter = splitter
+        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
         super().__init__(
             tz=tz,
             output_timezone=output_timezone,
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
-            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        """The selected recording window in body frame when aligned, else sensor frame."""
+        return _to_body_frame_if_aligned(super().data_ss, aligned=self.assume_correctly_aligned_to_body_frame)
 
     def _get_file_paths(self) -> Sequence[Path]:
         return (Path(self.path),) if isinstance(self.path, (str, Path)) else tuple(map(Path, self.path))

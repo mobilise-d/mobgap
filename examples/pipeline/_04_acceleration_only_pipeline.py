@@ -34,7 +34,7 @@ acc_only_recording = GaitDatasetFromData(
     recording.sampling_rate_hz,
     _participant_metadata={"test": recording.participant_metadata},
     _recording_metadata={"test": recording.recording_metadata},
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )[0]
 
 # %%
