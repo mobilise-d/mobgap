@@ -446,6 +446,13 @@ weekly_primary = select_dmo_outcomes(weekly, outcome_set)
 # The full daily file includes recording duration and processing time in
 # seconds alongside wear time and the decision to include each date.
 # If fewer than three days qualify, both weekly files contain only headers.
+#
+# Each gait sequence ID is unique within a day, so we drop the redundant
+# ``gs_group_id`` when saving turns. If you enable reorientation
+# and need to trace mounting changes, omit ``droplevel`` to keep the group ID.
+# During daily processing, also save ``orientation`` and ``correction_applied``
+# from ``gait.gs_list_`` once per group. Use the date and group ID to look up
+# the correction for each turn.
 flatten_dmo_columns = partial(
     flatten_multiindex, levels=["duration_bin", "measure", "aggregation"]
 )
@@ -453,7 +460,7 @@ flatten_dmo_columns = partial(
 output = Path("results")
 output.mkdir(exist_ok=True)
 results.bouts.to_csv(output / "walking_bouts.csv")
-results.turns.to_csv(output / "turns.csv")
+results.turns.droplevel("gs_group_id").to_csv(output / "turns.csv")
 flatten_dmo_columns(results.daily).join(day_info).to_csv(output / "daily.csv")
 flatten_dmo_columns(daily_primary).to_csv(output / "daily_primary.csv")
 flatten_dmo_columns(weekly).assign(n_valid_days=len(valid_days)).to_csv(
@@ -474,18 +481,19 @@ flatten_dmo_columns(weekly_primary).to_csv(
 # applies to secondary bout measures when no bouts were detected.
 #
 # **walking_bouts.csv** has one row per walking bout. Use the date and
-# bout ID together to identify a bout.
+# bout ID together to identify a bout. Walking bout assembly assigns its
+# own IDs because a bout can include strides from several gait sequences.
 #
 # .. code-block:: text
 #
 #    date,wb_id,start,end,...,duration_s,...,walking_speed_mps,...,rms_acc_is,...
 #
 # **turns.csv** has one row per detected turn. Turn IDs restart within
-# each gait sequence, so keep all four ID columns.
+# each gait sequence, so use the date, gait sequence ID and turn ID together.
 #
 # .. code-block:: text
 #
-#    date,gs_group_id,gs_id,turn_id,start,end,duration_s,angle_deg,direction,...,turn_smoothness,...
+#    date,gs_id,turn_id,start,end,duration_s,angle_deg,direction,...,turn_smoothness,...
 #
 # **daily.csv** has one row per local date, including days with too little
 # wear time. Check ``valid_day`` to see which dates contributed to the week.
