@@ -88,6 +88,7 @@ class GaitDatasetFromData(BaseGaitDataset):
         *,
         single_sensor_name: str = "LowerBack",
         index_cols: Optional[Union[list[str], str]] = None,
+        assume_correctly_aligned_to_body_frame: bool = False,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -98,7 +99,11 @@ class GaitDatasetFromData(BaseGaitDataset):
         self.single_sensor_name = single_sensor_name
         self.index_cols = index_cols
 
-        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+        super().__init__(
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
+            groupby_cols=groupby_cols,
+            subset_index=subset_index,
+        )
 
     @property
     def data(self) -> IMU_DATA_DTYPE:
@@ -110,7 +115,7 @@ class GaitDatasetFromData(BaseGaitDataset):
     def data_ss(self) -> pd.DataFrame:
         self.assert_is_single(None, "data_ss")
 
-        return self.data[self.single_sensor_name]
+        return self._apply_frame_convention(self.data[self.single_sensor_name])
 
     @property
     def sampling_rate_hz(self) -> float:

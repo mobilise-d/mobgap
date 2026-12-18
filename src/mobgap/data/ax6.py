@@ -234,6 +234,7 @@ class BaseAX6Dataset(BaseGaitDataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = False,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -242,7 +243,11 @@ class BaseAX6Dataset(BaseGaitDataset):
         self.additional_sensors_enabled = additional_sensors_enabled
         self.sensor_name = sensor_name
         self.memory = memory
-        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+        super().__init__(
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
+            groupby_cols=groupby_cols,
+            subset_index=subset_index,
+        )
 
     def _get_file_paths(self) -> Sequence[Path]:
         """Return the CWA files represented by this dataset."""
@@ -305,14 +310,7 @@ class BaseAX6Dataset(BaseGaitDataset):
             splits.append(file_splits)
         return pd.concat(splits, ignore_index=True)
 
-    @property
-    def data(self) -> IMU_DATA_DTYPE:
-        """The selected recording as a sensor-name-to-data mapping."""
-        return {self.sensor_name: self.data_ss}
-
-    @property
-    def data_ss(self) -> pd.DataFrame:
-        """The selected recording window in the MobGap sensor frame."""
+    def _load_raw_data_ss(self) -> pd.DataFrame:
         self.assert_is_single(None, "data_ss")
         channels = self._get_additional_channels()
         path = self._selected_file_path
@@ -337,6 +335,16 @@ class BaseAX6Dataset(BaseGaitDataset):
             _clock_timezone(header, self.tz),
             "UTC" if self.output_timezone == "utc" else self.tz,
         )
+
+    @property
+    def data(self) -> IMU_DATA_DTYPE:
+        """The selected recording as a raw sensor-frame mapping keyed by sensor name."""
+        return {self.sensor_name: self._load_raw_data_ss()}
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        """The selected recording window in body frame when aligned, else sensor frame."""
+        return self._apply_frame_convention(self._load_raw_data_ss())
 
 
 class AX6Dataset(BaseAX6Dataset):
@@ -381,6 +389,10 @@ class AX6Dataset(BaseAX6Dataset):
         Key used by ``data`` for this recording.
     memory
         A joblib cache for loaded CWA data.
+    assume_correctly_aligned_to_body_frame
+        Whether the sensor is known to be mounted in the expected Mobilise-D lower-back orientation.
+        Defaults to ``False``, returning sensor-frame columns from ``data_ss``. Set to ``True`` only when
+        mounting orientation is verified so ``data_ss`` returns body-frame columns.
     groupby_cols, subset_index
         Passed to :class:`tpcp.Dataset`.
 
@@ -402,6 +414,7 @@ class AX6Dataset(BaseAX6Dataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = False,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -415,6 +428,7 @@ class AX6Dataset(BaseAX6Dataset):
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

@@ -9,5 +9,6 @@
     "gyr_ml",
     "gyr_pa"
   ],
-  "feature_names": []
+  "feature_names": [],
+  "requires_body_frame": true
 }

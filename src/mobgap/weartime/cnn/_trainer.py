@@ -86,8 +86,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         Seed for network initialization, dropout and training-window shuffling.
     fit_verbose
         Keras fit verbosity; does not affect fitted parameters.
-    convert_to_body_frame
-        Convert each recording to body-frame columns when it is loaded.
 
     Examples
     --------
@@ -116,7 +114,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
     max_recordings_in_pool: HyperParameter[int]
     shuffle_buffer_size: HyperParameter[int]
     random_seed: HyperParameter[int]
-    convert_to_body_frame: HyperParameter[bool]
     fit_verbose: PureParameter[int]
 
     class HyperparameterSearchPresets:
@@ -153,7 +150,6 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
                     "shuffle_buffer_size": 8192,
                     "random_seed": 42,
                     "fit_verbose": 1,
-                    "convert_to_body_frame": True,
                 }
             )
 
@@ -193,9 +189,8 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
         shuffle_buffer_size: int,
         random_seed: int,
         fit_verbose: int,
-        convert_to_body_frame: bool,
     ) -> None:
-        super().__init__(algo, convert_to_body_frame=convert_to_body_frame)
+        super().__init__(algo)
         self.training_overlap = training_overlap
         self.max_recordings_in_pool = max_recordings_in_pool
         self.learning_rate = learning_rate
@@ -273,7 +268,7 @@ class WtdMegaritisCNNTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseGaitD
             loss="binary_crossentropy",
             metrics=["accuracy"],
         )
-        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
+        training_data = _TrainingDataFromDataset(dataset, model_config=config)
         if self.max_recordings_in_pool == 1:
             batches = self._make_tf_dataset(
                 training_data, config=config, batch_size=self.training_batch_size, window_samples=window_samples

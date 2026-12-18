@@ -1059,6 +1059,7 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
         missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"] = "raise",
         missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"] = "ignore",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -1072,7 +1073,11 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
         self.missing_sensor_error_type = missing_sensor_error_type
         self.missing_reference_error_type = missing_reference_error_type
 
-        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+        super().__init__(
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
+            groupby_cols=groupby_cols,
+            subset_index=subset_index,
+        )
 
     @property
     def _paths_list(self) -> list[Path]:
@@ -1103,7 +1108,7 @@ class BaseGenericMobilisedDataset(BaseGaitDatasetWithReference):
 
     @property
     def data_ss(self) -> pd.DataFrame:
-        return self.data[self.single_sensor_position]
+        return self._apply_frame_convention(self.data[self.single_sensor_position])
 
     def _get_not_expected_for_ref_system(self, ref_system: Optional[str]) -> list[str]:
         if not self._not_expected_per_ref_system:
@@ -1604,6 +1609,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
         missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"] = "raise",
         missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"] = "ignore",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -1620,6 +1626,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
             sensor_types=sensor_types,
             single_sensor_position=single_sensor_position,
             memory=memory,
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
             missing_sensor_error_type=missing_sensor_error_type,

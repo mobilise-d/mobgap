@@ -26,10 +26,9 @@ from mobgap.data import LabExampleDataset
 #
 # We load one simulated daily-living trial (``Test11``, ``Trial1``) from an MS
 # participant together with its INDIP reference walking bouts and initial
-# contacts. Because we know this sensor was aligned with the sensor-frame
-# convention, we convert it to body-frame axes with
-# :func:`~mobgap.utils.conversions.to_body_frame`.
-from mobgap.utils.conversions import to_body_frame
+# contacts. ``LabExampleDataset`` defaults to
+# ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in
+# body-frame axes.
 
 example_data = LabExampleDataset(
     reference_system="INDIP", reference_para_level="wb"
@@ -38,7 +37,7 @@ single_test = example_data.get_subset(
     cohort="MS", participant_id="001", test="Test11", trial="Trial1"
 )
 
-imu_data = to_body_frame(single_test.data_ss)
+imu_data = single_test.data_ss
 reference_wbs = single_test.reference_parameters_.wb_list
 
 sampling_rate_hz = single_test.sampling_rate_hz

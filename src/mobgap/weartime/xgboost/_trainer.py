@@ -130,8 +130,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         Fractional training window overlap in ``[0, 1)``, independent of ``algo.overlap`` during inference.
     n_jobs
         Joblib processes over training recordings. ``algo.n_jobs_features`` controls feature threads per recording.
-    convert_to_body_frame
-        Convert recording columns to the body frame lazily while loading training data.
 
     Examples
     --------
@@ -153,7 +151,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
     algo__memory: PureParameter[Memory]
     algo__waking_hours: PureParameter[tuple]
     training_overlap: HyperParameter[float]
-    convert_to_body_frame: HyperParameter[bool]
     n_jobs: PureParameter[int]
 
     class PredefinedParameters:
@@ -161,46 +158,45 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
 
         @classproperty
         def empty_xgboost(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Configure a fresh XGBoost detector and initial fitting settings."""
+            """Configure a fresh orientation-invariant XGBoost detector and initial fitting settings."""
             return MappingProxyType(
                 {
                     "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost),
                     "training_overlap": 0.75,
                     "n_jobs": 1,
-                    "convert_to_body_frame": True,
                 }
             )
 
         @classproperty
-        def empty_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Configure a fresh orientation-invariant XGBoost detector and initial fitting settings."""
+        def empty_oriented(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Configure a fresh oriented 79-feature XGBoost detector and initial fitting settings."""
             return MappingProxyType(
                 {
                     **cls.empty_xgboost,
-                    "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant),
+                    "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_oriented),
                 }
             )
 
         @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings for the oriented SUSTAIN model without constructing or loading a model."""
+            """Load fitting settings for the default orientation-invariant SUSTAIN model without loading weights."""
             with (
                 files("mobgap.weartime.xgboost._models")
-                .joinpath("xgboost_sustain_weartime_training_params.json")
+                .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType(json.load(file))
 
         @classproperty
-        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings for the orientation-invariant SUSTAIN model without loading weights.
+        def sustain_weartime_oriented(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Load fitting settings for the oriented 79-feature SUSTAIN model without loading weights.
 
-            Combine with ``PredefinedParameters.empty_orientation_invariant`` to configure the untrained
-            orientation-invariant detector alongside these fitting settings.
+            Combine with ``PredefinedParameters.empty_oriented`` to configure the untrained oriented detector
+            alongside these fitting settings.
             """
             with (
                 files("mobgap.weartime.xgboost._models")
-                .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
+                .joinpath("xgboost_sustain_weartime_training_params.json")
                 .open() as file
             ):
                 return MappingProxyType(json.load(file))
@@ -239,19 +235,19 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
 
         @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Search with human participant folds and sampled training days."""
-            return MappingProxyType(
-                {"create_search_space": cls._create_search_space, **_sustain_weartime_optimization_defaults()}
-            )
-
-        @classproperty
-        def sustain_weartime_orientation_invariant(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Search over tree and regularization hyperparameters for the orientation-invariant XGBoost model."""
+            """Search over tree and regularization hyperparameters for the default orientation-invariant model."""
             return MappingProxyType(
                 {
                     "create_search_space": cls._create_orientation_invariant_search_space,
                     **_sustain_weartime_optimization_defaults(),
                 }
+            )
+
+        @classproperty
+        def sustain_weartime_oriented(cls) -> MappingProxyType[str, Any]:  # noqa: N805
+            """Search with human participant folds and sampled training days for the oriented 79-feature model."""
+            return MappingProxyType(
+                {"create_search_space": cls._create_search_space, **_sustain_weartime_optimization_defaults()}
             )
 
     @set_defaults(**{k: cf(v) for k, v in PredefinedParameters.empty_xgboost.items()})
@@ -261,9 +257,8 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         *,
         training_overlap: float,
         n_jobs: int,
-        convert_to_body_frame: bool,
     ) -> None:
-        super().__init__(algo, convert_to_body_frame=convert_to_body_frame)
+        super().__init__(algo)
         self.training_overlap = training_overlap
         self.n_jobs = n_jobs
 
@@ -321,7 +316,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         config = replace(algo.model_config, sampling_rate_hz=sampling_rate_hz)
         window_samples, step_samples = config.window_parameters(self.training_overlap)
         classifier = clone_untrained_estimator(algo.clf)
-        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
+        training_data = _TrainingDataFromDataset(dataset, model_config=config)
         feature_batches = []
         label_batches = []
         for features, labels in _iter_training_feature_results(

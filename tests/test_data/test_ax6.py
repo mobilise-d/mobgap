@@ -98,6 +98,27 @@ def test_reads_real_cwa_as_mobgap_sensor_data() -> None:
     assert data.iloc[0]["acc_x"] == pytest.approx(-0.21875 * GRAV_MS2)
 
 
+def test_ax6_assume_correctly_aligned_to_body_frame_contract() -> None:
+    """AX6 defaults to sensor frame and switches only `data_ss` to body frame when aligned."""
+    from mobgap.consts import BF_ACC_COLS
+
+    default_ds = _dataset()
+    assert default_ds.assume_correctly_aligned_to_body_frame is False
+    assert default_ds.data_ss.columns.tolist() == SF_ACC_COLS
+    assert default_ds.data["LowerBack"].columns.tolist() == SF_ACC_COLS
+
+    aligned_ds = AX6Dataset(
+        EXAMPLE_CWA,
+        participant_metadata={"height_m": 1.7, "sensor_height_m": 1.0, "cohort": "HA"},
+        recording_metadata={"measurement_condition": "free_living"},
+        tz="UTC",
+        additional_sensors_enabled=("temperature",),
+        assume_correctly_aligned_to_body_frame=True,
+    )
+    assert aligned_ds.data_ss.columns.tolist() == [*BF_ACC_COLS, "temperature"]
+    assert aligned_ds.data["LowerBack"].columns.tolist() == [*SF_ACC_COLS, "temperature"]
+
+
 def test_reader_uses_configuration_offset_and_requested_output_timezone() -> None:
     """The sensor clock keeps its configuration offset, while local output uses the named timezone."""
     options = {

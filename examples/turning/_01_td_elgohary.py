@@ -24,10 +24,9 @@ It uses the angular velocity around the SI axis of a lower back IMU to detect tu
 # Hence, it can not really be considered a reference system, in this context.
 #
 # The turn algorithm requires the data to be in the body frame (see the User Guide on this topic).
-# We use the ``to_body_frame`` function to transform the data, as we know that the sensor was well aligned, with the
-# expected sensor frame conventions.
+# ``LabExampleDataset`` defaults to ``assume_correctly_aligned_to_body_frame=True``, so ``data_ss`` is already in the
+# body frame.
 from mobgap.data import LabExampleDataset
-from mobgap.utils.conversions import to_body_frame
 
 example_data = LabExampleDataset(
     reference_system="Stereophoto", reference_para_level="wb"
@@ -36,7 +35,7 @@ example_data = LabExampleDataset(
 single_test = example_data.get_subset(
     cohort="HA", participant_id="001", test="Test11", trial="Trial1"
 )
-imu_data = to_body_frame(single_test.data_ss)
+imu_data = single_test.data_ss
 reference_wbs = single_test.reference_parameters_.wb_list
 
 sampling_rate_hz = single_test.sampling_rate_hz

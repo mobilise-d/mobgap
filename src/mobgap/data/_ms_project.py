@@ -88,6 +88,7 @@ class MsProjectDataset(BaseGenericMobilisedDataset):
         missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"] = "skip",
         missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"] = "ignore",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -102,6 +103,7 @@ class MsProjectDataset(BaseGenericMobilisedDataset):
             missing_sensor_error_type=missing_sensor_error_type,
             missing_reference_error_type=missing_reference_error_type,
             memory=memory,
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

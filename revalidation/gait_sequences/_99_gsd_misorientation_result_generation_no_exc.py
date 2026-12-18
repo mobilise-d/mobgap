@@ -88,6 +88,7 @@ datasets_free_living = MisorientedDataset(
         memory=Memory(cache_dir),
         missing_reference_error_type="skip",
     ),
+    assume_correctly_aligned_to_body_frame=True,
 )
 # %%
 # Running the evaluation

@@ -67,6 +67,7 @@ def main() -> None:
         Path(DATASET_PATH or get_env_var("MOBGAP_SUSTAIN_WEARTIME_DATASET_PATH")).expanduser(),
         additional_sensors_enabled=(),
         memory=Memory(cache_dir, verbose=0),
+        assume_correctly_aligned_to_body_frame=True,
     )
 
     # Cap independent CNN trial workers at the scheduler-visible GPU count.
@@ -82,12 +83,15 @@ def main() -> None:
         "WtdMegaritisXGBoost": WearTimeOptunaSearch(
             WtdMegaritisXGBoostTrainer(
                 algo=WtdMegaritisXGBoost(
-                    memory=Memory(cache_dir, compress=3, verbose=0),
+                    **{
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_oriented,
+                        "memory": Memory(cache_dir, compress=3, verbose=0),
+                    }
                 ),
                 n_jobs=1,
             ),
             **{
-                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
+                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_oriented,
                 "n_jobs": n_jobs,
             },
         ),
@@ -95,14 +99,14 @@ def main() -> None:
             WtdMegaritisXGBoostTrainer(
                 algo=WtdMegaritisXGBoost(
                     **{
-                        **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant,
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
                         "memory": Memory(cache_dir, compress=3, verbose=0),
                     }
                 ),
                 n_jobs=1,
             ),
             **{
-                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant,
+                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
                 "n_jobs": n_jobs,
             },
         ),

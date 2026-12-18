@@ -33,20 +33,20 @@ For more information about the individual steps, please refer to the respective 
 # pipeline. Only use per-gait-sequence reorientation when the orientation can change within a recording and when the
 # gait sequence detector can handle the uncorrected sensor-frame data.
 #
-# In the "real" pipeline, the conversion from sensor to body frame either runs at the start or waits until after gait
-# sequence detection, depending on whether ``per_gs_reorientation`` is set.
+# In the "real" pipeline, ``datapoint.data_ss`` is expected to already be in the body frame when
+# ``per_gs_reorientation=None`` (via ``assume_correctly_aligned_to_body_frame=True`` on the dataset), or in the sensor
+# frame when ``per_gs_reorientation`` is enabled.
 # This changes which GSD algorithms you can use, because some require body-frame input and others work on sensor-frame
 # data. Below we run without reorientation and show the reorientation interface briefly in Step 1.5.
 import pandas as pd
 from mobgap.data import LabExampleDataset
-from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
 
 lab_example_data = LabExampleDataset(reference_system="INDIP")
 long_trial = lab_example_data.get_subset(
     cohort="MS", participant_id="001", test="Test11", trial="Trial1"
 )
-imu_data = to_body_frame(long_trial.data_ss)
+imu_data = long_trial.data_ss
 sampling_rate_hz = long_trial.sampling_rate_hz
 participant_metadata = long_trial.participant_metadata
 
@@ -90,7 +90,7 @@ first_gait_sequence_data = imu_data.iloc[
 #           ``ReorientationMethodDM(correction_mode="full")`` when the PA direction may be reversed.
 from mobgap.re_orientation import ReorientationMethodDM
 
-first_gait_sequence_sensor_data = long_trial.data_ss.iloc[
+first_gait_sequence_sensor_data = long_trial.data["LowerBack"].iloc[
     first_gait_sequence.start : first_gait_sequence.end
 ]
 reorient = ReorientationMethodDM()

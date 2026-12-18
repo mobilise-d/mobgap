@@ -40,6 +40,11 @@ class AssumeAlwaysWornWearTimeDetector(BaseWeartimeDetector):
     def __init__(self, *, waking_hours: tuple[time, time] = (time(7), time(22))) -> None:
         self.waking_hours = waking_hours
 
+    @property
+    def requires_body_frame(self) -> bool:
+        """Does not inspect sensor axes, so both sensor-frame and body-frame data are accepted."""
+        return False
+
     @base_weartime_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_: Unpack[dict[str, Any]]) -> Self:
         """Mark the entire recording as worn.

@@ -8,7 +8,6 @@ from mobgap.consts import BF_SENSOR_COLS
 from mobgap.data import LabExampleDataset
 from mobgap.initial_contacts import IcdIonescu
 from mobgap.pipeline import GsIterator
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaIcdIonescu(TestAlgorithmMixin):
@@ -47,7 +46,7 @@ class TestIcdIonescu:
             .data_ss[s : e + 1]
         )
 
-        output = IcdIonescu().detect(to_body_frame(data), sampling_rate_hz=100.0).ic_list_
+        output = IcdIonescu().detect(data, sampling_rate_hz=100.0).ic_list_
 
         assert len(output) == 1
         assert output.columns == ["ic"]
@@ -56,7 +55,7 @@ class TestIcdIonescu:
 class TestIcdIonescuRegression:
     @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
     def test_example_lab_data(self, datapoint, snapshot):
-        data = to_body_frame(datapoint.data_ss)
+        data = datapoint.data_ss
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
         if len(ref_walk_bouts) == 0:
             pytest.skip("No reference parameters available.")

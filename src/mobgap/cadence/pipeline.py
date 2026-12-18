@@ -10,7 +10,6 @@ from mobgap.cadence.base import BaseCadCalculator
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.initial_contacts import refine_gs
 from mobgap.pipeline import GsIterator, Region
-from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
 from mobgap.utils.per_second import _empty_sec_df
@@ -122,7 +121,7 @@ class CadEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
             return self
 
         result_algo_list = {}
-        for (wb, _), r in wb_iterator.iterate(to_body_frame(datapoint.data_ss), ref_paras.wb_list):
+        for (wb, _), r in wb_iterator.iterate(datapoint.data_ss, ref_paras.wb_list):
             with wb_iterator.warning_error_context("walking_bout", {"wb_id": wb.id, "start": wb.start, "end": wb.end}):
                 r.ic_list = ref_paras.ic_list.loc[wb.id]
 

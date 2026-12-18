@@ -6,11 +6,27 @@ import pandas as pd
 from tpcp import Dataset
 
 from mobgap._docutils import make_filldoc
+from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 
 IMU_DATA_DTYPE = dict[str, pd.DataFrame]
 
 base_gait_dataset_docfiller_dict = {
     "general_dataset_args": """
+    assume_correctly_aligned_to_body_frame
+        Whether the single-sensor recording exposed via ``data_ss`` is assumed to be mounted in the expected
+        Mobilise-D lower-back orientation so its sensor axes align with the anatomical body axes
+        (``x -> is``, ``y -> ml``, ``z -> pa``).
+
+        - If ``True``, ``data_ss`` returns the single-sensor IMU channels in the **body frame**
+          (``acc_is``, ``acc_ml``, ``acc_pa``, ``gyr_is``, ``gyr_ml``, ``gyr_pa``), enabling algorithms and
+          pipelines that require body-frame input without silent relabeling.
+        - If ``False``, ``data_ss`` keeps the IMU channels in the **sensor frame**
+          (``acc_x``, ``acc_y``, ``acc_z``, ``gyr_x``, ``gyr_y``, ``gyr_z``). Use this whenever mounting
+          orientation is unknown, unverified, or may change during a recording so that orientation-dependent
+          algorithms fail loudly unless reorientation or orientation-invariant alternatives are used.
+
+        The multi-sensor ``data`` dictionary always remains in the raw sensor frame.
     groupby_cols
         Columns to group the data by. See :class:`~tpcp.Dataset` for details.
     subset_index
@@ -28,9 +44,13 @@ base_gait_dataset_docfiller_dict = {
         This is a dictionary with the sensor name as key and the data as value.
     data_ss
         The IMU data of the "single sensor".
-        Compared to ``data``, this is only just the data of a single sensor.
+        Compared to ``data``, this is only the data of a single sensor and is the primary input to MobGap pipelines.
         Which sensor is considered the "single sensor" might be different for each dataset.
-        Most datasets use a configuration of ``single_sensor_name=...`` to allow the user to select the sensor.
+        Most datasets use a configuration of ``single_sensor_name=...`` or ``single_sensor_position=...`` to allow
+        the user to select the sensor.
+        When ``assume_correctly_aligned_to_body_frame=True``, the IMU axes are returned in the body frame
+        (``acc_is``, ``acc_ml``, ``acc_pa``, ...); when ``False``, they remain in the sensor frame
+        (``acc_x``, ``acc_y``, ``acc_z``, ...).
     sampling_rate_hz
         The sampling rate of the IMU data in Hz.
     participant_metadata
@@ -178,11 +198,32 @@ class BaseGaitDataset(Dataset):
         gyr: str = "deg/s"
         mag: str = "uT"
 
+    assume_correctly_aligned_to_body_frame: bool
+
     sampling_rate_hz: float
     data: IMU_DATA_DTYPE
     data_ss: pd.DataFrame
     participant_metadata: ParticipantMetadata
     recording_metadata: RecordingMetadata
+
+    def __init__(
+        self,
+        *,
+        assume_correctly_aligned_to_body_frame: bool = False,
+        groupby_cols: Optional[Union[list[str], str]] = None,
+        subset_index: Optional[pd.DataFrame] = None,
+    ) -> None:
+        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
+        super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+
+    def _apply_frame_convention(self, data: pd.DataFrame) -> pd.DataFrame:
+        """Convert single-sensor data to body frame when ``assume_correctly_aligned_to_body_frame`` is True."""
+        if not self.assume_correctly_aligned_to_body_frame:
+            return data
+        frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
+        if frame == "body":
+            return data
+        return data.rename(columns=dict(zip(SF_SENSOR_COLS, BF_SENSOR_COLS, strict=True)))
 
 
 @base_gait_dataset_docfiller

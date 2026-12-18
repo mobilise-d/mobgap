@@ -186,6 +186,10 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         :func:`~mobgap.data.split_by_utc_day` or :func:`~mobgap.data.split_by_utc_hour` for UTC calendar splits.
     memory
         A joblib memory object used to cache CWA data and reference file loading.
+    assume_correctly_aligned_to_body_frame
+        Whether the sensor is assumed to be mounted in the expected Mobilise-D lower-back orientation.
+        Defaults to ``False``, returning sensor-frame columns from ``data_ss``. Set to ``True`` to return
+        body-frame columns from ``data_ss`` when training or evaluating orientation-dependent wear-time models.
     groupby_cols
         Columns to group the data by. See :class:`~tpcp.Dataset` for details.
     subset_index
@@ -194,9 +198,10 @@ class SustainWearTimeDataset(BaseAX6Dataset):
     Attributes
     ----------
     data
-        The raw IMU data as a dictionary with the MobGap sensor name as key.
+        The raw IMU data as a dictionary with the MobGap sensor name as key (always in sensor frame).
     data_ss
-        The raw IMU data of the selected recording in sensor frame.
+        The single-sensor IMU data of the selected recording, in body frame when
+        ``assume_correctly_aligned_to_body_frame=True`` and sensor frame otherwise.
     sampling_rate_hz
         The sampling rate of the selected CWA recording.
     cwa_header_
@@ -239,6 +244,7 @@ class SustainWearTimeDataset(BaseAX6Dataset):
         sensor_name: str = "LowerBack",
         splitter: pd.DataFrame | Callable[[CwaRecordingInfo], pd.DataFrame] | None = cf(_DEFAULT_DAILY_SPLITTER),
         memory: joblib.Memory = joblib.Memory(None),
+        assume_correctly_aligned_to_body_frame: bool = False,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -251,6 +257,7 @@ class SustainWearTimeDataset(BaseAX6Dataset):
             additional_sensors_enabled=additional_sensors_enabled,
             sensor_name=sensor_name,
             memory=memory,
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )

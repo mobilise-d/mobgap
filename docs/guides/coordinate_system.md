@@ -63,9 +63,57 @@ This will return a dataframe with renamed axis and the same index as the input d
 Different IMU devices may use different axis labels or column orders, so you will need to 
 pre-process such data to match mobgap's expected format before calling `to_body_frame()`.
 
-Most algorithms in mobgap expect the data to be in the body frame, so that they can easily work on the "upwards" or 
-"forward" axis.
-Algorithms that would work in both the sensor and body frame, will usually accept both.
+Most algorithms in mobgap expect the data to be in the body frame, so that they can easily work on the "upwards" or
+"forward" axis, and raise an error if passed sensor-frame data.
+Algorithms that do not depend on fixed anatomical mounting (such as orientation estimation, norm-based gait sequence
+or initial-contact detectors, and orientation-invariant wear-time detectors) accept both the sensor frame and the body
+frame, converting internally when needed.
+Conversely, reorientation algorithms such as {py:class}`~mobgap.re_orientation.ReorientationMethodDM` require
+sensor-frame input and raise an error if given body-frame data, because reorientation should never run on data already
+assumed to be aligned.
+
+## Choosing the Frame at Data Loading Time
+
+Every :class:`~mobgap.data.base.BaseGaitDataset` exposes an ``assume_correctly_aligned_to_body_frame`` parameter that
+sets the coordinate frame of ``data_ss`` (the single-sensor signal consumed by all pipelines), while ``data`` (the
+multi-sensor dictionary) always stays in the raw sensor frame:
+
+- Set ``assume_correctly_aligned_to_body_frame=True`` when you **know** the lower-back sensor was mounted in the
+  expected Mobilise-D orientation (``x -> is``, ``y -> ml``, ``z -> pa``). ``data_ss`` is returned in the **body
+  frame**. Mobilise-D protocol datasets such as :class:`~mobgap.data.LabExampleDataset`,
+  :class:`~mobgap.data.TVSLabDataset`, :class:`~mobgap.data.TVSFreeLivingDataset`, and
+  :class:`~mobgap.data.GenericMobilisedDataset` default to ``True``.
+- Keep ``assume_correctly_aligned_to_body_frame=False`` when mounting orientation is **unknown, unverified, or may
+  change** during a recording. ``data_ss`` stays in the **sensor frame**, so body-frame-only pipelines and algorithms
+  fail loudly instead of silently producing wrong outputs. Raw/free-living loaders such as
+  :class:`~mobgap.data.AX6Dataset`, :class:`~mobgap.data.SustainWearTimeDataset`,
+  :class:`~mobgap.data.GaitDatasetFromData`, and :class:`~mobgap.re_orientation.evaluation.MisorientedDataset` default
+  to ``False``.
+
+Pipelines never silently call :func:`~mobgap.utils.conversions.to_body_frame`. A standard
+:class:`~mobgap.pipeline.MobilisedPipelineHealthy` / :class:`~mobgap.pipeline.MobilisedPipelineImpaired` without
+``per_gs_reorientation`` requires body-frame ``data_ss``; enabling ``per_gs_reorientation`` requires sensor-frame
+``data_ss``.
+
+### Recipe: overriding the frame in a custom loader or test
+
+If you use a third-party or custom dataset loader that does not expose ``assume_correctly_aligned_to_body_frame``—or
+if you need to force a specific frame for testing—subclass the dataset and override ``data_ss``:
+
+```{code-block} python
+import pandas as pd
+from mobgap.data import AX6Dataset
+from mobgap.utils.conversions import to_body_frame, to_sensor_frame
+
+
+class AlignedAX6Dataset(AX6Dataset):
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return to_body_frame(super().data_ss)
+```
+
+Use :func:`~mobgap.utils.conversions.to_sensor_frame` in the same pattern when forcing a body-frame dataset back into
+the sensor frame.
 
 ## Sensor Frame
 
@@ -120,7 +168,8 @@ cross-spectral phase analysis separates. The green circle shows PA direction: do
 forward.
 
 Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default and runs per
-gait sequence when enabled. For a lower-back sensor whose `z` axis lies along PA, pair
+gait sequence when enabled. Load the dataset in the sensor frame (``assume_correctly_aligned_to_body_frame=False``),
+and for a lower-back sensor whose `z` axis lies along PA, pair
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
 `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the
 standard {py:class}`~mobgap.gait_sequences.GsdIluz`. {py:class}`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` accepts

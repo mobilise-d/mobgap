@@ -16,6 +16,7 @@ class ReferenceGaitDatasetFromData(GaitDatasetFromData):
         *,
         single_sensor_name="LowerBack",
         index_cols=None,
+        assume_correctly_aligned_to_body_frame=False,
         groupby_cols=None,
         subset_index=None,
         reference_parameters=None,
@@ -28,6 +29,7 @@ class ReferenceGaitDatasetFromData(GaitDatasetFromData):
             _recording_metadata,
             single_sensor_name=single_sensor_name,
             index_cols=index_cols,
+            assume_correctly_aligned_to_body_frame=assume_correctly_aligned_to_body_frame,
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
@@ -111,7 +113,7 @@ def test_misoriented_dataset_preserves_wrapped_grouping() -> None:
     assert dataset[0].orientation_label == "identity"
 
 
-def test_misoriented_dataset_preserves_body_frame_data() -> None:
+def test_misoriented_dataset_returns_sensor_frame_by_default_and_body_frame_when_requested() -> None:
     body_frame_data = pd.DataFrame(
         [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]],
         columns=BF_SENSOR_COLS,
@@ -125,16 +127,27 @@ def test_misoriented_dataset_preserves_body_frame_data() -> None:
         reference_parameters=_minimal_reference(),
     )
 
-    datapoint = MisorientedDataset(
+    sensor_datapoint = MisorientedDataset(
         wrapped_dataset=wrapped_dataset,
         orientations=["pa_normal__rot_pa_180"],
     )[0]
+    expected_sensor = pd.DataFrame(
+        [[-1.0, -2.0, 3.0, -4.0, -5.0, 6.0]],
+        columns=SF_SENSOR_COLS,
+    )
+    pd.testing.assert_frame_equal(sensor_datapoint.data_ss, expected_sensor)
 
-    expected = pd.DataFrame(
+    body_datapoint = MisorientedDataset(
+        wrapped_dataset=wrapped_dataset,
+        orientations=["pa_normal__rot_pa_180"],
+        assume_correctly_aligned_to_body_frame=True,
+    )[0]
+    expected_body = pd.DataFrame(
         [[-1.0, -2.0, 3.0, -4.0, -5.0, 6.0]],
         columns=BF_SENSOR_COLS,
     )
-    pd.testing.assert_frame_equal(datapoint.data_ss, expected)
+    pd.testing.assert_frame_equal(body_datapoint.data_ss, expected_body)
+    pd.testing.assert_frame_equal(body_datapoint.data["LowerBack"], expected_sensor)
 
 
 def test_misoriented_dataset_preserves_sensor_frame_data() -> None:

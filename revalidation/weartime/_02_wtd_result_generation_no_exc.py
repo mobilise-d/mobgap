@@ -166,6 +166,7 @@ dataset_sustain_weartime = SustainWearTimeDataset(
     tz="Europe/London",
     additional_sensors_enabled=(),
     memory=Memory(cache_dir),
+    assume_correctly_aligned_to_body_frame=True,
 )
 # See the module warning above for the data-leakage caveats of each setup:
 # the CNN variants skip nested hyperparameter search and only retrain weights
@@ -192,21 +193,24 @@ optimizers = {
     "WtdMegaritisXGBoost__optimized_and_retrained": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
             algo=WtdMegaritisXGBoost(
-                memory=Memory(cache_dir, compress=3, verbose=0),
+                **{
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_oriented,
+                    "memory": Memory(cache_dir, compress=3, verbose=0),
+                }
             ),
         ),
-        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_oriented,
     ),
     "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
             algo=WtdMegaritisXGBoost(
                 **{
-                    **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant,
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
                     "memory": Memory(cache_dir, compress=3, verbose=0),
                 }
             ),
         ),
-        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant,
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
     ),
     "WtdMegaritisCNN__retrained": Optimize(
         WtdMegaritisCNNTrainer(
