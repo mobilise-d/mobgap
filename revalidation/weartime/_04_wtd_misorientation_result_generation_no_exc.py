@@ -173,7 +173,7 @@ sample_human_days = _select_sample_human_days(base_dataset)
 # data as body frame; orientation-invariant detectors accept both frames.
 misoriented_dataset = MisorientedDataset(
     wrapped_dataset=sample_human_days,
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 
 # %%

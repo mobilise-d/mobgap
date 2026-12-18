@@ -43,7 +43,6 @@ class TestLabExampleDataset:
         from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 
         datapoint = LabExampleDataset()[0]
-        assert not hasattr(datapoint, "assume_correctly_aligned_to_body_frame")
         assert not hasattr(datapoint, "assume_single_sensor_aligned_to_body_frame")
         assert datapoint.data_ss.columns.tolist() == BF_SENSOR_COLS
         assert datapoint.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS

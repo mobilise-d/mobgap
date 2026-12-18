@@ -63,7 +63,7 @@ dataset = AX6Dataset(
     recording_metadata={"measurement_condition": "free_living"},
     # Set to True only when mounting alignment is verified; keep False (the
     # default) when enabling per_gs_reorientation below.
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 print(dataset.index[["recording", "start_time", "end_time"]])
 
@@ -71,9 +71,9 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # Decide whether to reorient the sensor
 # -------------------------------------
 # Leave reorientation off if you verified the mounting throughout the week
-# (with ``assume_correctly_aligned_to_body_frame=True`` above).
+# (with ``assume_single_sensor_aligned_to_body_frame=True`` above).
 # If mounting orientation is unknown or may change, set
-# ``assume_correctly_aligned_to_body_frame=False`` on ``AX6Dataset`` and
+# ``assume_single_sensor_aligned_to_body_frame=False`` on ``AX6Dataset`` and
 # uncomment the block below to correct flipped or sideways mounting during
 # walking. The adaptive detector finds gait on sensor-frame data before we
 # correct each gait sequence. We assume the sensor's z axis still points along
@@ -86,7 +86,7 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # from mobgap.re_orientation import ReorientationMethodDM
 #
 # dataset = dataset.clone().set_params(
-#     assume_correctly_aligned_to_body_frame=False
+#     assume_single_sensor_aligned_to_body_frame=False
 # )
 # pipeline.set_params(
 #     gait_sequence_detection=GsdIluzAdaptiveGravity(
@@ -107,7 +107,7 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # Orientation-dependent wear-time models (``sustain_weartime_oriented``,
 # :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`, and
 # :class:`~mobgap.weartime.WtdMegaritisSignal`) have ``requires_body_frame=True``
-# and require body-frame ``day.data_ss`` (``assume_correctly_aligned_to_body_frame=True``).
+# and require body-frame ``day.data_ss`` (``assume_single_sensor_aligned_to_body_frame=True``).
 #
 # If the sensor was fixed in place and you know it was worn throughout
 # the recording, replace the XGBoost import and detector with

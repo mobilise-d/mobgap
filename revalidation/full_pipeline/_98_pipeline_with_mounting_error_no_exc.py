@@ -120,7 +120,7 @@ base_free_living = TVSFreeLivingDataset(
 datasets_free_living = MisorientedDataset(base_free_living)
 datasets_free_living_assumed_body_frame = MisorientedDataset(
     base_free_living,
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 
 # %%

@@ -77,7 +77,7 @@ pipelines = {
 # ----------------------
 # ``MisorientedDataset`` expands each TVS datapoint by an additional
 # ``orientation`` index column and applies the simulated mounting rotation.
-# Passing ``assume_correctly_aligned_to_body_frame=True`` exposes the rotated
+# Passing ``assume_single_sensor_aligned_to_body_frame=True`` exposes the rotated
 # data with body-frame column names so body-frame GSD algorithms can be
 # stress-tested under unrecognized mounting errors.
 cache_dir = Path(get_env_var("MOBGAP_CACHE_DIR_PATH", PROJECT_ROOT / ".cache"))
@@ -89,7 +89,7 @@ datasets_free_living = MisorientedDataset(
         memory=Memory(cache_dir),
         missing_reference_error_type="skip",
     ),
-    assume_correctly_aligned_to_body_frame=True,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 # %%
 # Running the evaluation

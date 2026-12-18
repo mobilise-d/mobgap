@@ -140,7 +140,7 @@ def test_misoriented_dataset_returns_sensor_frame_by_default_and_body_frame_when
     body_datapoint = MisorientedDataset(
         wrapped_dataset=wrapped_dataset,
         orientations=["pa_normal__rot_pa_180"],
-        assume_correctly_aligned_to_body_frame=True,
+        assume_single_sensor_aligned_to_body_frame=True,
     )[0]
     expected_body = pd.DataFrame(
         [[-1.0, -2.0, 3.0, -4.0, -5.0, 6.0]],

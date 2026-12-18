@@ -18,10 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed-study loaders (`LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`,
     `SustainWearTimeDataset`) always return body-frame `data_ss` without an alignment parameter, while `data` remains
     in the raw sensor frame.
-  - Generic/wrapper loaders expose an explicit alignment option for `data_ss`:
-    - `AX6Dataset` and `MisorientedDataset`: `assume_correctly_aligned_to_body_frame: bool = False`.
-    - `GenericMobilisedDataset` (`True`) and `GaitDatasetFromData` (`False`):
-      `assume_single_sensor_aligned_to_body_frame`.
+  - Generic/wrapper loaders expose `assume_single_sensor_aligned_to_body_frame` for `data_ss`:
+    `GenericMobilisedDataset` defaults to `True`, while `AX6Dataset`, `GaitDatasetFromData`, and `MisorientedDataset`
+    default to `False`.
   - Removed silent `to_body_frame` conversions and `convert_to_body_frame` parameters from `GenericMobilisedPipeline`,
     `WtdEmulationPipeline`, `WtdMegaritisXGBoostTrainer`, `WtdMegaritisCNNTrainer`, `GsdEmulationPipeline`,
     `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and `LrcEmulationPipeline`.

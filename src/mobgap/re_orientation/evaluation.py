@@ -41,10 +41,11 @@ class MisorientedDataset(
     Its existing grouping is preserved and extended with that column.
     Data access delegates to the matching row of the wrapped dataset, applies the
     selected rough mounting rotation, and returns ``data`` in the sensor frame.
-    By default (``assume_correctly_aligned_to_body_frame=False``), ``data_ss`` is
-    returned in the sensor frame because the simulated orientation is unaligned.
-    Pass ``assume_correctly_aligned_to_body_frame=True`` only when intentionally
-    stress-testing body-frame-only pipelines under unrecognized mounting errors.
+    By default (``assume_single_sensor_aligned_to_body_frame=False``), ``data_ss``
+    is returned in the sensor frame because the simulated orientation is unaligned.
+    Pass ``assume_single_sensor_aligned_to_body_frame=True`` only when
+    intentionally stress-testing body-frame-only pipelines under unrecognized
+    mounting errors.
 
     The rotation is intentionally performed outside of the wrapped dataset loading
     cache. This keeps expensive raw data loading reusable while each simulated
@@ -60,7 +61,7 @@ class MisorientedDataset(
         :data:`mobgap.re_orientation.pipeline.REORIENTATION_ROTATIONS`.
     orientation_col
         Name of the added index column.
-    assume_correctly_aligned_to_body_frame
+    assume_single_sensor_aligned_to_body_frame
         Whether ``data_ss`` should be relabeled into the body frame despite the
         simulated misorientation. Defaults to ``False`` (sensor frame). Set to
         ``True`` only to simulate unrecognized mounting errors on body-frame-only
@@ -74,7 +75,7 @@ class MisorientedDataset(
     wrapped_dataset: BaseGaitDatasetWithReference
     orientations: OrientationSpec
     orientation_col: str
-    assume_correctly_aligned_to_body_frame: bool
+    assume_single_sensor_aligned_to_body_frame: bool
 
     def __init__(
         self,
@@ -82,14 +83,14 @@ class MisorientedDataset(
         orientations: OrientationSpec = None,
         *,
         orientation_col: str = "orientation",
-        assume_correctly_aligned_to_body_frame: bool = False,
+        assume_single_sensor_aligned_to_body_frame: bool = False,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
         self.wrapped_dataset = wrapped_dataset
         self.orientations = orientations
         self.orientation_col = orientation_col
-        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
+        self.assume_single_sensor_aligned_to_body_frame = assume_single_sensor_aligned_to_body_frame
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
@@ -149,7 +150,7 @@ class MisorientedDataset(
         """Return single-sensor data with simulated orientation applied."""
         return _to_body_frame_if_aligned(
             self._rotate_imu_data(self.wrapped_datapoint.data_ss),
-            aligned=self.assume_correctly_aligned_to_body_frame,
+            aligned=self.assume_single_sensor_aligned_to_body_frame,
         )
 
     @property

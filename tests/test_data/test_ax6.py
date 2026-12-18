@@ -98,14 +98,14 @@ def test_reads_real_cwa_as_mobgap_sensor_data() -> None:
     assert data.iloc[0]["acc_x"] == pytest.approx(-0.21875 * GRAV_MS2)
 
 
-def test_ax6_assume_correctly_aligned_to_body_frame_contract() -> None:
+def test_ax6_assume_single_sensor_aligned_to_body_frame_contract() -> None:
     """AX6 defaults to sensor frame and switches only `data_ss` to body frame when aligned."""
     from mobgap.consts import BF_ACC_COLS
     from mobgap.data.ax6 import BaseAX6Dataset
 
-    assert "assume_correctly_aligned_to_body_frame" not in BaseAX6Dataset.__init__.__code__.co_varnames
+    assert "assume_single_sensor_aligned_to_body_frame" not in BaseAX6Dataset.__init__.__code__.co_varnames
     default_ds = _dataset()
-    assert default_ds.assume_correctly_aligned_to_body_frame is False
+    assert default_ds.assume_single_sensor_aligned_to_body_frame is False
     assert default_ds.data_ss.columns.tolist() == SF_ACC_COLS
     assert default_ds.data["LowerBack"].columns.tolist() == SF_ACC_COLS
 
@@ -115,7 +115,7 @@ def test_ax6_assume_correctly_aligned_to_body_frame_contract() -> None:
         recording_metadata={"measurement_condition": "free_living"},
         tz="UTC",
         additional_sensors_enabled=("temperature",),
-        assume_correctly_aligned_to_body_frame=True,
+        assume_single_sensor_aligned_to_body_frame=True,
     )
     assert aligned_ds.data_ss.columns.tolist() == [*BF_ACC_COLS, "temperature"]
     assert aligned_ds.data["LowerBack"].columns.tolist() == [*SF_ACC_COLS, "temperature"]

@@ -390,7 +390,7 @@ class AX6Dataset(BaseAX6Dataset):
         Key used by ``data`` for this recording.
     memory
         A joblib cache for loaded CWA data.
-    assume_correctly_aligned_to_body_frame
+    assume_single_sensor_aligned_to_body_frame
         Whether the sensor is known to be mounted in the expected Mobilise-D lower-back orientation.
         Defaults to ``False``, returning sensor-frame columns from ``data_ss``. Set to ``True`` only when
         mounting orientation is verified so ``data_ss`` returns body-frame columns.
@@ -415,7 +415,7 @@ class AX6Dataset(BaseAX6Dataset):
         additional_sensors_enabled: Sequence[AdditionalChannel] = (),
         sensor_name: str = "LowerBack",
         memory: joblib.Memory = joblib.Memory(None),
-        assume_correctly_aligned_to_body_frame: bool = False,
+        assume_single_sensor_aligned_to_body_frame: bool = False,
         groupby_cols: list[str] | str | None = None,
         subset_index: pd.DataFrame | None = None,
     ) -> None:
@@ -423,7 +423,7 @@ class AX6Dataset(BaseAX6Dataset):
         self.participant_metadata = participant_metadata
         self.recording_metadata = recording_metadata
         self.splitter = splitter
-        self.assume_correctly_aligned_to_body_frame = assume_correctly_aligned_to_body_frame
+        self.assume_single_sensor_aligned_to_body_frame = assume_single_sensor_aligned_to_body_frame
         super().__init__(
             tz=tz,
             output_timezone=output_timezone,
@@ -437,7 +437,7 @@ class AX6Dataset(BaseAX6Dataset):
     @property
     def data_ss(self) -> pd.DataFrame:
         """The selected recording window in body frame when aligned, else sensor frame."""
-        return _to_body_frame_if_aligned(super().data_ss, aligned=self.assume_correctly_aligned_to_body_frame)
+        return _to_body_frame_if_aligned(super().data_ss, aligned=self.assume_single_sensor_aligned_to_body_frame)
 
     def _get_file_paths(self) -> Sequence[Path]:
         return (Path(self.path),) if isinstance(self.path, (str, Path)) else tuple(map(Path, self.path))

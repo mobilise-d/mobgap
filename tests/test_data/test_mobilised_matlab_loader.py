@@ -548,7 +548,6 @@ def test_generic_mobilised_dataset_alignment_contract(example_data_path: Path) -
     from mobgap.data._mobilised_matlab_loader import BaseGenericMobilisedDataset
 
     assert "assume_single_sensor_aligned_to_body_frame" not in BaseGenericMobilisedDataset.__init__.__code__.co_varnames
-    assert "assume_correctly_aligned_to_body_frame" not in BaseGenericMobilisedDataset.__init__.__code__.co_varnames
 
     aligned = GenericMobilisedDataset(
         example_data_path / "data.mat",

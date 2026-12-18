@@ -383,7 +383,6 @@ def test_sustain_dataset_returns_body_frame_data_ss_and_sensor_frame_data(tmp_pa
         additional_sensors_enabled=("temperature",),
     ).get_subset(recording_id=HUMAN_RECORDING_ID)
 
-    assert not hasattr(datapoint, "assume_correctly_aligned_to_body_frame")
     assert not hasattr(datapoint, "assume_single_sensor_aligned_to_body_frame")
     assert datapoint.data_ss.columns.tolist() == [*BF_ACC_COLS, "temperature"]
     assert datapoint.data["LowerBack"].columns.tolist() == [*SF_ACC_COLS, "temperature"]

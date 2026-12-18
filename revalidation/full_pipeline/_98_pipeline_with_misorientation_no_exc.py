@@ -125,7 +125,7 @@ datasets_free_living = MisorientedDataset(
 )
 datasets_free_living_assumed_body_frame = (
     datasets_free_living.clone().set_params(
-        assume_correctly_aligned_to_body_frame=True
+        assume_single_sensor_aligned_to_body_frame=True
     )
 )
 

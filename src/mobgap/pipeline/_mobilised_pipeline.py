@@ -239,9 +239,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
                 f"{type(self).__name__} without `per_gs_reorientation` expects body-frame `data_ss` "
                 "(e.g. `acc_is`, `acc_ml`, `acc_pa`), but received sensor-frame data (`acc_x`, `acc_y`, `acc_z`). "
                 "If your sensor is mounted in the expected Mobilise-D lower-back orientation, return body-frame "
-                "columns from your dataset (e.g. `assume_correctly_aligned_to_body_frame=True` on `AX6Dataset`, or "
-                "`assume_single_sensor_aligned_to_body_frame=True` on `GenericMobilisedDataset` / "
-                "`GaitDatasetFromData`). "
+                "columns from your dataset (for generic built-in loaders, pass "
+                "`assume_single_sensor_aligned_to_body_frame=True`). "
                 "If mounting orientation is unknown, configure `per_gs_reorientation` (and an orientation-compatible "
                 "`gait_sequence_detection` algorithm such as `GsdIluzAdaptiveGravity`)."
             )
@@ -249,10 +248,9 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             raise ValueError(
                 f"{type(self).__name__} with `per_gs_reorientation` expects sensor-frame `data_ss` "
                 "(`acc_x`, `acc_y`, `acc_z`), but received body-frame data (`acc_is`, `acc_ml`, `acc_pa`). "
-                "Return sensor-frame columns from your dataset (e.g. `assume_correctly_aligned_to_body_frame=False` "
-                "on `AX6Dataset`, or `assume_single_sensor_aligned_to_body_frame=False` on `GenericMobilisedDataset` "
-                "/ `GaitDatasetFromData`) when using automatic reorientation, or disable `per_gs_reorientation` if "
-                "the sensor is already aligned."
+                "Return sensor-frame columns from your dataset (for generic built-in loaders, pass "
+                "`assume_single_sensor_aligned_to_body_frame=False`) when using automatic reorientation, or disable "
+                "`per_gs_reorientation` if the sensor is already aligned."
             )
         return imu_data
 

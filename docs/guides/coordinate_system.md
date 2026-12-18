@@ -92,13 +92,11 @@ Built-in concrete datasets handle this according to how much is known about the 
   {py:class}`~mobgap.data.TVSFreeLivingDataset`, {py:class}`~mobgap.data.MsProjectDataset`,
   {py:class}`~mobgap.data.SustainWearTimeDataset`) represent studies with a known aligned lower-back mounting protocol
   and always return body-frame `data_ss` (no alignment flag).
-- **Single-sensor generic loaders and evaluation wrappers** ({py:class}`~mobgap.data.AX6Dataset`,
-  {py:class}`~mobgap.re_orientation.evaluation.MisorientedDataset`) expose
-  `assume_correctly_aligned_to_body_frame: bool = False`, keeping `data_ss` in the sensor frame by default.
-- **Multi-sensor generic loaders** ({py:class}`~mobgap.data.GenericMobilisedDataset` defaulting to `True`, and
-  {py:class}`~mobgap.data.GaitDatasetFromData` defaulting to `False`) expose
-  `assume_single_sensor_aligned_to_body_frame` because the alignment assumption applies only to the selected single
-  sensor exposed via `data_ss`, while `data` always preserves raw sensor-frame columns.
+- **Generic loaders and evaluation wrappers** expose `assume_single_sensor_aligned_to_body_frame`, which applies only
+  to the selected single sensor exposed via `data_ss` while `data` always preserves raw sensor-frame columns:
+  {py:class}`~mobgap.data.GenericMobilisedDataset` defaults to `True`, while {py:class}`~mobgap.data.AX6Dataset`,
+  {py:class}`~mobgap.data.GaitDatasetFromData`, and {py:class}`~mobgap.re_orientation.evaluation.MisorientedDataset`
+  default to `False`.
 
 Pipelines never silently call {py:func}`~mobgap.utils.conversions.to_body_frame`. A standard
 {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy` / {py:class}`~mobgap.pipeline.MobilisedPipelineImpaired` without
@@ -177,9 +175,9 @@ cross-spectral phase analysis separates. The green circle shows PA direction: do
 forward.
 
 Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default and runs per
-gait sequence when enabled. Load the dataset in the sensor frame (e.g. `assume_correctly_aligned_to_body_frame=False`
-on {py:class}`~mobgap.data.AX6Dataset`, or `assume_single_sensor_aligned_to_body_frame=False` on
-{py:class}`~mobgap.data.GenericMobilisedDataset` / {py:class}`~mobgap.data.GaitDatasetFromData`),
+gait sequence when enabled. Load the dataset in the sensor frame (`assume_single_sensor_aligned_to_body_frame=False`
+on generic loaders such as {py:class}`~mobgap.data.AX6Dataset`, {py:class}`~mobgap.data.GenericMobilisedDataset`, or
+{py:class}`~mobgap.data.GaitDatasetFromData`),
 and for a lower-back sensor whose `z` axis lies along PA, pair
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
 `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the
