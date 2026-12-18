@@ -84,5 +84,6 @@
     "rot3d_gyr_vert_var_frac",
     "rot3d_gyr_resultant_ratio",
     "rot3d_ag_cov_norm_frob"
-  ]
+  ],
+  "requires_body_frame": false
 }

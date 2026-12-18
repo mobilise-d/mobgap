@@ -89,5 +89,6 @@
     "gyr_ml_dom_freq",
     "gyr_is_rms",
     "gyr_norm_perm_entropy"
-  ]
+  ],
+  "requires_body_frame": true
 }

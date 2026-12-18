@@ -89,15 +89,15 @@ worn_trial = lab_trial.data_ss.reset_index(drop=True)
 rng = np.random.default_rng(42)
 worn_block = pd.concat([worn_trial] * 14, ignore_index=True)  # ~53 min
 nonwear_samples = int(45 * 60 * sampling_rate_hz)  # 45 min
-rest_acc = worn_trial[["acc_x", "acc_y", "acc_z"]].median()
+rest_acc = worn_trial[["acc_is", "acc_ml", "acc_pa"]].median()
 nonwear_block = pd.DataFrame(
     {
-        "acc_x": rest_acc["acc_x"] + rng.normal(0, 0.005, nonwear_samples),
-        "acc_y": rest_acc["acc_y"] + rng.normal(0, 0.005, nonwear_samples),
-        "acc_z": rest_acc["acc_z"] + rng.normal(0, 0.005, nonwear_samples),
-        "gyr_x": rng.normal(0, 0.01, nonwear_samples),
-        "gyr_y": rng.normal(0, 0.01, nonwear_samples),
-        "gyr_z": rng.normal(0, 0.01, nonwear_samples),
+        "acc_is": rest_acc["acc_is"] + rng.normal(0, 0.005, nonwear_samples),
+        "acc_ml": rest_acc["acc_ml"] + rng.normal(0, 0.005, nonwear_samples),
+        "acc_pa": rest_acc["acc_pa"] + rng.normal(0, 0.005, nonwear_samples),
+        "gyr_is": rng.normal(0, 0.01, nonwear_samples),
+        "gyr_ml": rng.normal(0, 0.01, nonwear_samples),
+        "gyr_pa": rng.normal(0, 0.01, nonwear_samples),
     }
 )
 
@@ -113,6 +113,7 @@ recording = GaitDatasetFromData(
     sampling_rate_hz,
     _participant_metadata={"demo_recording": lab_trial.participant_metadata},
     _recording_metadata={"demo_recording": lab_trial.recording_metadata},
+    assume_single_sensor_aligned_to_body_frame=True,
 )[0]
 
 # %%
@@ -138,9 +139,12 @@ detectors = {
 # %%
 # Run all detectors with the same pipeline
 # ----------------------------------------
-# ``WtdEmulationPipeline`` converts sensor-frame data to the body frame and
-# passes the sampling rate and timestamps to the detector. Compare each
-# estimate with the two simulated wear intervals of about 53 minutes each.
+# ``WtdEmulationPipeline`` passes ``recording.data_ss`` straight through alongside
+# the sampling rate and metadata. Because ``recording`` uses body-frame columns
+# (``assume_single_sensor_aligned_to_body_frame=True``), both orientation-dependent
+# detectors (Signal, CNN, CNN-LSTM) and the orientation-invariant XGBoost
+# detector run on the same input. Compare each estimate with the two simulated
+# wear intervals of about 53 minutes each.
 # A detector can find two intervals and still overestimate their duration.
 #
 # .. tip::

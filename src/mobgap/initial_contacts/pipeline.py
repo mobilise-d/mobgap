@@ -9,13 +9,6 @@ from tpcp import OptimizableParameter, OptimizablePipeline
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.initial_contacts.base import BaseIcDetector, base_icd_docfiller
 from mobgap.pipeline import GsIterator
-from mobgap.utils.conversions import to_body_frame
-
-
-def _conditionally_to_bf(data: pd.DataFrame, convert: bool) -> pd.DataFrame:
-    if convert:
-        return to_body_frame(data)
-    return data
 
 
 @base_icd_docfiller
@@ -32,11 +25,6 @@ class IcdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     ----------
     algo
         The ICD algorithm that should be run/evaluated.
-    convert_to_body_frame
-        If True, the data will be converted to the body frame before running the algorithm.
-        This is the default, as most algorithm expect the data in the body frame.
-        If your data is explicitly not aligned and your algorithm supports sensor frame/unaligned input you might want
-        to set this to False.
 
     Attributes
     ----------
@@ -62,14 +50,12 @@ class IcdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     """
 
     algo: OptimizableParameter[BaseIcDetector]
-    convert_to_body_frame: bool
 
     per_wb_algo_: dict[str, BaseIcDetector]
     ic_list_: pd.DataFrame
 
-    def __init__(self, algo: BaseIcDetector, *, convert_to_body_frame: bool = True) -> None:
+    def __init__(self, algo: BaseIcDetector) -> None:
         self.algo = algo
-        self.convert_to_body_frame = convert_to_body_frame
 
     def run(self, datapoint: BaseGaitDatasetWithReference) -> Self:
         """Run the pipeline on a single data point.
@@ -88,7 +74,7 @@ class IcdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
             The pipeline instance with the detected initial contacts stored in the ``ic_list_`` attribute.
 
         """
-        imu_data = _conditionally_to_bf(datapoint.data_ss, self.convert_to_body_frame)
+        imu_data = datapoint.data_ss
         sampling_rate_hz = datapoint.sampling_rate_hz
 
         kwargs = {

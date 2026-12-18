@@ -11,7 +11,6 @@ from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 from mobgap.data import LabExampleDataset
 from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity
 from mobgap.orientation_estimation.base import BaseOrientationEstimation
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaGsdIluz(TestAlgorithmMixin):
@@ -71,7 +70,7 @@ class TestGsdIluz:
     def test_single_gsd(self):
         data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
 
-        output = GsdIluz().detect(to_body_frame(data), sampling_rate_hz=100.0).gs_list_
+        output = GsdIluz().detect(data, sampling_rate_hz=100.0).gs_list_
 
         assert len(output) == 1
         assert set(output.columns) == {"start", "end"}
@@ -106,16 +105,17 @@ class TestGsdIluzAdaptiveGravity:
         assert_frame_equal(output, pd.DataFrame(columns=["start", "end", "gs_id"]).astype("int64").set_index("gs_id"))
 
     def test_correctly_oriented_sensor_frame_matches_body_frame_iluz(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
 
-        expected = GsdIluz().detect(to_body_frame(data), sampling_rate_hz=100.0).gs_list_
-        output = GsdIluzAdaptiveGravity().detect(data, sampling_rate_hz=100.0).gs_list_
+        expected = GsdIluz().detect(trial.data_ss, sampling_rate_hz=100.0).gs_list_
+        output = GsdIluzAdaptiveGravity().detect(trial.data["LowerBack"], sampling_rate_hz=100.0).gs_list_
 
         assert_frame_equal(output, expected)
 
     def test_body_frame_input_matches_body_frame_iluz(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
-        body_data = to_body_frame(data)
+        body_data = (
+            LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        )
 
         expected = GsdIluz().detect(body_data, sampling_rate_hz=100.0).gs_list_
         output = GsdIluzAdaptiveGravity(expected_pa_axis="pa").detect(body_data, sampling_rate_hz=100.0).gs_list_
@@ -123,14 +123,19 @@ class TestGsdIluzAdaptiveGravity:
         assert_frame_equal(output, expected)
 
     def test_body_frame_input_requires_pa_axis(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
-        body_data = to_body_frame(data)
+        body_data = (
+            LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        )
 
         with pytest.raises(ValueError, match="Body-frame data requires"):
             GsdIluzAdaptiveGravity().detect(body_data, sampling_rate_hz=100.0)
 
     def test_detects_with_gravity_on_different_sensor_axis(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        data = (
+            LabExampleDataset()
+            .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
+            .data["LowerBack"]
+        )
         rotated_data = _rotate_sensor_axes_around_z(data)
 
         expected = GsdIluzAdaptiveGravity().detect(data, sampling_rate_hz=100.0).gs_list_
@@ -139,7 +144,11 @@ class TestGsdIluzAdaptiveGravity:
         assert_frame_equal(output, expected)
 
     def test_expected_pa_axis_uses_raw_sensor_axis(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        data = (
+            LabExampleDataset()
+            .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
+            .data["LowerBack"]
+        )
         rotated_data = _rotate_sensor_axes_around_x(data)
 
         output = GsdIluzAdaptiveGravity(expected_pa_axis="y").detect(rotated_data, sampling_rate_hz=100.0)
@@ -148,29 +157,39 @@ class TestGsdIluzAdaptiveGravity:
         assert_series_equal(output.iluz_data_["acc_pa"], rotated_data["acc_y"], check_names=False)
 
     def test_sensor_frame_input_rejects_body_frame_axis_on_real_data(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        data = (
+            LabExampleDataset()
+            .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
+            .data["LowerBack"]
+        )
 
         with pytest.raises(ValueError, match="Sensor-frame data requires"):
             GsdIluzAdaptiveGravity(expected_pa_axis="pa").detect(data, sampling_rate_hz=100.0)
 
     def test_body_frame_input_uses_raw_pa_axis(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
-        body_data = to_body_frame(data)
+        body_data = (
+            LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        )
 
         output = GsdIluzAdaptiveGravity(expected_pa_axis="pa").detect(body_data, sampling_rate_hz=100.0)
 
         assert_series_equal(output.iluz_data_["acc_pa"], body_data["acc_pa"], check_names=False)
 
     def test_body_frame_input_can_use_other_raw_body_axis(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
-        body_data = to_body_frame(data)
+        body_data = (
+            LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        )
 
         output = GsdIluzAdaptiveGravity(expected_pa_axis="ml").detect(body_data, sampling_rate_hz=100.0)
 
         assert_series_equal(output.iluz_data_["acc_pa"], body_data["acc_ml"], check_names=False)
 
     def test_orientation_estimation_parameter_is_used(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
+        data = (
+            LabExampleDataset()
+            .get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
+            .data["LowerBack"]
+        )
 
         output = GsdIluzAdaptiveGravity(orientation_estimation=_IdentityOrientationEstimation()).detect(
             data, sampling_rate_hz=100.0
@@ -204,7 +223,7 @@ class TestGsdIluzAdaptiveGravity:
 @pytest.mark.parametrize("detector", [GsdIluz, GsdIluzAdaptiveGravity])
 def test_max_gap_includes_exact_boundary_after_duration_filter(detector):
     trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
-    data = to_body_frame(trial.data_ss) if detector is GsdIluz else trial.data_ss
+    data = trial.data_ss if detector is GsdIluz else trial.data["LowerBack"]
 
     def detect(**params):
         return detector(**params).detect(data, sampling_rate_hz=trial.sampling_rate_hz).gs_list_
@@ -232,7 +251,7 @@ class TestGsdIluzRegression:
         sampling_rate_hz = datapoint.sampling_rate_hz
         parameters = GsdIluz.PredefinedParameters.original if use_original else GsdIluz.PredefinedParameters.updated
 
-        gs_list = GsdIluz(**parameters).detect(to_body_frame(data), sampling_rate_hz=sampling_rate_hz).gs_list_
+        gs_list = GsdIluz(**parameters).detect(data, sampling_rate_hz=sampling_rate_hz).gs_list_
         snapshot.assert_match(gs_list, str(tuple(datapoint.group_label)))
 
 

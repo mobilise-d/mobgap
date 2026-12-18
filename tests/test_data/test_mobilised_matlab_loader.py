@@ -540,3 +540,30 @@ def test_automatic_names_reuse_index_when_reading_a_later_file(
         pd.testing.assert_frame_equal(datapoint.data_ss, expected)
         assert datapoint.sampling_rate_hz == 100
     assert calls == []
+
+
+def test_generic_mobilised_dataset_alignment_contract(example_data_path: Path) -> None:
+    """GenericMobilisedDataset exposes `assume_single_sensor_aligned_to_body_frame` (default True); base has none."""
+    from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
+    from mobgap.data._mobilised_matlab_loader import BaseGenericMobilisedDataset
+
+    assert "assume_single_sensor_aligned_to_body_frame" not in BaseGenericMobilisedDataset.__init__.__code__.co_varnames
+
+    aligned = GenericMobilisedDataset(
+        example_data_path / "data.mat",
+        test_level_names=("time_measure", "test", "trial"),
+        measurement_condition="laboratory",
+    )[0]
+    assert aligned.assume_single_sensor_aligned_to_body_frame is True
+    assert aligned.data_ss.columns.tolist() == BF_SENSOR_COLS
+    assert aligned.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS
+
+    unaligned = GenericMobilisedDataset(
+        example_data_path / "data.mat",
+        test_level_names=("time_measure", "test", "trial"),
+        measurement_condition="laboratory",
+        assume_single_sensor_aligned_to_body_frame=False,
+    )[0]
+    assert unaligned.assume_single_sensor_aligned_to_body_frame is False
+    assert unaligned.data_ss.columns.tolist() == SF_SENSOR_COLS
+    assert unaligned.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS

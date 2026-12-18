@@ -26,8 +26,8 @@ from mobgap.stride_length import SlZijlstra
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.turning import TdElGohary
 from mobgap.turning.base import BaseTurnDetector
-from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
 from mobgap.utils.intervals import map_intervals_to_regions
 from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
@@ -232,6 +232,28 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         ):
             self.__dict__.pop(name, None)
 
+    def _validate_input_frame(self, imu_data: pd.DataFrame) -> pd.DataFrame:
+        frame, _ = _get_frame_and_complete_sensor_groups(imu_data, ["sensor", "body"])
+        if self.per_gs_reorientation is None and frame == "sensor":
+            raise ValueError(
+                f"{type(self).__name__} without `per_gs_reorientation` expects body-frame `data_ss` "
+                "(e.g. `acc_is`, `acc_ml`, `acc_pa`), but received sensor-frame data (`acc_x`, `acc_y`, `acc_z`). "
+                "If your sensor is mounted in the expected Mobilise-D lower-back orientation, return body-frame "
+                "columns from your dataset (for generic built-in loaders, pass "
+                "`assume_single_sensor_aligned_to_body_frame=True`). "
+                "If mounting orientation is unknown, configure `per_gs_reorientation` (and an orientation-compatible "
+                "`gait_sequence_detection` algorithm such as `GsdIluzAdaptiveGravity`)."
+            )
+        if self.per_gs_reorientation is not None and frame == "body":
+            raise ValueError(
+                f"{type(self).__name__} with `per_gs_reorientation` expects sensor-frame `data_ss` "
+                "(`acc_x`, `acc_y`, `acc_z`), but received body-frame data (`acc_is`, `acc_ml`, `acc_pa`). "
+                "Return sensor-frame columns from your dataset (for generic built-in loaders, pass "
+                "`assume_single_sensor_aligned_to_body_frame=False`) when using automatic reorientation, or disable "
+                "`per_gs_reorientation` if the sensor is already aligned."
+            )
+        return imu_data
+
     def _run(self, datapoint: BaseGaitDatasetT) -> Self:
         try:
             participant_metadata = datapoint.participant_metadata
@@ -267,9 +289,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
             "sampling_rate_hz": datapoint.sampling_rate_hz,
         }
 
-        imu_data = datapoint.data_ss
-        if self.per_gs_reorientation is None:
-            imu_data = to_body_frame(imu_data)
+        imu_data = self._validate_input_frame(datapoint.data_ss)
         sampling_rate_hz = datapoint.sampling_rate_hz
 
         self.gait_sequence_detection_ = self.gait_sequence_detection.reset().detect(imu_data, **self._all_action_kwargs)

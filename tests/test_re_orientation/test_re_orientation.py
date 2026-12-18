@@ -433,14 +433,31 @@ class TestReorientationMethodDM:
         # Check corrected data has same shape as input
         assert result.result_.data_corrected.shape == wb_data.shape
 
+    def test_rejects_body_frame_input(self):
+        body_data = pd.DataFrame(
+            {
+                "acc_is": np.ones(100) * 9.81,
+                "acc_ml": np.zeros(100),
+                "acc_pa": np.zeros(100),
+                "gyr_is": np.zeros(100),
+                "gyr_ml": np.zeros(100),
+                "gyr_pa": np.zeros(100),
+            }
+        )
+        with pytest.raises(AssertionError, match="sensor frame"):
+            ReorientationMethodDM().detect_correct(body_data, sampling_rate_hz=100.0)
+
 
 class TestReorientationMethodDMRegression:
     """Regression tests to ensure algorithm outputs remain stable."""
 
-    @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
+    @pytest.mark.parametrize(
+        "datapoint",
+        LabExampleDataset(reference_system="INDIP", reference_para_level="wb"),
+    )
     def test_example_lab_data_full_correction_mode(self, datapoint, snapshot):
         """Test full correction mode on all lab data walking bouts."""
-        data = datapoint.data_ss
+        data = datapoint.data["LowerBack"]
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
 
         if len(ref_walk_bouts) == 0:
@@ -470,10 +487,13 @@ class TestReorientationMethodDMRegression:
 
         snapshot.assert_match(results_df, str(tuple(datapoint.group_label)))
 
-    @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
+    @pytest.mark.parametrize(
+        "datapoint",
+        LabExampleDataset(reference_system="INDIP", reference_para_level="wb"),
+    )
     def test_example_lab_data_trust_gravity_correction_mode(self, datapoint, snapshot):
         """Test trust-gravity mode on all lab data walking bouts."""
-        data = datapoint.data_ss
+        data = datapoint.data["LowerBack"]
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
 
         if len(ref_walk_bouts) == 0:

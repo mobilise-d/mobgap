@@ -190,7 +190,7 @@ class KerasWeartimeModel(Algorithm):
         self,
         *,
         model: Any | None = None,
-        model_config: WearTimeModelConfig = cf(WearTimeModelConfig()),
+        model_config: WearTimeModelConfig = cf(WearTimeModelConfig(requires_body_frame=True)),
         overlap: float = 0.75,
         prediction_threshold: float = 0.5,
         predict_batch_size: int = 2048,
@@ -206,6 +206,7 @@ class KerasWeartimeModel(Algorithm):
     @make_action_safe
     def run(self, data: pd.DataFrame, *, sampling_rate_hz: float) -> Self:
         """Classify one recording at the fitted model's native sampling rate."""
+        self.model_config.validate_frame(data)
         self.model_config.validate_sampling_rate(sampling_rate_hz)
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
@@ -258,7 +259,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         self,
         *,
         model: Any | None = None,
-        model_config: WearTimeModelConfig = cf(WearTimeModelConfig()),
+        model_config: WearTimeModelConfig = cf(WearTimeModelConfig(requires_body_frame=True)),
         filters: Sequence[int] = (32, 64, 128),
         kernel_size: int = 9,
         pool_size: int = 2,
@@ -300,6 +301,7 @@ class MegaritisCnnWeartimeModel(KerasWeartimeModel):
         if not self._supports_traced_inference():
             return super().run(data, sampling_rate_hz=sampling_rate_hz)
 
+        self.model_config.validate_frame(data)
         self.model_config.validate_sampling_rate(sampling_rate_hz)
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
@@ -421,7 +423,7 @@ class MegaritisCnnLstmWeartimeModel(MegaritisCnnWeartimeModel):
         self,
         *,
         model: Any | None = None,
-        model_config: WearTimeModelConfig = cf(WearTimeModelConfig()),
+        model_config: WearTimeModelConfig = cf(WearTimeModelConfig(requires_body_frame=True)),
         filters: Sequence[int] = (32, 64, 128),
         kernel_size: int = 9,
         pool_size: int = 2,

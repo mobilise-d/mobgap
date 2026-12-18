@@ -11,6 +11,8 @@ from tpcp.misc import iter_with_warning_error_context
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.pipeline import iter_gs
 from mobgap.re_orientation.base import BaseReorientationCorrector
+from mobgap.utils.conversions import to_sensor_frame
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 from mobgap.utils.rotations import flip_dataset
 
 # Labels describe simulated mounting states: identity, rotations around PA, and PA-flipped variants.
@@ -120,6 +122,9 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
             return self
 
         data = datapoint.data_ss
+        frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
+        if frame == "body":
+            data = to_sensor_frame(data)
         result_algo_list = {}
         predictions_per_wb = {}
         predictions = []

@@ -157,7 +157,7 @@ class TestWtdMegaritisXGBoost:
         assert result.window_predictions_.size == 0
         assert result.total_weartime_min_ == 0
 
-    @pytest.mark.parametrize("preset", ["sustain_weartime", "sustain_weartime_orientation_invariant"])
+    @pytest.mark.parametrize("preset", ["sustain_weartime", "sustain_weartime_oriented"])
     def test_packaged_sustain_preset_loads_and_predicts(self, preset: str) -> None:
         """Load each packaged SUSTAIN XGBoost classifier and run end-to-end inference."""
         algo = WtdMegaritisXGBoost(**getattr(WtdMegaritisXGBoost.PredefinedParameters, preset))
@@ -168,21 +168,44 @@ class TestWtdMegaritisXGBoost:
         assert np.all((result.window_probabilities_ >= 0.0) & (result.window_probabilities_ <= 1.0))
         assert set(result.window_predictions_.tolist()).issubset({0, 1})
 
+    def test_requires_body_frame_enforced_by_presets(self) -> None:
+        """Default orientation-invariant preset accepts sensor frame; oriented preset rejects it."""
+        from mobgap.consts import SF_SENSOR_COLS
+
+        sensor_df = pd.DataFrame(
+            np.random.default_rng(7).normal(size=(625, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS
+        )
+        inv = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime)
+        assert inv.requires_body_frame is False
+        assert inv.detect(sensor_df, sampling_rate_hz=100.0).window_probabilities_.shape == (2,)
+
+        oriented = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_oriented)
+        assert oriented.requires_body_frame is True
+        with pytest.raises(AssertionError, match="body frame"):
+            oriented.detect(sensor_df, sampling_rate_hz=100.0)
+
+        with pytest.raises(ValueError, match="requires_body_frame=False"):
+            WtdMegaritisXGBoost(
+                model_config=WearTimeModelConfig(feature_names=("acc_pa_mean",), requires_body_frame=False)
+            ).detect(sensor_df, sampling_rate_hz=100.0)
+
     def test_detect_rejects_mismatched_sampling_rate(self) -> None:
         """Raise ValueError rather than resampling when input rate does not match training."""
-        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant)
+        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime)
         data = pd.DataFrame(np.random.default_rng(42).normal(size=(500, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
         with pytest.raises(ValueError, match=r"requires 100\.0 Hz"):
             algo.clone().detect(data, sampling_rate_hz=50.0)
 
     def test_orientation_invariance_properties(self) -> None:
         """Report whether configured features are all SO(3)-invariant and list any that are not."""
-        inv = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant)
+        inv = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost)
         assert inv.is_orientation_invariant is True
+        assert inv.requires_body_frame is False
         assert inv.orientation_dependent_features == ()
 
-        oriented = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost)
+        oriented = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_oriented)
         assert oriented.is_orientation_invariant is False
+        assert oriented.requires_body_frame is True
         assert "acc_pa_std" in oriented.orientation_dependent_features
         assert "acc_norm_mean" not in oriented.orientation_dependent_features
 
@@ -244,7 +267,7 @@ class TestWtdMegaritisXGBoost:
         df_rot = pd.DataFrame(rotated.astype(dtype), columns=BF_SENSOR_COLS)
 
         det = WtdMegaritisXGBoost(
-            **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant,
+            **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime,
             overlap=0.0,
         )
         feats_base = det.extract_features(df_base, sampling_rate_hz=100.0)
@@ -601,3 +624,28 @@ class TestWtdMegaritisXGBoostFeatureExtraction:
                 fs=100.0,
                 feature_names=("acc_is_mean",),
             )
+
+
+def test_oriented_xgboost_trainer_rejects_sensor_frame_dataset() -> None:
+    """Oriented XGBoost trainer enforces body-frame input during self_optimize."""
+    from mobgap.consts import SF_SENSOR_COLS
+    from mobgap.data import GaitDatasetFromData
+    from mobgap.weartime.xgboost import WtdMegaritisXGBoostTrainer
+
+    class _WearDataset(GaitDatasetFromData):
+        @property
+        def reference_weartime_(self) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "start": [0],
+                    "end": [len(self.data_ss)],
+                    "label": pd.Categorical(["wear"], categories=["wear", "uncertain"]),
+                }
+            )
+
+    sensor_df = pd.DataFrame(np.random.default_rng(0).normal(size=(600, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS)
+    dataset = _WearDataset({"p1": {"LowerBack": sensor_df}}, 100.0)
+    trainer = WtdMegaritisXGBoostTrainer(**WtdMegaritisXGBoostTrainer.PredefinedParameters.empty_oriented)
+
+    with pytest.raises(AssertionError, match="body frame"):
+        trainer.self_optimize(dataset)

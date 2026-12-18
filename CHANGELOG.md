@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Coordinate-frame selection is now explicit at the dataset boundary instead of silent sensor-to-body relabeling inside
+  pipelines:
+  - Dataset loaders decide whether `data_ss` returns body-frame columns (`acc_is`, `acc_ml`, `acc_pa`, `gyr_is`,
+    `gyr_ml`, `gyr_pa`) when sensor mounting is verified, or sensor-frame columns (`acc_x`, `acc_y`, `acc_z`, ...)
+    when mounting orientation is unknown or unverified. Multi-sensor `data` remains in the raw sensor frame.
+  - Base dataset classes (`BaseGaitDataset`, `BaseGaitDatasetWithReference`, `BaseGenericMobilisedDataset`,
+    `BaseAX6Dataset`, `BaseTVSDataset`) do not define an alignment parameter.
+  - Fixed-study loaders (`LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`,
+    `SustainWearTimeDataset`) always return body-frame `data_ss` without an alignment parameter, while `data` remains
+    in the raw sensor frame.
+  - Generic/wrapper loaders expose `assume_single_sensor_aligned_to_body_frame` for `data_ss`:
+    `GenericMobilisedDataset` defaults to `True`, while `AX6Dataset`, `GaitDatasetFromData`, and `MisorientedDataset`
+    default to `False`.
+  - Removed silent `to_body_frame` conversions and `convert_to_body_frame` parameters from `GenericMobilisedPipeline`,
+    `WtdEmulationPipeline`, `WtdMegaritisXGBoostTrainer`, `WtdMegaritisCNNTrainer`, `GsdEmulationPipeline`,
+    `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and `LrcEmulationPipeline`.
+  - `GenericMobilisedPipeline` now raises a `ValueError` if `per_gs_reorientation=None` receives sensor-frame
+    `data_ss`, or if `per_gs_reorientation` is enabled on body-frame `data_ss`.
+  - `ReorientationMethodDM.detect_correct` now requires sensor-frame input and raises if passed body-frame data.
+  - `WtdMegaritisXGBoost` now defaults to the 74-feature SO(3) orientation-invariant model (`empty_xgboost` /
+    `sustain_weartime`, `requires_body_frame=False`); the 79-feature oriented variant is available under
+    `empty_oriented` / `sustain_weartime_oriented` (`requires_body_frame=True`), mirrored on
+    `WtdMegaritisXGBoostTrainer`. All `BaseWeartimeDetector` implementations declare and enforce `requires_body_frame`.
+
 - Per-second gait parameter tables (`cadence_per_sec_`, `stride_length_per_sec_`, `step_length_per_sec_`,
   `walking_speed_per_sec_`, `raw_per_sec_parameters_`, and `GsIterator` per-second results) are now indexed by
   zero-based integer `sec_id` instead of rounded `sec_center_samples`, and include exact floating-point half-open

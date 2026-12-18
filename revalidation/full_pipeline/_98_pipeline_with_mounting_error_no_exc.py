@@ -111,13 +111,16 @@ pipelines = {
 # orientation.
 cache_dir = Path(get_env_var("MOBGAP_CACHE_DIR_PATH", PROJECT_ROOT / ".cache"))
 
-datasets_free_living = MisorientedDataset(
-    TVSFreeLivingDataset(
-        get_env_var("MOBGAP_TVS_DATASET_PATH"),
-        reference_system="INDIP",
-        memory=Memory(cache_dir),
-        missing_reference_error_type="skip",
-    )
+base_free_living = TVSFreeLivingDataset(
+    get_env_var("MOBGAP_TVS_DATASET_PATH"),
+    reference_system="INDIP",
+    memory=Memory(cache_dir),
+    missing_reference_error_type="skip",
+)
+datasets_free_living = MisorientedDataset(base_free_living)
+datasets_free_living_assumed_body_frame = MisorientedDataset(
+    base_free_living,
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 
 # %%
@@ -157,7 +160,12 @@ def run_evaluation(
 # Results are written after each pipeline variant finishes so that completed
 # variants remain available if a later, slower variant is interrupted.
 for name, pipeline in pipelines.items():
-    _, result = run_evaluation(name, pipeline, datasets_free_living)
+    ds = (
+        datasets_free_living_assumed_body_frame
+        if name == "Official_MobiliseD_Pipeline"
+        else datasets_free_living
+    )
+    _, result = run_evaluation(name, pipeline, ds)
     save_evaluation_results(
         name,
         result,

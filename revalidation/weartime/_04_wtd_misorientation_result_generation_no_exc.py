@@ -82,7 +82,7 @@ pipelines = {
     "WtdMegaritisXGBoost__sustain_weartime": (
         WtdEmulationPipeline(
             WtdMegaritisXGBoost(
-                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
+                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_oriented
             )
         ),
         n_jobs,
@@ -90,7 +90,7 @@ pipelines = {
     "WtdMegaritisXGBoost__sustain_weartime_orientation_invariant": (
         WtdEmulationPipeline(
             WtdMegaritisXGBoost(
-                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant
+                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
             )
         ),
         n_jobs,
@@ -169,7 +169,12 @@ base_dataset = SustainWearTimeDataset(
     memory=Memory(cache_dir),
 )
 sample_human_days = _select_sample_human_days(base_dataset)
-misoriented_dataset = MisorientedDataset(wrapped_dataset=sample_human_days)
+# Stress-test detectors under unrecognized mounting errors by relabeling rotated
+# data as body frame; orientation-invariant detectors accept both frames.
+misoriented_dataset = MisorientedDataset(
+    wrapped_dataset=sample_human_days,
+    assume_single_sensor_aligned_to_body_frame=True,
+)
 
 # %%
 # Evaluate every detector across all eight orientations and save results

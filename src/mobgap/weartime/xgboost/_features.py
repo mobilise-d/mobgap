@@ -21,7 +21,8 @@ from scipy import __version__ as scipy_version
 from scipy.fft import rfft, rfftfreq
 from scipy.signal import find_peaks, get_window
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
+from mobgap.utils.dtypes import get_frame_definition
 
 # SciPy changed its near-constant convention when adding array API support in 1.14.
 _MOMENT_ZERO_TOLERANCE = (
@@ -449,10 +450,17 @@ def _windowed_sensor_arrays(
     data: pd.DataFrame | np.ndarray,
     starts: np.ndarray,
     window_samples: int,
+    *,
+    allow_sensor_frame: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build window views in ``BF_SENSOR_COLS`` anatomical order."""
+    """Build window views in ``BF_SENSOR_COLS`` (or ``SF_SENSOR_COLS`` when allowed) order."""
     if isinstance(data, pd.DataFrame):
-        sensor_values = _sensor_values(data.loc[:, BF_SENSOR_COLS])
+        if allow_sensor_frame:
+            frame = get_frame_definition(data, ["sensor", "body"])
+            cols = SF_SENSOR_COLS if frame == "sensor" else BF_SENSOR_COLS
+        else:
+            cols = BF_SENSOR_COLS
+        sensor_values = _sensor_values(data.loc[:, cols])
     else:
         sensor_values = np.asarray(data)
         if sensor_values.ndim != 2 or sensor_values.shape[1] != len(BF_SENSOR_COLS):
@@ -1107,7 +1115,8 @@ def extract_features_batched(
             stacklevel=2,
         )
 
-    acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples)
+    allow_sensor_frame = len(orientation_dependent_features(requested)) == 0
+    acc_data, gyr_data = _windowed_sensor_arrays(df, starts, window_samples, allow_sensor_frame=allow_sensor_frame)
     batch = _make_batch(acc_data, gyr_data, fs=fs)
     return pd.DataFrame(
         {name: _FEATURE_SPECS[name].compute(batch) for name in requested},

@@ -29,6 +29,7 @@ from mobgap.data.base import (
     ParticipantMetadata,
     RecordingMetadata,
     ReferenceData,
+    _to_body_frame_if_aligned,
     base_gait_dataset_docfiller_dict,
 )
 from mobgap.utils.conversions import as_samples
@@ -1561,6 +1562,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
         default ``infoForAlgo.mat`` lookup next to each data file.
     %(file_loader_args)s
     %(dataset_memory_args)s
+    %(alignment_dataset_args)s
     %(general_dataset_args)s
 
     Attributes
@@ -1581,6 +1583,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
     parent_folders_as_metadata: Optional[Sequence[Union[str, None]]]
     measurement_condition: Literal["laboratory", "free_living"]
     participant_metadata_override: Optional[Union[PathLike, MobilisedParticipantMetadata, dict[str, Any]]]
+    assume_single_sensor_aligned_to_body_frame: bool
 
     COMMON_TEST_LEVEL_NAMES: ClassVar[dict[str, tuple[str, ...]]] = {
         "tvs_lab": ("time_measure", "test", "trial"),
@@ -1604,6 +1607,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
         missing_sensor_error_type: Literal["raise", "warn", "ignore", "skip"] = "raise",
         missing_reference_error_type: Literal["raise", "warn", "ignore", "skip"] = "ignore",
         memory: joblib.Memory = joblib.Memory(None),
+        assume_single_sensor_aligned_to_body_frame: bool = True,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -1612,6 +1616,7 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
         self.parent_folders_as_metadata = parent_folders_as_metadata
         self.measurement_condition = measurement_condition
         self.participant_metadata_override = participant_metadata_override
+        self.assume_single_sensor_aligned_to_body_frame = assume_single_sensor_aligned_to_body_frame
         super().__init__(
             raw_data_sensor=raw_data_sensor,
             reference_system=reference_system,
@@ -1625,6 +1630,10 @@ class GenericMobilisedDataset(BaseGenericMobilisedDataset):
             missing_sensor_error_type=missing_sensor_error_type,
             missing_reference_error_type=missing_reference_error_type,
         )
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return _to_body_frame_if_aligned(super().data_ss, aligned=self.assume_single_sensor_aligned_to_body_frame)
 
     @property
     def _paths_list(self) -> list[Path]:

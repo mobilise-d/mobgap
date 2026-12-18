@@ -15,6 +15,7 @@ from tpcp.caching import hybrid_cache
 
 from mobgap.data import ax6 as ax6_module
 from mobgap.data.ax6 import AdditionalChannel, BaseAX6Dataset, CwaRecordingInfo, split_by_local_days
+from mobgap.data.base import _to_body_frame_if_aligned
 from mobgap.utils.intervals import (
     _complement_intervals,
     merge_intervals,
@@ -194,9 +195,10 @@ class SustainWearTimeDataset(BaseAX6Dataset):
     Attributes
     ----------
     data
-        The raw IMU data as a dictionary with the MobGap sensor name as key.
+        The raw IMU data as a dictionary with the MobGap sensor name as key (always in sensor frame).
     data_ss
-        The raw IMU data of the selected recording in sensor frame.
+        The single-sensor IMU data of the selected recording in the body frame (SUSTAIN lower-back recordings follow
+        the Mobilise-D mounting convention).
     sampling_rate_hz
         The sampling rate of the selected CWA recording.
     cwa_header_
@@ -254,6 +256,11 @@ class SustainWearTimeDataset(BaseAX6Dataset):
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        """The selected recording window in the body frame."""
+        return _to_body_frame_if_aligned(super().data_ss, aligned=True)
 
     @property
     def _human_movement_path(self) -> Path:
