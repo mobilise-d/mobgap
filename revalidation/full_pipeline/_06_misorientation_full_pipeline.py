@@ -11,12 +11,12 @@ The results were generated in
 
 We compare two variants:
 
-* the default full pipeline without per-GS reorientation, and
+* the default full pipeline without reorientation, and
 * a reorientation-enabled variant that runs :class:`~mobgap.gait_sequences.GsdIonescu`
   with ``ReorientationMethodDM(correction_mode="full")`` in both sub-pipelines.
 
 :class:`~mobgap.gait_sequences.GsdIluz` appears only in the default pipeline
-baseline because it requires body-frame input, whereas per-GS reorientation runs
+baseline because it requires body-frame input, whereas reorientation runs
 after gait sequence detection on the uncorrected sensor frame.
 
 The reorientation variant uses ``correction_mode="full"`` rather than the
@@ -368,7 +368,7 @@ plot_identity_walking_speed_error_correlation(free_living_results)
 # -----------------------
 # ``GsdIluz`` is the default GSD for these cohorts. It remains part of the
 # default-pipeline baseline, but the full-mode reorientation variant uses
-# ``GsdIonescu`` because ``GsdIluz`` cannot run before per-GS reorientation.
+# ``GsdIonescu`` because ``GsdIluz`` cannot run before reorientation.
 plot_combined_error_boxplots(
     cohort_group_data(combined_errors, regular_walking_cohorts),
     title="Combined DMO errors in regular-walking cohorts",
@@ -386,7 +386,7 @@ plot_combined_error_boxplots(
 # Impaired-walking cohorts
 # ------------------------
 # These cohorts already use ``GsdIonescu`` in the default pipeline, so the main
-# change for the modified variant is enabling full-mode per-GS reorientation.
+# change for the modified variant is enabling full-mode reorientation.
 plot_combined_error_boxplots(
     cohort_group_data(combined_errors, impaired_walking_cohorts),
     title="Combined DMO errors in impaired-walking cohorts",

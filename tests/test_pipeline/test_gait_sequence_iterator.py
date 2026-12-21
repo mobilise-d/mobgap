@@ -9,6 +9,7 @@ from tpcp.misc import TypedIteratorResultTuple
 
 from mobgap.pipeline import GsIterator, create_aggregate_df, iter_gs
 from mobgap.pipeline._gs_iterator import Region, RegionDataTuple
+from mobgap.utils.per_second import create_sec_grid
 
 
 @dataclass
@@ -323,21 +324,63 @@ class TestSubregionIteration:
             with pytest.raises(ValueError), iterator.subregion(subregions) as ((_, sd), sr):
                 pass
 
-    def test_no_nested_subregion_allowed(self):
-        dummy_sections = pd.DataFrame({"start": [0, 6], "end": [6, 12], "wb_id": ["s1", "s2"]}).set_index("wb_id")
-        dummy_data = pd.DataFrame({"data": [0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0]})
-
+    def test_nested_subregions_and_repeated_siblings(self):
+        data = pd.DataFrame({"value": range(100)})
+        groups = pd.DataFrame({"start": [10, 60], "end": [50, 100]}).rename_axis("group_id")
+        sequences = pd.DataFrame({"start": [3, 20], "end": [18, 35]}).rename_axis("gs_id")
+        refined = pd.DataFrame({"start": [2], "end": [12]}).rename_axis("refined_id")
         iterator = GsIterator()
-        for (s, d), r in iterator.iterate(dummy_data, dummy_sections):
-            len_data = len(d)
-            subregions = pd.DataFrame(
-                {"start": [1, len_data // 2], "end": [len_data // 2, len_data], "sub_gs_id": ["1", "2"]}
-            ).set_index("sub_gs_id")
+        for (group, signal), _ in iterator.iterate(data, groups):
+            for (gs, gs_signal), result in iterator.iterate_subregions(sequences, data=signal * 2):
+                start = group.start + gs.start
+                assert gs_signal.value.iloc[0] == start * 2
+                with iterator.subregion(refined) as ((_, window), child):
+                    assert window.value.iloc[0] == (start + 2) * 2
+                    child.cadence_per_sec = create_sec_grid(len(window), sampling_rate_hz=10).assign(cadence_spm=90)
+                for (_, sibling), sr in iterator.iterate_subregions(refined):
+                    assert_frame_equal(sibling, window)
+                    sr.ic_list = pd.DataFrame({"ic": [4]}).rename_axis("step_id")
+                result.turn_list = pd.DataFrame({"start": [1], "end": [3]})
+        assert iterator.results_.ic_list.ic.tolist() == [19, 36, 69, 86]
+        assert iterator.results_.ic_list.index.names == ["group_id", "gs_id", "refined_id", "step_id"]
+        cadence = iterator.results_.cadence_per_sec
+        assert cadence.index.tolist() == [(0, 0, 0, 0), (0, 1, 0, 0), (1, 0, 0, 0), (1, 1, 0, 0)]
+        assert cadence.sec_start_samples.tolist() == [15, 32, 65, 82]
+        assert cadence.sec_end_samples.tolist() == [25, 42, 75, 92]
+        assert iterator.results_.turn_list.start.tolist() == [14, 31, 64, 81]
 
-            for (_, sd), sr in iterator.iterate_subregions(subregions):
-                with pytest.raises(ValueError):
-                    for (_, ssd), ssr in iterator.iterate_subregions(subregions):
-                        pass
+    def test_sibling_results_cannot_mix_region_identifiers(self):
+        data = pd.DataFrame({"value": range(20)})
+        regions = pd.DataFrame({"start": [0], "end": [20]}).rename_axis("gs_id")
+        iterator = GsIterator()
+        for _ in iterator.iterate(data, regions):
+            for name in ("turn_id", "stride_id"):
+                for _, result in iterator.iterate_subregions(regions.rename_axis(name)):
+                    result.ic_list = pd.DataFrame({"ic": [1]})
+        with pytest.raises(ValueError, match="ic_list.*region index names"):
+            _ = iterator.results_
+
+    def test_nested_contexts_restore_parent_after_exit(self):
+        data = pd.DataFrame({"value": range(20)})
+        regions = pd.DataFrame({"start": [2], "end": [18]}).rename_axis("gs_id")
+        child = pd.DataFrame({"start": [3], "end": [12]}).rename_axis("child_id")
+        inner = pd.DataFrame({"start": [1], "end": [4]}).rename_axis("inner_id")
+        iterator = GsIterator()
+        for _ in iterator.iterate(data, regions):
+            with iterator.subregion(child):
+                with iterator.subregion(inner) as ((_, signal), _):
+                    assert signal.value.tolist() == [6, 7, 8]
+            (_, signal), _ = iterator.with_subregion(inner)
+            assert signal.value.tolist() == [3, 4, 5]
+
+    def test_nested_iteration_checks_immediate_parent_result(self):
+        data = pd.DataFrame({"value": range(20)})
+        regions = pd.DataFrame({"start": [0], "end": [20]}).rename_axis("gs_id")
+        iterator = GsIterator()
+        for _ in iterator.iterate(data, regions):
+            for _, parent in iterator.iterate_subregions(regions):
+                with pytest.raises(RuntimeError), iterator.subregion(regions):
+                    parent.ic_list = pd.DataFrame({"ic": [1]})
 
     def test_no_subregion_outside_main_region(self):
         iterator = GsIterator()
@@ -558,8 +601,6 @@ class TestAggregateDf:
 
     @pytest.mark.parametrize("preset_name", ["default_aggregation", "default_aggregation_rel_to_gs"])
     def test_per_sec_presets_offset_bounds_and_preserve_sec_id(self, preset_name):
-        from mobgap.utils.per_second import create_sec_grid
-
         data = pd.DataFrame(np.zeros((600, 3)), columns=["acc_is", "acc_ml", "acc_pa"])
         gs_list = pd.DataFrame({"start": [50, 300], "end": [250, 520]}, index=pd.Index([0, 1], name="gs_id"))
         preset = getattr(GsIterator.PredefinedParameters, preset_name)

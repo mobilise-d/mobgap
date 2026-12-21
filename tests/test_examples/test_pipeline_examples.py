@@ -26,16 +26,22 @@ def test_full_mobilise_pipeline(snapshot):
         agg_results,
         combined_results,
         final_strides,
+        gs_groups,
         per_wb_params,
         pipeline,
+        results,
     )
 
     assert_frame_equal(pipeline.raw_per_sec_parameters_, combined_results)
+    assert_frame_equal(pipeline.gs_group_list_, gs_groups)
+    assert_frame_equal(pipeline.raw_ic_list_, results.ic_list)
     assert_frame_equal(pipeline.per_stride_parameters_, final_strides)
     assert_frame_equal(pipeline.per_wb_parameters_.drop(columns="rule_obj"), per_wb_params.drop(columns="rule_obj"))
     assert_frame_equal(pipeline.aggregated_parameters_, agg_results)
 
-    snapshot.assert_match(pipeline.per_stride_parameters_, "per_stride_parameters")
+    snapshot.assert_match(
+        final_strides.assign(original_gs_id=final_strides.original_gs_id.str[1]), "per_stride_parameters"
+    )
     snapshot.assert_match(pipeline.per_wb_parameters_.drop(columns="rule_obj"), "per_wb_parameters")
     snapshot.assert_match(flatten_multiindex(pipeline.aggregated_parameters_), "aggregated_parameters")
 
@@ -130,5 +136,9 @@ def test_mobilised_pipeline_timing():
     assert timings["runtime_s"].ge(0).all()
     assert summary.loc[("GsdIluz", "detect"), "count"] == 1
     assert len(contacts) == len(measured.gs_list_) > 0
-    assert contacts["context"].str.contains("gs_id=").all()
+    for context, ((group_id, gs_id), gs) in zip(contacts["context"], measured.gs_list_.iterrows(), strict=True):
+        assert f"gs_group_id={group_id}" in context
+        assert f"gs_id={gs_id}" in context
+        assert f"start={gs.start}" in context
+        assert f"end={gs.end}" in context
     assert_frame_equal(measured.aggregated_parameters_, gait.aggregated_parameters_)

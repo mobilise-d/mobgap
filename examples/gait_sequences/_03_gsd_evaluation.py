@@ -159,7 +159,7 @@ unmatched_metrics_dict
 # It returns all intervals of the detected gait sequences that overlap with the reference gait sequences by at least a
 # given amount.
 # The index of the result dataframe indicated the index of the detected gait sequence.
-# At an overlap threshold of 0.7 (70%), one of the five detected gait sequences matches a reference
+# At an overlap threshold of 0.7 (70%), two of the seven detected gait sequences match a reference
 # gait sequence in this recording.
 # Note, that this threshold is enforced in both directions, i.e., the detected gait sequence must overlap with the
 # reference gait sequence by at least 70% and vice versa.

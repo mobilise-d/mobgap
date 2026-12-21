@@ -12,9 +12,10 @@ This script reproduces the validation results for the reorientation algorithm on
 TVS dataset.
 
 The TVS dataset does not provide a reference for intentionally misoriented lower-back
-sensor recordings. We therefore use the reference walking bouts, simulate every
-supported rough mounting orientation with :func:`~mobgap.utils.rotations.flip_dataset`, and evaluate the
-algorithm response as a multiclass classification task.
+sensor recordings. We group INDIP reference walking bouts separated by at most
+10 seconds, as in the Mobilise-D pipeline. For each group, we rotate the entire
+signal, including gaps, with :func:`~mobgap.utils.rotations.flip_dataset` and
+score one orientation prediction for each simulated mounting position.
 
 Performance metrics are calculated on a per-trial/per-recording basis and aggregated
 over the whole dataset. The raw orientation predictions and all performance metrics
@@ -62,8 +63,8 @@ pipelines = {
 # Setting up the dataset
 # ----------------------
 # We run the comparison on the Lab and the Free-Living part of the TVS dataset.
-# We use the reference walking bouts from the INDIP reference system and simulate
-# sensor misorientations within each reference walking bout.
+# We group reference intervals independently within each recording to keep
+# the evaluation independent of the gait sequence detector.
 from pathlib import Path
 
 from joblib import Memory

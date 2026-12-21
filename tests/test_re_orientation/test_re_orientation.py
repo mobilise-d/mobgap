@@ -534,7 +534,7 @@ class TestReorientationEmulationPipeline:
         assert trust_gravity_result.result_.orientation_resolved is True
         assert _orientation_class_from_result(trust_gravity_result) == "identity"
 
-    def test_example_lab_data_creates_prediction_per_orientation_and_wb(self):
+    def test_example_lab_data_creates_prediction_per_orientation_and_group(self):
         single_test = LabExampleDataset(reference_system="INDIP", reference_para_level="wb").get_subset(
             cohort="HA",
             participant_id="001",
@@ -544,14 +544,14 @@ class TestReorientationEmulationPipeline:
 
         result = ReorientationEmulationPipeline(ReorientationMethodDM(correction_mode="full")).run(single_test)
 
-        assert result.predictions_.index.names == ["wb_id"]
+        assert len(result.predictions_) == len(result.gs_group_list_) * len(REORIENTATION_LABELS)
+        assert result.predictions_.index.names == ["gs_group_id"]
         assert result.predictions_.columns.to_list() == ["label", "prediction"]
-        assert len(result.predictions_) == len(single_test.reference_parameters_.wb_list) * len(REORIENTATION_LABELS)
 
-        first_wb_id = result.predictions_.index.get_level_values("wb_id")[0]
-        first_wb_predictions = result.predictions_per_wb_[first_wb_id]
-        assert first_wb_predictions.columns.to_list() == ["label", "prediction"]
-        assert first_wb_predictions["label"].to_list() == list(REORIENTATION_LABELS)
+        first_group_id = result.predictions_.index.get_level_values("gs_group_id")[0]
+        first_group_predictions = result.predictions_per_gs_group_[first_group_id]
+        assert first_group_predictions.columns.to_list() == ["label", "prediction"]
+        assert first_group_predictions["label"].to_list() == list(REORIENTATION_LABELS)
 
     def test_trust_gravity_emulation_includes_uncorrectable_pa_flip(self):
         single_test = LabExampleDataset(reference_system="INDIP", reference_para_level="wb").get_subset(
@@ -563,11 +563,11 @@ class TestReorientationEmulationPipeline:
 
         result = ReorientationEmulationPipeline(ReorientationMethodDM()).run(single_test)
 
-        assert len(result.predictions_) == len(single_test.reference_parameters_.wb_list) * len(REORIENTATION_LABELS)
+        assert len(result.predictions_) == len(result.gs_group_list_) * len(REORIENTATION_LABELS)
         pa_flipped_predictions = result.predictions_.loc[
             result.predictions_["label"] == "pa_flipped__rot_pa_0", "prediction"
         ]
-        assert len(pa_flipped_predictions) == len(single_test.reference_parameters_.wb_list)
+        assert len(pa_flipped_predictions) == len(result.gs_group_list_)
         assert set(pa_flipped_predictions) == {"identity"}
 
     def test_reorientation_score_returns_combined_accuracy_and_confusion_matrix(self):

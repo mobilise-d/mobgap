@@ -21,6 +21,32 @@ class TestMetaHarmonicRatioPeakTrough(TestAlgorithmMixin):
 
 
 class TestHarmonicRatioPeakTrough:
+    @pytest.mark.parametrize("offset, accepted", [(1e-12, True), (1e-8, False)])
+    def test_trough_at_frequency_cutoff(self, offset, accepted):
+        values = np.array([1.0, 0.1, 1.0])
+        frequencies = np.array([0.0, 0.25 - offset, 0.5])
+        harmonics = HarmonicRatioPeakTrough._extract_harmonics(values, frequencies, 1.0, is_ml=False)
+        assert np.isfinite(harmonics[0]) == accepted
+
+    def test_sampling_rate_precision_at_harmonic_edge(self):
+        data = pd.DataFrame({"acc_is": np.cos(6 * np.pi * np.arange(192) / 192)})
+        strides = pd.DataFrame({"start": [0], "end": [192]})
+        ratios = [
+            HarmonicRatioPeakTrough(acc_columns=["acc_is"])
+            .calculate(data, stride_list=strides, sampling_rate_hz=rate)
+            .signal_based_parameters_.iloc[0]
+            for rate in (100.0, np.float32(100))
+        ]
+        assert ratios[0] == ratios[1]
+
+    def test_peak_at_harmonic_window_edge(self):
+        values, frequencies = HarmonicRatioPeakTrough._compute_fft_spectrum(np.zeros(96), 100)
+        f1 = 1 / (96 / 100)
+        # Bin 64 is exactly 3*f1, at the lower edge of the fourth harmonic's window.
+        values[64] = 1
+        harmonics = HarmonicRatioPeakTrough._extract_harmonics(values, frequencies, f1, is_ml=False)
+        assert harmonics[3] == 1
+
     def test_empty_stride_list_returns_self(self):
         algo = HarmonicRatioPeakTrough(acc_columns=["acc_is"])
         result = algo.calculate(

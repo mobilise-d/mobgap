@@ -17,6 +17,7 @@ from mobgap.data_transform.base import (
     fixed_filter_docfiller,
     scipy_filter_docfiller,
 )
+from mobgap.utils._thresholds import THRESHOLD_ATOL
 from mobgap.utils.dtypes import DfLike, dflike_as_2d_array
 
 
@@ -249,8 +250,11 @@ def _hampel_filter_numba(data: np.ndarray, k: int, n_sigma: float = 3.0, min_abs
         mad = np.nanmedian(np.abs(window_data - median))
         sigma = gaussian_scale_factor * mad  # Scale MAD to estimate standard deviation
 
-        # Check if the data point is an outlier
-        if np.abs(data[i] - median) > max(n_sigma * sigma, min_abs_deviation):
+        deviation = np.abs(data[i] - median)
+        # Scalar equivalent of isclose(rtol=0) for the positive floor only. Keep the MAD test strict.
+        if min_abs_deviation > 0 and abs(deviation - min_abs_deviation) <= THRESHOLD_ATOL:
+            continue
+        if deviation > max(n_sigma * sigma, min_abs_deviation):
             filtered_data[i] = median
 
     return filtered_data
@@ -269,6 +273,7 @@ class HampelFilter(BaseFilter):
         The number of standard deviations to use for the outlier detection.
     min_abs_deviation
         Minimum absolute distance from the local median required to replace a value, in the units of the input data.
+        Positive floors include an absolute tolerance of 1e-9 in the input units.
         Defaults to 0, which preserves the original Hampel behavior.
 
     Other Parameters

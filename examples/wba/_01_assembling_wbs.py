@@ -117,10 +117,9 @@ filtered_stride_list["stride_length"].unique()
 # As we can see all the strides above the threshold were filtered out.
 #
 # Let's make this a little more complicated and add a second rule that filters strides based on their duration.
-# This could either be done by a second rule targeting the parameter `duration` or by using the
-# :class:`~mobgap.wba.IntervalDurationCriteria`, which recalculates the duration of the stride based on the
-# `start` and `end` columns.
-# We use the latter here.
+# :class:`~mobgap.wba.IntervalDurationCriteria` calculates duration from
+# `start` and `end` and treats values within 1e-9 seconds of a limit as equal.
+# A parameter rule on a stored duration column compares its values exactly.
 #
 # The thresholds we use here should filter out all the strides from above with a duration of 60
 from mobgap.wba import IntervalDurationCriteria

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,6 +9,31 @@ from mobgap.aggregation import apply_thresholds, get_mobilised_dmo_thresholds
 
 
 class TestDataThresholds:
+    def test_decimal_thresholds(self):
+        thresholds = get_mobilised_dmo_thresholds()
+        decimal_bounds = thresholds.map(lambda x: Decimal(str(x)) if pd.notna(x) else x)
+        data = pd.DataFrame(
+            dict(cadence_spm=[100.0], stride_duration_s=[1.0], stride_length_m=[1.0], walking_speed_mps=[1.0])
+        )
+        kwargs = dict(cohort="HA", height_m=None, measurement_condition="free_living")
+        pd.testing.assert_frame_equal(
+            apply_thresholds(data, decimal_bounds, **kwargs), apply_thresholds(data, thresholds, **kwargs)
+        )
+
+    @pytest.mark.parametrize(("stride_duration", "missing"), [(1, np.nan), (1.0, np.nan), (1.0, pd.NA)])
+    def test_roundoff_at_dmo_bounds(self, stride_duration, missing):
+        thresholds = get_mobilised_dmo_thresholds()
+        data = pd.DataFrame(
+            {
+                "cadence_spm": [35.751898 - 1e-12, 172.9 + 1e-12, 172.9 + 1e-7, missing],
+                "stride_duration_s": stride_duration,
+                "stride_length_m": 1.0,
+                "walking_speed_mps": 1.0,
+            }
+        )
+        result = apply_thresholds(data, thresholds, cohort="HA", height_m=None, measurement_condition="free_living")
+        assert result.cadence_spm.tolist() == [True, True, False, False]
+
     def test_snapshot(self, snapshot):
         input_data = pd.read_csv(
             PROJECT_ROOT / "example_data//original_results/mobilised_aggregator//aggregation_test_input.csv"

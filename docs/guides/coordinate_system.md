@@ -104,7 +104,7 @@ When mounting is unknown, {py:class}`~mobgap.re_orientation.ReorientationMethodD
    posterior-anterior directions.
 
 The algorithm handles the eight discrete orientations shown below. It assumes one flat surface of the lower-back sensor
-rests against the body and that the sensor axis aligned with PA is known (even if its sign is reversed). It does not
+rests against the body and that the sensor’s `z` axis aligns with PA (even if its sign is reversed). It does not
 correct arbitrary small tilt errors. For a worked walkthrough, see {ref}`Reorientation Method DM <reorientation_method_dm>`.
 
 <p align="center">
@@ -119,12 +119,15 @@ each family (`is_up`, `is_down`, `ml_up`, `ml_down`), the two orientations diffe
 cross-spectral phase analysis separates. The green circle shows PA direction: dot (•) points backward, cross (×) points
 forward.
 
-Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default and runs per
-gait sequence when enabled. For a lower-back sensor whose `z` axis lies along PA, pair
+Inside {py:class}`~mobgap.pipeline.MobilisedPipelineHealthy`, automatic reorientation is off by default.
+When enabled, it applies one correction to each group of gait sequences. The pipeline assumes that the sensor
+mounting stays fixed across gaps of up to `gs_group_max_gap_s` (10 seconds by default).
+
+For a lower-back sensor whose `z` axis lies along PA, pair
 `per_gs_reorientation=ReorientationMethodDM(correction_mode="full")` with
 `gait_sequence_detection=GsdIluzAdaptiveGravity(expected_pa_axis="z", pa_peak_aggregation="max")` instead of the
 standard {py:class}`~mobgap.gait_sequences.GsdIluz`. {py:class}`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` accepts
-sensor-frame input and estimates the vertical axis before per-gait-sequence reorientation runs.
+sensor-frame input and estimates the vertical axis before reorientation.
 
 ## Global coordinate system
 

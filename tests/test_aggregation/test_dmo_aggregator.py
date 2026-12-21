@@ -34,6 +34,15 @@ class TestDmoMeta(TestAlgorithmMixin):
         return DmoAggregator().aggregate(bouts)
 
 
+def test_duration_bins_respect_open_and_closed_edges():
+    bouts = pd.DataFrame({"duration_s": [969 / 32.3, 1938 / 32.3, 60 + 1e-8]}).rename_axis("wb_id")
+    row = DmoAggregator().aggregate(bouts).aggregated_data_.pipe(flatten_multiindex).iloc[0]
+    assert row["wb_10_30__count"] == 1
+    assert row["wb_30_60__count"] == 1
+    assert row["wb_60__count"] == 1
+    assert row["wb_30__count"] == 2
+
+
 def test_primary(bouts):
     mask = bouts.notna()
     mask.loc[1, "cadence_spm"] = False

@@ -180,20 +180,17 @@ table) when you need exact floating-point second centers.
 TODO
 
 
-### Multi-index Dataframes and their usecases
+(multi-index-dataframes)=
+### Multi-index DataFrames
 
-In some cases, we use the dataframes described above, but with a multi-index.
-This usually happens when we want to represent a group of results/data in one dataframe.
-The most common usecase of this is in the output of the {py:class}`~mobgap.pipeline.GsIterator` class.
-It allows to apply a set of algorithms to each gait sequence in a dataset and then combine the results in a single
-dataframe.
+A MultiIndex identifies rows when several regions share a single DataFrame.
+By default, {py:class}`~mobgap.pipeline.GsIterator` prepends one index level per region,
+from the outermost to the innermost, and converts sample positions to recording-relative coordinates.
+For example, the Mobilise-D pipeline identifies a turn by `(gs_group_id, gs_id, turn_id)`
+because turn IDs restart within each gait sequence.
 
-These output dataframes then have a multi-index with the first level being the `gs_id` and the second level being the
-original index of the respective algorithm output.
-Algorithms and blocks designed to work with these outputs (like the {py:class}`~mobgap.wba.WbAssembly`) are designed
-to handle these multi-index dataframes.
-
-Further, we use multi-index dataframes to represent aggregated parameters of multiple recordings/participants/etc.
+See the {ref}`pipeline result indexes <mobilised-pipeline-result-indexes>` for the other tables.
+We also use MultiIndexes to combine results across recordings and participants.
 
 ## Datasets
 

@@ -27,7 +27,7 @@ The comparison contains two variants:
   sub-pipeline.
 
 The regular-walking default :class:`~mobgap.gait_sequences.GsdIluz` is not
-orientation-independent. Because per-GS reorientation runs after gait sequence
+orientation-independent. Because reorientation runs after gait sequence
 detection, the default regular-walking pipeline cannot be combined with
 reorientation correction for this evaluation.
 
@@ -46,7 +46,7 @@ case for unknown mounting orientations.
 # Setting up the pipelines
 # ------------------------
 # We compare the current default full pipeline against a variant that enables
-# per-gait-sequence reorientation correction. This requires an
+# one reorientation correction per gait sequence group. This requires an
 # orientation-independent GSD before the reorientation step. Therefore, the
 # regular-walking sub-pipeline uses ``GsdIluzAdaptiveGravity``; the impaired
 # sub-pipeline stays on the current ``GsdIonescu`` setup.

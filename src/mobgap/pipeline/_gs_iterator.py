@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Hashable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -30,7 +30,7 @@ _empty_outer_id_col: ContextVar[Optional[str]] = ContextVar("gs_iterator_empty_o
 class Region(NamedTuple):
     """A simple tuple representing a Gait Sequence."""
 
-    id: str
+    id: Hashable
     start: int
     end: int
     id_origin: Optional[str] = None
@@ -177,7 +177,7 @@ class FullPipelinePerGsResult:
         One row containing the opaque ``orientation`` correction value and ``correction_applied`` flag
         for the full gait sequence. These values do not contain signal data.
     reorientation_result
-        Optional method-specific detection diagnostics for the full gait sequence.
+        Optional method-specific diagnostics shared by gait sequences in the same preprocessing group.
 
     """
 
@@ -190,11 +190,12 @@ class FullPipelinePerGsResult:
     reorientation: Optional[pd.DataFrame] = None
 
 
-def _build_id_cols(region: Region, parent_region: Optional[Region]) -> list[str]:
-    iter_index_name = [region.id_origin]
-    if parent_region is not None:
-        iter_index_name = [parent_region.id_origin, *iter_index_name]
-    return iter_index_name
+def _region_path(result: TypedIteratorResultTuple) -> tuple[Region, ...]:
+    context = result.iteration_context
+    parent = context.get("parent_region")
+    _validate_iter_type(result.iteration_name, parent)
+    ancestors = context.get("parent_regions", (parent,) if parent else ())
+    return (*ancestors, result.input.region)
 
 
 def _validate_iter_type(iter_type: str, parent_region: Optional[Region]) -> None:
@@ -211,9 +212,7 @@ def _build_empty_aggregated_df(
     values: list["GsIterator.IteratorResult[Any]"],
 ) -> pd.DataFrame:
     outer_names = (
-        _build_id_cols(values[0].input.region, values[0].iteration_context.get("parent_region", None))
-        if values
-        else [_empty_outer_id_col.get() or "gs_id"]
+        [region.id_origin for region in _region_path(values[0])] if values else [_empty_outer_id_col.get() or "gs_id"]
     )
     outer_levels = [pd.Index([], dtype="int64", name=name) for name in outer_names]
     inner_levels = (
@@ -265,11 +264,8 @@ def create_aggregate_df(
 
     Notes
     -----
-    Fixing the offset works by getting the start value of the gait-sequence and adding it to the respective columns.
-    This is "easy" for the main iteration, where the gait-sequences contains all the relevant information.
-    For sub-iteration, we need to consider the parent context.
-    For this, the GS-Iterator, places the parent gait-sequence in the iteration context.
-
+    Each result includes every ancestor ID in its index, from the outermost region to the current one.
+    Offsets are summed along that path. Write a given field under the same region index names throughout the iteration.
     """
 
     def aggregate_df(values: list["GsIterator.IteratorResult[Any]"]) -> pd.DataFrame:
@@ -282,24 +278,18 @@ def create_aggregate_df(
             # Note: We don't have a way to properly know the names of the index cols or the cols themselve here...
             return pd.DataFrame()
 
-        # We assume that all elements have the same iteration context.
-        first_element = non_null_results[0]
-        iter_index_name = _build_id_cols(
-            first_element.input.region, first_element.iteration_context.get("parent_region", None)
-        )
-
-        to_concat = {}
+        iter_index_name = [region.id_origin for region in _region_path(non_null_results[0])]
+        keys = []
+        to_concat = []
         for rt in non_null_results:
             df = rt.result
-            region_id, offset, *_ = rt.input.region
-
-            parent_region: Optional[Region] = rt.iteration_context.get("parent_region", None)
-
-            _validate_iter_type(rt.iteration_name, parent_region)
-
-            if parent_region:
-                offset += parent_region.start
-                region_id = (parent_region.id, region_id)
+            path = _region_path(rt)
+            if [region.id_origin for region in path] != iter_index_name:
+                raise ValueError(
+                    f"All results for {result_name!r} must have the same region index names at every level."
+                )
+            offset = sum(region.start for region in path)
+            keys.append(tuple(region.id for region in path))
 
             # pandas Copy-on-Write isolates offset updates without copying unchanged columns.
             df = df.copy(deep=False)
@@ -309,9 +299,9 @@ def create_aggregate_df(
                     df[col] += offset
             if fix_offset_index:
                 df.index += offset
-            to_concat[region_id] = df
+            to_concat.append(df)
 
-        return pd.concat(to_concat, names=[*iter_index_name, *next(iter(to_concat.values())).index.names])
+        return pd.concat(to_concat, keys=keys, names=[*iter_index_name, *to_concat[0].index.names])
 
     return aggregate_df
 
@@ -580,7 +570,23 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
 
         """
         self._main_region_id_col = _infer_id_col(region_list)
-        yield from self._iterate(iter_gs(data, region_list, id_col=self._main_region_id_col))
+        self._active_regions = []
+        for item in self._iterate(iter_gs(data, region_list, id_col=self._main_region_id_col)):
+            with self._activate_region(item):
+                yield item
+
+    @contextmanager
+    def _activate_region(self, item: tuple[RegionDataTuple, DataclassT]) -> Iterator[None]:
+        self._active_regions.append(item)
+        try:
+            yield
+        finally:
+            self._active_regions.pop()
+
+    def _current_region(self) -> tuple[RegionDataTuple, DataclassT]:
+        if not getattr(self, "_active_regions", None):
+            raise ValueError("Sub-iterations can only be started when the main iteration is still running.")
+        return self._active_regions[-1]
 
     def _agg_result(self, raw_results: list[IteratorResult]) -> tuple[dict[str, Any], dict[str, Any]]:
         token = _empty_outer_id_col.set(getattr(self, "_main_region_id_col", None))
@@ -595,9 +601,10 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         """Iterate subregions within the current gait sequence.
 
         This can be called within the for-loop created by the main iteration to trigger the iteration over subregions.
-        The provided subregions are expected to be relative to the current gait-sequence.
-        Working with subregions, can be a little tricky, and we recommend you read through the respective pipeline
-        examples to avoid foot-guns.
+        Each call uses coordinates relative to the innermost active region. You can nest loops and
+        ``subregion`` contexts or process several sets of siblings under the same parent.
+        The iteration context includes the immediate ``parent_region`` and a tuple of all ``parent_regions``
+        from outermost to innermost. The default aggregators retain every level in the index.
 
         .. note:: If you only have a single GS in your ``sub_region_list`` you can also use the ``with_subregion``
                   method and avoid creating a nested for-loop.
@@ -623,20 +630,10 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             iteration.
 
         """
-        # We only allow sub iterations, when there are no other subiterations running.
-        if getattr(self, "done_", {}).get("__main__", True):
-            raise ValueError("Sub-iterations can only be started, when the main iteration is still running")
-        if not self.done_.get("__sub_iter__", True):
-            raise ValueError("Sub-iterations are not allowed within sub-iterations.")
-
-        current_result = self._raw_results[-1]
-        current_region, current_data = current_result.input
+        (current_region, current_data), current_result_obj = self._current_region()
         subregion_data = current_data if data is None else data
+        ancestors = tuple(region for (region, _), _ in self._active_regions)
 
-        # We calculate the hash of the last outer result to check if it was changed during the sub-iteration.
-        # The context manager can share its entry snapshot with built-in preparation.
-        # Keep the preparation-exit check separate from the context-exit check.
-        current_result_obj = current_result.result
         pending = _setup_snapshot.get()
         if pending is not None and pending[0] is self and pending[1] is current_result_obj:
             before_result_hash = pending[2]
@@ -644,16 +641,23 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         else:
             before_result_hash = custom_hash(current_result_obj)
 
-        yield from self._iterate(
-            iter_gs(subregion_data, sub_region_list),
-            iteration_name="__sub_iter__",
-            iteration_context={"parent_region": current_region},
-        )
+        # tpcp marks a loop done when it exhausts. Restore the running state of any enclosing sub-loop.
+        enclosing_loop = not self.done_.get("__sub_iter__", True)
+        try:
+            for item in self._iterate(
+                iter_gs(subregion_data, sub_region_list),
+                iteration_name="__sub_iter__",
+                iteration_context={"parent_region": current_region, "parent_regions": ancestors},
+            ):
+                with self._activate_region(item):
+                    yield item
+        finally:
+            self.done_["__sub_iter__"] = not enclosing_loop
 
         after_result_hash = custom_hash(current_result_obj)
         if before_result_hash != after_result_hash:
             raise RuntimeError(
-                "It looks like you accessed the result of the main iteration within the subregion iteration. "
+                "It looks like you accessed the parent result within the subregion iteration. "
                 "This might lead to unexpected results. "
                 "Make sure you use the result object returned by the subregion iteration."
             )
@@ -668,10 +672,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         Parameters
         ----------
         sub_region_list
-            A region list containing a SINGLE subregion (i.e. on row) within the current region.
-            The "start" and "end" values need to be relative to the current gait sequence the parent is iterating over.
-            For the ``with_subregions`` method this must be just a single GS.
-            If you want to iterate multiple GSs see ``iterate_subregions``.
+            A single row with ``start`` and ``end`` relative to the current region.
+            Use ``iterate_subregions`` for multiple rows.
         data
             Optional data to slice for the subregion instead of the current parent-region data.
 
@@ -705,9 +707,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         """
         if len(sub_region_list) != 1:
             raise ValueError(
-                "``with_subregions`` can only be used with single-subregions. "
-                "However, the passed ``region_list`` has 0 or more than one GSs. "
-                "If you want to process multiple sub-regions, use ``iterate_subregions``."
+                "``with_subregion`` requires exactly one row in ``sub_region_list``. "
+                "Use ``iterate_subregions`` for multiple rows."
             )
         return list(self.iterate_subregions(sub_region_list, data=data))[0]  # noqa: RUF015
 
@@ -719,17 +720,14 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
     ) -> Iterator[tuple[tuple[Region, pd.DataFrame], DataclassT]]:
         """Context manager for handling a subregion of the current gait sequence.
 
-        This is basically just syntactic sugar for the ``with_subregion`` method.
-        However, it also performs a check that you are only writing to the intended result object while within the
-        ``with`` block, which hopefully prevents some mistakes.
+        The child remains active throughout the block, so nested calls slice it.
+        On exit, the iterator restores the enclosing region and checks that its result is unchanged.
 
         Parameters
         ----------
         sub_region_list
-            The list of subregions within the current gait-sequence.
-            The "start" and "end" values need to be relative to the current gait sequence the parent is iterating over.
-            For the ``with_subregions`` method this must be just a single GS.
-            If you want to iterate multiple GSs see ``iterate_subregions``.
+            A single row with ``start`` and ``end`` relative to the current region.
+            Use ``iterate_subregions`` for multiple rows.
         data
             Optional data to slice for the subregion instead of the current parent-region data.
 
@@ -739,11 +737,6 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             A tuple with a gait-sequence object and the data corresponding to the subregion.
         result_object
             An empty result object for the subregion that can be used to provide results for it.
-
-        Notes
-        -----
-        Internally, this simply uses ``iterate_subregions``, but completes the iteration over the single GS and returns
-        it.
 
         Examples
         --------
@@ -763,7 +756,7 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         """
         # TODO: We could use that in the future to perform some more checks. For example we could block writing to the
         #  subregion result after the context is done.
-        outer_result = self._raw_results[-1].result
+        _, outer_result = self._current_region()
         before_result_hash = custom_hash(outer_result)
 
         try:
@@ -779,12 +772,13 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
                 prepared = self.with_subregion(sub_region_list, data=data)
             finally:
                 _setup_snapshot.reset(token)
-            yield prepared
+            with self._activate_region(prepared):
+                yield prepared
         finally:
             after_result_hash = custom_hash(outer_result)
             if before_result_hash != after_result_hash:
                 raise RuntimeError(
-                    "It looks like you accessed the old result object of the main iteration within the subregion "
+                    "It looks like you accessed the parent result within the subregion "
                     "context. "
                     "Use the result object returned by the context manager!"
                 )

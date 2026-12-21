@@ -10,6 +10,7 @@ import pandas as pd
 from tpcp.misc import WarningErrorContext, iter_with_warning_error_context, warning_error_context
 
 from mobgap.utils._groupby import group_index, normalize_expected_groups, reindex_expected_groups
+from mobgap.utils._thresholds import within_bounds
 
 
 def _get_group_with_empty_fallback(
@@ -932,6 +933,12 @@ def iter_bins(df: pd.DataFrame, column: str, bins: Bins) -> Iterator[tuple[str, 
     frame, including missing values. Bounded intervals exclude missing values.
     Rows can occur in multiple bins. Treat the returned frames as read-only.
     """
+    yield from _iter_bins(df, column, bins, tolerate_roundoff=False)
+
+
+def _iter_bins(
+    df: pd.DataFrame, column: str, bins: Bins, *, tolerate_roundoff: bool
+) -> Iterator[tuple[str, pd.DataFrame]]:
     intervals = dict(bins)
     if not intervals or len(intervals) != len(bins):
         raise ValueError("Provide at least one bin and use unique names.")
@@ -941,9 +948,12 @@ def iter_bins(df: pd.DataFrame, column: str, bins: Bins) -> Iterator[tuple[str, 
             continue
         low, high = bounds
         values = df[column]
-        mask = values.notna() if low is None else values > low
-        if high is not None:
-            mask &= values <= high
+        if tolerate_roundoff:
+            mask = within_bounds(values, low, high, inclusive=(False, True))
+        else:
+            mask = values.notna() if low is None else values > low
+            if high is not None:
+                mask &= values <= high
         yield label, df.loc[mask]
 
 

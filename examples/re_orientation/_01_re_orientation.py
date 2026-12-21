@@ -89,37 +89,42 @@ example_data = LabExampleDataset(
 # If a recording-level orientation error cannot be recovered from protocol
 # information, use the reorientation method as a diagnostic tool. Apply it in
 # ``full`` mode to all detected gait sequences, or run the full pipeline with
-# reorientation enabled. Then inspect whether an unusually large number of gait
-# sequences report the same misorientation, and inspect the raw data manually.
+# reorientation enabled. Look for repeated estimates of the same misorientation
+# and inspect the raw data manually. In the pipeline, count each gait sequence
+# group once. Every sequence in a group reports the same correction.
 # Based on that combined evidence, decide whether to rotate the full recording
 # with a custom orientation matrix.
 #
 # If orientation errors can occur within a recording, for example because the
-# sensor is loosely attached or participants can remove and reapply it, GS/WB
-# level correction can be appropriate. In this case, choose between the
-# available correction modes:
+# participant can remove and reapply the sensor, choose a window over which
+# the mounting stays fixed. The standalone algorithm estimates one correction
+# for the supplied window. The pipeline uses a whole gait sequence group,
+# including the gaps between sequences. If the sensor may be remounted
+# during a short gap, reduce ``gs_group_max_gap_s`` to separate those sequences.
+# Check that each walking bout you want to extract still fits in one group.
+#
+# Choose a correction mode for each window.
 #
 # - ``trust_gravity`` first corrects the gravity alignment. If gravity already
 #   points up along sensor x (``is_up``), it trusts that the mounting
 #   orientation is correct and skips the PA-direction correction. This
 #   intentionally ignores the possible front-to-back flip within the ``is_up``
 #   family.
-# - ``full`` applies the PA-direction correction to every walking bout. This can
+# - ``full`` checks the PA direction in every window. This can
 #   correct the front-to-back flip within ``is_up``, but it also gives the
 #   PA-direction classifier more opportunities to introduce false corrections
 #   when most walking bouts were already mounted correctly.
 #
-# The GS/WB-level mode choice is a prevalence problem. If you simulate all
+# The choice depends on how common each mounting error is. If you simulate all
 # supported orientations with equal prevalence, ``full`` can look better because
 # every error class is equally likely. In realistic free-living use, however,
 # the identity orientation is often much more common than any single mounting
 # error. Ignoring the ``is_up`` front-back flip reduces the risk of falsely
 # rotating a correctly mounted sensor.
-# In the current TVS-based analysis, the rough break-even point between
-# ``full`` and ``trust_gravity`` is around 33% total misorientation prevalence,
-# or around 7.5% prevalence for the specific ``is_up`` front-back flip that
-# ``trust_gravity`` intentionally ignores. Treat these values as prevalence
-# guidance, not universal constants.
+# See the :ref:`grouped TVS analysis <reorientation_val_results>` for the
+# break-even prevalence at which the two modes have equal accuracy. Choose
+# the setting closest to your data and check the assumed mix of mounting
+# errors before using that estimate.
 #
 # The decision tree below summarizes those three choices: known mounting,
 # recording-level errors, and mid-recording orientation changes.
@@ -245,7 +250,7 @@ _add_decision_box(
     (
         "Not recoverable\n"
         "Diagnostic use:\n"
-        "run full mode on all GS/WBs,\n"
+        "count each group once,\n"
         "inspect repeated same errors\n"
         "and raw data, then decide."
     ),
@@ -255,7 +260,7 @@ _add_decision_box(
     ax,
     (0.79, 0.53),
     (0.27, 0.13),
-    ("Within recording possible\nUse GS/WB-level\ncorrection."),
+    ("Within recording possible\nUse groups with fixed\nsensor mounting."),
     facecolor="#fee2e2",
 )
 _add_decision_box(

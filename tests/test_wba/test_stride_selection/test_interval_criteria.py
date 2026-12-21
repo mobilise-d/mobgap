@@ -6,6 +6,29 @@ from tests.test_wba.conftest import window
 
 
 class TestIntervalParameterCriteria:
+    def test_stride_length_precision_and_missing_values(self):
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 0.7)
+        # The nearest float32 to 0.7 lies just below the upper bound.
+        strides = pd.DataFrame({"stride_length_m": [0.7]}, dtype="float32")
+        assert rule.check_multiple(strides).tolist() == [True]
+
+    @pytest.mark.parametrize("dtype", ["Float64", "object"])
+    def test_missing_stride_length(self, dtype):
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 0.7)
+        nullable = pd.DataFrame({"stride_length_m": [0.5, pd.NA]}, dtype=dtype)
+        result = rule.check_multiple(nullable)
+        assert result.dtype == bool
+        assert result.tolist() == [True, False]
+
+    def test_roundoff_at_stride_length_limits(self):
+        # Equal contributions from two seconds at 100 Hz.
+        length = (31 * 0.14 + 31 * 0.16) / 62
+        strides = pd.DataFrame({"stride_length_m": [length, 0.15 + 1e-8, 1.0 + 1e-12, 1.0 + 1e-8]})
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 1.0)
+        assert rule.check_multiple(strides).tolist() == [False, True, True, False]
+        rule.set_params(inclusive=(True, False))
+        assert rule.check_multiple(strides).tolist() == [True, True, False, False]
+
     @pytest.mark.parametrize(
         ("lower", "upper", "value", "result"),
         (
@@ -50,6 +73,25 @@ class TestIntervalParameterCriteria:
 
 
 class TestIntervalDurationCriteria:
+    def test_float32_seconds_at_exclusive_minimum(self):
+        intervals = pd.DataFrame({"start": [0.05], "end": [0.25]}, dtype="float32")
+        rule = IntervalDurationCriteria(min_duration_s=0.2)
+        assert rule.check_multiple(intervals, sampling_rate_hz=1).tolist() == [False]
+
+    @pytest.mark.parametrize("dtype", ["int64", "float32", "float64"])
+    def test_duration_precision(self, dtype):
+        intervals = pd.DataFrame({"start": [0, 0], "end": [20, 21]}, dtype=dtype)
+        rule = IntervalDurationCriteria(min_duration_s=0.2)
+        assert rule.check_multiple(intervals, sampling_rate_hz=100).tolist() == [False, True]
+
+    def test_roundoff_at_duration_limit(self):
+        intervals = pd.DataFrame({"start": [0, 0], "end": [969, 970]})
+        for rule, expected in [
+            (IntervalDurationCriteria(max_duration_s=30), [True, False]),
+            (IntervalDurationCriteria(min_duration_s=30), [False, True]),
+        ]:
+            assert rule.check_multiple(intervals, sampling_rate_hz=32.3).tolist() == expected
+
     @pytest.mark.parametrize(
         ("lower", "upper", "value", "result"),
         (
