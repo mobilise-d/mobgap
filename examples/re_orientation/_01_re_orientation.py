@@ -96,21 +96,26 @@ example_data = LabExampleDataset(
 # with a custom orientation matrix.
 #
 # If orientation errors can occur within a recording, for example because the
-# sensor is loosely attached or participants can remove and reapply it, GS/WB
-# level correction can be appropriate. In this case, choose between the
-# available correction modes:
+# participant can remove and reapply the sensor, choose a window over which
+# the mounting stays fixed. The standalone algorithm estimates one correction
+# for the supplied window. The pipeline uses a whole gait sequence group,
+# including the gaps between sequences. If the sensor may be remounted
+# during a short gap, reduce ``gs_group_max_gap_s`` to separate those sequences.
+# Check that each walking bout you want to extract still fits in one group.
+#
+# Choose a correction mode for each window.
 #
 # - ``trust_gravity`` first corrects the gravity alignment. If gravity already
 #   points up along sensor x (``is_up``), it trusts that the mounting
 #   orientation is correct and skips the PA-direction correction. This
 #   intentionally ignores the possible front-to-back flip within the ``is_up``
 #   family.
-# - ``full`` applies the PA-direction correction to every walking bout. This can
+# - ``full`` checks the PA direction in every window. This can
 #   correct the front-to-back flip within ``is_up``, but it also gives the
 #   PA-direction classifier more opportunities to introduce false corrections
 #   when most walking bouts were already mounted correctly.
 #
-# The GS/WB-level mode choice is a prevalence problem. If you simulate all
+# The choice depends on how common each mounting error is. If you simulate all
 # supported orientations with equal prevalence, ``full`` can look better because
 # every error class is equally likely. In realistic free-living use, however,
 # the identity orientation is often much more common than any single mounting
@@ -256,7 +261,7 @@ _add_decision_box(
     ax,
     (0.79, 0.53),
     (0.27, 0.13),
-    ("Within recording possible\nUse GS/WB-level\ncorrection."),
+    ("Within recording possible\nUse groups with fixed\nsensor mounting."),
     facecolor="#fee2e2",
 )
 _add_decision_box(

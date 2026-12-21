@@ -1,7 +1,6 @@
 import warnings
 from collections.abc import Hashable, Iterator
 from itertools import combinations
-from math import isfinite
 from types import MappingProxyType
 from typing import Any, Final, Generic, Optional, Self
 
@@ -27,10 +26,10 @@ from mobgap.stride_length import SlZijlstra
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.turning import TdElGohary
 from mobgap.turning.base import BaseTurnDetector
-from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
-from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
+from mobgap.utils.intervals import _group_gait_sequences, map_intervals_to_regions
 from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
@@ -375,17 +374,18 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
         self.raw_per_sec_parameters_ = self._combine_per_sec_results(results)
 
-        if (ic_list := results.ic_list).empty:
+        # Empty iterations cannot infer the group and sequence levels. Keep the retained results aligned.
+        if results.ic_list.empty:
             index_names = ["gs_group_id", "gs_id", "step_id"]
-            ic_list = _unify_ic_lr_list_df(
+            results.ic_list = _unify_ic_lr_list_df(
                 pd.DataFrame(columns=["ic", "lr_label", *index_names]).set_index(index_names)
             )
-        self.raw_ic_list_ = ic_list
-        self.raw_turn_list_ = results.turn_list
-        if self.raw_turn_list_.columns.empty:
-            self.raw_turn_list_ = pd.DataFrame(
+        self.raw_ic_list_ = results.ic_list
+        if results.turn_list.columns.empty:
+            results.turn_list = pd.DataFrame(
                 index=pd.MultiIndex.from_tuples([], names=["gs_group_id", "gs_id", "turn_id"])
             )
+        self.raw_turn_list_ = results.turn_list
         self.raw_per_stride_parameters_ = self._sec_to_stride(
             self.raw_per_sec_parameters_, self.raw_ic_list_, sampling_rate_hz
         )
@@ -462,22 +462,17 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
     def _iter_preprocessed_sequences(
         self, gs_iterator: GsIterator, gait_sequences: pd.DataFrame, imu_data: pd.DataFrame, sampling_rate_hz: float
     ) -> Iterator[tuple[Region, Region, pd.DataFrame, FullPipelinePerGsResult]]:
-        if not isfinite(self.gs_group_max_gap_s) or self.gs_group_max_gap_s < 0:
-            raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
-        max_gap = as_samples(self.gs_group_max_gap_s, sampling_rate_hz)
         sequences = gait_sequences.sort_values("start", kind="stable")
         if "gs_id" in sequences.columns:
             sequences = sequences.set_index("gs_id")
         else:
             id_level = "gs_id" if isinstance(sequences.index, pd.MultiIndex) else 0
             sequences = sequences.set_axis(sequences.index.get_level_values(id_level).rename("gs_id"))
-        bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
-        self.gs_group_list_ = pd.DataFrame(
-            merge_intervals(bounds, gap_size=max_gap), columns=["start", "end"]
-        ).rename_axis("gs_group_id")
+        self.gs_group_list_ = _group_gait_sequences(sequences, self.gs_group_max_gap_s, sampling_rate_hz)
         group_ids = map_intervals_to_regions(sequences, self.gs_group_list_).astype("int64")
         self.gs_list_ = sequences.assign(gs_group_id=group_ids).set_index("gs_group_id", append=True).swaplevel()
-        members = self.gs_list_.groupby(level="gs_group_id")
+        # Only pass coordinates so detector metadata such as wb_id cannot override the gs_id index.
+        members = self.gs_list_[["start", "end"]].groupby(level="gs_group_id")
         if self.retain_intermediate_results:
             self.preprocessed_data_per_gs_group_ = {}
 
@@ -574,20 +569,21 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
         return gs_iterator
 
     def _combine_per_sec_results(self, results: FullPipelinePerGsResult) -> pd.DataFrame:
-        enabled_per_sec = [
-            (metric_col, getattr(results, attr_name))
-            for attr_name, metric_col, calculator in [
-                ("cadence_per_sec", "cadence_spm", self.cadence_calculation),
-                ("stride_length_per_sec", "stride_length_m", self.stride_length_calculation),
-                ("walking_speed_per_sec", "walking_speed_mps", self.walking_speed_calculation),
-            ]
-            if calculator is not None
-        ]
-        per_sec_frames = [frame for _, frame in enabled_per_sec]
-
-        if not per_sec_frames or all(frame.empty for frame in per_sec_frames):
-            expected_metric_cols = [metric_col for metric_col, _ in enabled_per_sec]
-            return _empty_sec_df(expected_metric_cols, index_names=("gs_group_id", "gs_id", "r_gs_id", "sec_id"))
+        index_names = ("gs_group_id", "gs_id", "r_gs_id", "sec_id")
+        per_sec_frames = []
+        for attr_name, metric_col, calculator in [
+            ("cadence_per_sec", "cadence_spm", self.cadence_calculation),
+            ("stride_length_per_sec", "stride_length_m", self.stride_length_calculation),
+            ("walking_speed_per_sec", "walking_speed_mps", self.walking_speed_calculation),
+        ]:
+            frame = getattr(results, attr_name)
+            if frame.empty:
+                frame = _empty_sec_df([metric_col], index_names=index_names)
+                setattr(results, attr_name, frame)
+            if calculator is not None:
+                per_sec_frames.append(frame)
+        if not per_sec_frames:
+            return _empty_sec_df([], index_names=index_names)
         return combine_sec_parameters(*per_sec_frames)
 
     def _sec_to_stride(
@@ -678,7 +674,7 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
     When sensor mounting may be misoriented and ``per_gs_reorientation`` is enabled, replace the default
     :class:`~mobgap.gait_sequences.GsdIluz` with :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` for gait
     sequence detection. The default detector requires aligned body-frame data, while the adaptive detector runs on
-    sensor-frame data before gait-sequence reorientation. Set ``expected_pa_axis`` to the sensor axis aligned with the
+    sensor-frame data before the pipeline reorients each group. Set ``expected_pa_axis`` to the sensor axis along the
     anatomical PA direction (typically ``"z"`` for the Mobilise-D lower-back sensor). Use
     ``pa_peak_aggregation="max"`` to handle a reversed PA direction and
     ``ReorientationMethodDM(correction_mode="full")`` to correct it after gait sequence detection.

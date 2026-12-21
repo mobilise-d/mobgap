@@ -2,6 +2,7 @@
 
 import warnings
 from heapq import heappush, heappushpop
+from math import isfinite
 from typing import Literal, Optional, Union
 
 import numpy as np
@@ -13,6 +14,16 @@ from mobgap._gaitmap.utils.array_handling import (
     start_end_array_to_bool_array,
 )
 from mobgap.utils._intervals import _as_int64_intervals, _sweep_interval_states
+from mobgap.utils.conversions import as_samples
+
+
+def _group_gait_sequences(sequences: pd.DataFrame, max_gap_s: float, sampling_rate_hz: float) -> pd.DataFrame:
+    """Group detected or reference intervals for shared preprocessing."""
+    if not isfinite(max_gap_s) or max_gap_s < 0:
+        raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
+    bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
+    groups = merge_intervals(bounds, gap_size=as_samples(max_gap_s, sampling_rate_hz))
+    return pd.DataFrame(groups, columns=["start", "end"]).rename_axis("gs_group_id")
 
 
 def map_intervals_to_regions(sequences: pd.DataFrame, regions: pd.DataFrame) -> pd.Series:
