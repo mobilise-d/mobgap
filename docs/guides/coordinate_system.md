@@ -74,12 +74,22 @@ assumed to be aligned.
 
 ## Choosing the Frame at Data Loading Time
 
+Given how important it is to understand the orientation of your data, mobgap 2.0 moved the coordinate-frame decision
+into the data loader and out of the pipeline. The `data_ss` property of a dataset loader can now return either
+**body-frame** columns (`acc_is`, `acc_ml`, `acc_pa`, ...) when you know the sensor is correctly aligned based on the
+measurement setup, or **sensor-frame** columns (`acc_x`, `acc_y`, `acc_z`, ...) when the mounting orientation is
+uncertain.
+
+The Mobilise-D pipelines and most algorithms raise an error if data in the wrong coordinate frame is passed to them.
+In particular, you cannot run a pipeline configured for body-frame data (without automatic reorientation) on a dataset
+that does not provide body-frame `data_ss`; likewise, a pipeline with automatic reorientation enabled raises an error
+if given data that is already labeled in the body frame. This ensures conscious, explicit handling of sensor
+orientation throughout your workflow.
+
 Base dataset classes ({py:class}`~mobgap.data.base.BaseGaitDataset`,
 {py:class}`~mobgap.data.BaseGenericMobilisedDataset`, {py:class}`~mobgap.data.BaseAX6Dataset`,
 {py:class}`~mobgap.data.BaseTVSDataset`) do not impose an alignment parameter on subclasses—each concrete dataset
-decides whether `data_ss` returns **body-frame** columns (`acc_is`, `acc_ml`, `acc_pa`, ...) or **sensor-frame**
-columns (`acc_x`, `acc_y`, `acc_z`, ...) based on what is known about sensor mounting, while `data` (the multi-sensor
-dictionary) always stays in the raw sensor frame:
+decides which frame `data_ss` returns, while `data` (the multi-sensor dictionary) always stays in the raw sensor frame:
 
 - Return **body-frame** `data_ss` when you **know** the lower-back sensor was mounted in the expected Mobilise-D
   orientation (`x -> is`, `y -> ml`, `z -> pa`).
