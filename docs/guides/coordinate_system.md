@@ -104,7 +104,7 @@ When mounting is unknown, {py:class}`~mobgap.re_orientation.ReorientationMethodD
    posterior-anterior directions.
 
 The algorithm handles the eight discrete orientations shown below. It assumes one flat surface of the lower-back sensor
-rests against the body and that the sensor axis aligned with PA is known (even if its sign is reversed). It does not
+rests against the body and that the sensor’s `z` axis aligns with PA (even if its sign is reversed). It does not
 correct arbitrary small tilt errors. For a worked walkthrough, see {ref}`Reorientation Method DM <reorientation_method_dm>`.
 
 <p align="center">

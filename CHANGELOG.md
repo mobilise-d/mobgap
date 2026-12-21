@@ -145,7 +145,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `GsdIluzAdaptiveGravity` for gait sequence detection when lower-back sensor mounting may be misoriented. It
   estimates the vertical acceleration from accelerometer and gyroscope data and supports sign-independent PA peak
   counting with `pa_peak_aggregation="max"`. Use it in place of `GsdIluz` when enabling automatic
-  reorientation in the healthy pipeline. The sensor axis aligned with PA must still be known.
+  reorientation in the healthy pipeline. With `ReorientationMethodDM`, sensor `z` must align with PA.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
   (https://github.com/mobilise-d/mobgap/pull/312)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,

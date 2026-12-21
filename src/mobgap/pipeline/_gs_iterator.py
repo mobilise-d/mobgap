@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Hashable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -30,7 +30,7 @@ _empty_outer_id_col: ContextVar[Optional[str]] = ContextVar("gs_iterator_empty_o
 class Region(NamedTuple):
     """A simple tuple representing a Gait Sequence."""
 
-    id: str
+    id: Hashable
     start: int
     end: int
     id_origin: Optional[str] = None

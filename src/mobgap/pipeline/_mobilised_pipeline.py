@@ -676,10 +676,13 @@ class MobilisedPipelineHealthy(GenericMobilisedPipeline[BaseGaitDatasetT], Gener
     When sensor mounting may be misoriented and ``per_gs_reorientation`` is enabled, replace the default
     :class:`~mobgap.gait_sequences.GsdIluz` with :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` for gait
     sequence detection. The default detector requires aligned body-frame data, while the adaptive detector runs on
-    sensor-frame data before the pipeline reorients each group. Set ``expected_pa_axis`` to the sensor axis along the
-    anatomical PA direction (typically ``"z"`` for the Mobilise-D lower-back sensor). Use
-    ``pa_peak_aggregation="max"`` to handle a reversed PA direction and
-    ``ReorientationMethodDM(correction_mode="full")`` to correct it after gait sequence detection.
+    sensor-frame data before the pipeline reorients each group.
+
+    With ``ReorientationMethodDM``, the sensor's z axis must align with the anatomical PA axis.
+    Set ``expected_pa_axis="z"`` and ``pa_peak_aggregation="max"`` on the detector to handle either sign.
+    Use ``ReorientationMethodDM(correction_mode="full")`` to correct a reversed PA direction.
+    For other axis layouts, align the axes first or use a compatible corrector. Changing
+    ``expected_pa_axis`` configures only the detector.
 
     .. [1] Micó-Amigo, M., Bonci, T., Paraschiv-Ionescu, A. et al. Assessing real-world gait with digital technology?
            Validation, insights and recommendations from the Mobilise-D consortium. J NeuroEngineering Rehabil 20, 78
