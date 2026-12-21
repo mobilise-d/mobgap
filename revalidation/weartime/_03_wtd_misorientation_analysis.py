@@ -77,7 +77,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "feat/rotation-invariant-weartime"
+__RESULT_VERSION = "main"
 loader = ValidationResultLoader(
     "weartime_misorientation",
     result_path=local_data_path,
