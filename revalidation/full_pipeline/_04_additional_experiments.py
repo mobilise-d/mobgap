@@ -105,7 +105,7 @@ local_data_path = (
     if int(get_env_var("MOBGAP_VALIDATION_USE_LOCAL_DATA", 0))
     else None
 )
-__RESULT_VERSION = "t3/revert-iluz-bridging"
+__RESULT_VERSION = "main"
 loader = ValidationResultLoader(
     "full_pipeline",
     result_path=local_data_path,

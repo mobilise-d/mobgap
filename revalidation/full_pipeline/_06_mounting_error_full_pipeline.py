@@ -73,7 +73,7 @@ local_data_path = (
 loader = ValidationResultLoader(
     "full_pipeline_mounting_error",
     result_path=local_data_path,
-    version="t3/revert-iluz-bridging",
+    version="main",
 )
 
 

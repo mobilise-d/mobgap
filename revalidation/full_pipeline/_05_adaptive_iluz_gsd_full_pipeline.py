@@ -112,7 +112,7 @@ local_data_path = (
 loader = ValidationResultLoader(
     "full_pipeline",
     result_path=local_data_path,
-    version="t3/revert-iluz-bridging",
+    version="main",
 )
 
 free_living_index_cols = [
