@@ -22,7 +22,7 @@ def _group_gait_sequences(sequences: pd.DataFrame, max_gap_s: float, sampling_ra
     if not isfinite(max_gap_s) or max_gap_s < 0:
         raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
     bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
-    groups = merge_intervals(bounds, gap_size=as_samples(max_gap_s, sampling_rate_hz))
+    groups = merge_intervals(bounds, gap_size=as_samples(float(max_gap_s), float(sampling_rate_hz)))
     return pd.DataFrame(groups, columns=["start", "end"]).rename_axis("gs_group_id")
 
 

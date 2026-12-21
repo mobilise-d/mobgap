@@ -555,7 +555,7 @@ class TestIterPreprocessedGsGroups:
             gait_sequence_detection=NearbySequences(),
             per_gs_reorientation=Corrector(),
             initial_contact_detection=Contacts(),
-            gs_group_max_gap_s=0.2,
+            gs_group_max_gap_s=np.float32(0.2),
         ).run(_sensor_frame_test_dataset())
         assert calls == [list(range(10, 110)), list(range(131, 180))]
         assert contact_inputs == [(10, list(range(40))), (70, list(range(60, 100))), (131, list(range(49)))]

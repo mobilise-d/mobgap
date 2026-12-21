@@ -125,10 +125,9 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
         self.per_gs_group_algo_ = {}
         self.predictions_per_gs_group_ = {}
         predictions = []
+        groups = iter_gs(datapoint.data_ss, self.gs_group_list_) if not self.gs_group_list_.empty else ()
 
-        for make_group_context, (group, group_data) in iter_with_warning_error_context(
-            iter_gs(datapoint.data_ss, self.gs_group_list_)
-        ):
+        for make_group_context, (group, group_data) in iter_with_warning_error_context(groups):
             with make_group_context("gs_group", {"gs_group_id": group.id, "start": group.start, "end": group.end}):
                 group_predictions = []
                 for make_orientation_context, (label, rotation) in iter_with_warning_error_context(

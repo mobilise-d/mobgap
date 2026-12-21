@@ -320,6 +320,9 @@ for (group, group_data), _ in gs_iterator.iterate(imu_data, gs_groups):
         turn = turn.reset().detect(gs_data, sampling_rate_hz=sampling_rate_hz)
         r.turn_list = turn.turn_list_
 
+        # Keep contacts and turns even if there is no complete step.
+        if len(r.ic_list) < 2:
+            continue
         refined_gs, refined_ic_list = refine_gs(r.ic_list)
 
         with gs_iterator.subregion(refined_gs) as ((_, refined_gs_data), rr):
@@ -507,9 +510,7 @@ agg_results.T
 # %%
 # Running as a single pipeline
 # ----------------------------
-# The steps that are shown above, are exactly the steps that are performed in the Mobilise-D pipeline.
-# Hence, we can also use the pre-built pipeline to perform the same steps.
-# This is shown below.
+# Run these steps together with the same algorithms and grouping threshold.
 from mobgap.pipeline import GenericMobilisedPipeline
 
 pipeline = GenericMobilisedPipeline(

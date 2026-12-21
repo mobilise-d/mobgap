@@ -81,6 +81,8 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
 
     The raw tables follow the :ref:`MultiIndex conventions <multi-index-dataframes>`.
     Per-second estimates include the refined gait sequence ID (``r_gs_id``).
+    The table shows the standard algorithms. For custom turn detectors, the inner index of
+    ``raw_turn_list_`` follows the detector's turn list.
 
     .. list-table::
        :header-rows: 1
