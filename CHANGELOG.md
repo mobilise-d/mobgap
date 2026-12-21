@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added IMU integrity checks and customizable recording-level warnings calibrated on TVS free-living data.
 - Use `groupby` in `mobgap.utils.df_operations.apply_aggregations` to calculate summaries and custom operations
   for each group of rows defined by columns or index levels. Pass `expected_groups` to retain empty groups.
   Warnings and exceptions from callbacks identify the operation and group. Custom aggregators can use

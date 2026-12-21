@@ -10,6 +10,7 @@ This is the API Reference for ``mobgap``.
     :maxdepth: 1
 
     data
+    data_quality
     pipeline
     gait_sequences
     initial_contacts
