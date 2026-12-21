@@ -197,9 +197,11 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
         if sampling_rate_hz is None:
             raise ValueError("The sampling rate must be provided if the IntervalDurationCriteria is used.")
         try:
-            samples = intervals[self._END_COL_NAME] - intervals[self._START_COL_NAME]
-            # Promote before division so float32 sample columns give the same duration as integer columns.
-            return samples.astype("Float64") / sampling_rate_hz
+            start, end = intervals[self._START_COL_NAME], intervals[self._END_COL_NAME]
+            # Promote timestamps before subtraction, keeping integer sample differences exact.
+            if pd.api.types.is_float_dtype(start) or pd.api.types.is_float_dtype(end):
+                start, end = start.astype("Float64"), end.astype("Float64")
+            return (end - start).astype("Float64") / float(sampling_rate_hz)
         except KeyError as e:
             raise ValueError(
                 f"Interval does not contain both columns {self._START_COL_NAME} and {self._END_COL_NAME}"

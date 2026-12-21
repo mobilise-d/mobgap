@@ -108,7 +108,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         dim = self.dim
         r = self.r
         num_samples = round(len(data) * self.internal_sampling_rate_hz / sampling_rate_hz)
-        if at_most(len(data) / sampling_rate_hz, self.min_duration_s) or num_samples - dim < 2:
+        if at_most(len(data) / float(sampling_rate_hz), self.min_duration_s) or num_samples - dim < 2:
             self.signal_based_parameters_ = pd.Series(
                 {f"sample_entropy_{col_name}": np.nan for col_name in acc_columns}, dtype=float
             )

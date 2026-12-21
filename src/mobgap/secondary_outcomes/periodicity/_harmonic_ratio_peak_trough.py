@@ -21,7 +21,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
     It retains the spectral peak and trough extraction, amplitude normalization and averaging of coefficients
     across strides. Numerical results can differ because the Python implementation uses the supplied stride
     boundaries directly and handles spectral candidates differently.
-    Frequency limits for the gait band and harmonic windows include values within 1e-9 Hz of each edge.
+    The gait band, harmonic windows and 0.25 Hz trough cutoff include frequencies within 1e-9 Hz of each edge.
 
     Each supplied stride uses its own half-open start/end sample positions relative to the input signal, including
     strides from both feet. No offset subtraction, pairing of starts or endpoint adjustment is performed.
@@ -124,7 +124,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
             stride_pairs.append((start, end))
 
         for col_name in acc_columns:
-            hr_val = self._process_single_accelerometer(data[col_name], stride_pairs, sampling_rate_hz)
+            hr_val = self._process_single_accelerometer(data[col_name], stride_pairs, float(sampling_rate_hz))
             hr_results[f"harmonic_ratio_{col_name}"] = hr_val
 
         self.signal_based_parameters_ = pd.Series(hr_results, dtype=float)

@@ -36,9 +36,11 @@ def within_bounds(
 
     mask = ~np.isnan(values)
     if lower is not None:
+        lower = np.asarray(lower, dtype=float)
         at_lower = np.isclose(data, lower, atol=THRESHOLD_ATOL, rtol=0)
         mask &= (values > lower) | at_lower if inclusive[0] else (values > lower) & ~at_lower
     if upper is not None:
+        upper = np.asarray(upper, dtype=float)
         at_upper = np.isclose(data, upper, atol=THRESHOLD_ATOL, rtol=0)
         mask &= (values < upper) | at_upper if inclusive[1] else (values < upper) & ~at_upper
     return mask

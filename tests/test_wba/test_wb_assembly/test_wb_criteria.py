@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -41,6 +42,17 @@ class BaseTestCriteriaTermination:
 
 
 class TestMaxBreakCriteria(BaseTestCriteriaTermination):
+    def test_float32_gap_and_rate(self):
+        seconds = pd.DataFrame({"start": [0, 3.5], "end": [0.8, 4]}, dtype="float32")
+        samples = pd.DataFrame({"start": [0, 170], "end": [100, 270]})
+        kwargs = {"original_start": 0, "current_start": 0, "current_end": 1}
+        assert MaxBreakCriteria(2.7).check_wb_start_end(seconds, sampling_rate_hz=1, **kwargs) == (None, None, None)
+        assert MaxBreakCriteria(0.7 - 1e-8).check_wb_start_end(samples, sampling_rate_hz=np.float32(100), **kwargs) == (
+            None,
+            0,
+            1,
+        )
+
     def test_roundoff_at_max_break(self):
         strides = pd.DataFrame({"start": [0, 1069], "end": [100, 1169]})
         result = MaxBreakCriteria(30).check_wb_start_end(

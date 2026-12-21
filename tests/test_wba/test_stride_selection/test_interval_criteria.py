@@ -73,6 +73,11 @@ class TestIntervalParameterCriteria:
 
 
 class TestIntervalDurationCriteria:
+    def test_float32_seconds_at_exclusive_minimum(self):
+        intervals = pd.DataFrame({"start": [0.05], "end": [0.25]}, dtype="float32")
+        rule = IntervalDurationCriteria(min_duration_s=0.2)
+        assert rule.check_multiple(intervals, sampling_rate_hz=1).tolist() == [False]
+
     @pytest.mark.parametrize("dtype", ["int64", "float32", "float64"])
     def test_duration_precision(self, dtype):
         intervals = pd.DataFrame({"start": [0, 0], "end": [20, 21]}, dtype=dtype)
