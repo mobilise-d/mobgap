@@ -508,9 +508,9 @@
             "n_overlapping_turns":2,
             "turning_percentage":40.625,
             "stride_duration_s":1.1281481481,
-            "cadence_spm":100.2945436445,
+            "cadence_spm":99.5777166077,
             "stride_length_m":0.8792665863,
-            "walking_speed_mps":0.737568094
+            "walking_speed_mps":0.7313170862
         },
         {
             "level_0":"MS",

@@ -2,6 +2,7 @@ from typing import Literal, Optional, Union
 
 import pandas as pd
 
+from mobgap.utils._thresholds import at_most
 from mobgap.wba._wb_criteria_base import (
     BaseWbCriteria,
 )
@@ -63,8 +64,7 @@ class MaxBreakCriteria(BaseWbCriteria):
     ----------
     max_break_s
         The maximal allowed break between two strides independent of the foot.
-        It will be compared with <=.
-        The unit depends on the unit used in the stride list that is filtered.
+        Gaps within 1e-9 seconds of this limit are allowed.
     remove_last_ic
         Because the last initial contact each foot in a WB, are no real initial contacts (they are not the start of a
         new stride), it might be advisable to remove the last stride from a WB when it was terminated by a break.
@@ -128,9 +128,10 @@ class MaxBreakCriteria(BaseWbCriteria):
         last_stride = stride_list.iloc[current_end - 1]
         current_stride = stride_list.iloc[current_end]
 
-        if (
-            current_stride[self._START_COL_NAME] - last_stride[self._END_COL_NAME]
-        ) / sampling_rate_hz <= self.max_break_s:
+        start, end = current_stride[self._START_COL_NAME], last_stride[self._END_COL_NAME]
+        if pd.api.types.is_float(start) or pd.api.types.is_float(end):
+            start, end = float(start), float(end)
+        if at_most((start - end) / float(sampling_rate_hz), self.max_break_s):
             # No break -> no termination
             return None, None, None
         # Break -> terminate

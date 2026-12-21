@@ -10,6 +10,7 @@ from mobgap.data_transform import ButterworthFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.orientation_estimation.base import BaseOrientationEstimation
 from mobgap.turning.base import BaseTurnDetector, base_turning_docfiller
+from mobgap.utils._thresholds import within_bounds
 from mobgap.utils.conversions import as_samples
 from mobgap.utils.dtypes import get_frame_definition
 from mobgap.utils.intervals import (
@@ -69,10 +70,10 @@ class TdElGohary(BaseTurnDetector):
         The minimum gap in seconds between two turns to be considered separate turns.
         If two turn candidates that turn in the same direction are closer than this, they are merged.
     allowed_turn_duration_s
-        The allowed duration of a turn in seconds.
+        The allowed duration of a turn in seconds, inclusive within 1e-9 seconds of either bound.
         This is evaluated as the final step of the algorithm.
     allowed_turn_angle_deg
-        The allowed turning angle of a turn in degrees.
+        The allowed turning angle in degrees, inclusive within 1e-9 degrees of either bound.
         This is evaluated as the final step of the algorithm.
     orientation_estimation
         An optional instance of an orientation estimation algorithm to transform the IMU signal to the global frame.
@@ -206,7 +207,7 @@ class TdElGohary(BaseTurnDetector):
         # We pre-calculate the yaw-angle here, eventhough we might not need it, if no peaks were detected.
         # This has some performance overhead, but it ensures that the yaw angle is always available as output, which
         # might be helpful for debugging, in particular when no turns were detected unexpectedly.
-        yaw_angle = cumulative_trapezoid(gyr_is, dx=1 / sampling_rate_hz, initial=0)
+        yaw_angle = cumulative_trapezoid(gyr_is.astype(float, copy=False), dx=1 / float(sampling_rate_hz), initial=0)
         self.yaw_angle_ = pd.DataFrame({"angle_deg": yaw_angle}, index=data.index)
 
         # Note: The "abs" part here is missing in the original matlab implementation.
@@ -281,8 +282,8 @@ class TdElGohary(BaseTurnDetector):
         )
 
         # Finally we filter based on the durations and the angles
-        bool_map = turns["duration_s"].between(*self.allowed_turn_duration_s) & turns["angle_deg"].abs().between(
-            *self.allowed_turn_angle_deg
+        bool_map = within_bounds(turns["duration_s"], *self.allowed_turn_duration_s) & within_bounds(
+            turns["angle_deg"].abs(), *self.allowed_turn_angle_deg
         )
         self.turn_list_ = turns.loc[bool_map].copy().pipe(_as_valid_turn_list)
 

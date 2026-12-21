@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from mobgap.consts import GRAV_MS2
+from mobgap.utils._thresholds import within_bounds
 
 
 def get_mobilised_dmo_thresholds() -> pd.DataFrame:
@@ -70,7 +71,7 @@ def apply_thresholds(
     """
     Apply DMO thresholds to input data and return a DataFrame check whether each data point is within the threshold.
 
-    All thresholds are inclusive to the maximum and minimum values.
+    Thresholds include both endpoints within an absolute tolerance of 1e-9 in each metric's units.
     To understand how the ``thresholds`` DataFrame is structured, please refer to the documentation of the function
     :func:`get_mobilised_dmo_thresholds`.
 
@@ -153,17 +154,13 @@ def apply_thresholds(
     ):
         # Compare columns without expanding the thresholds to one row per DMO value.
         column_thresholds = dmo_type_threshold.loc[required_columns]
-        data_flag = dmo_data.ge(column_thresholds["min"], axis="columns") & dmo_data.le(
-            column_thresholds["max"], axis="columns"
-        )
+        data_flag = within_bounds(dmo_data, column_thresholds["min"].to_numpy(), column_thresholds["max"].to_numpy())
     else:
         # Keep stack's dtype coercion and empty-input behavior for other input types.
         data_flag = dmo_data.stack()
         dmo_vals = data_flag.index.get_level_values(-1)
         per_row_thresholds = dmo_type_threshold.loc[dmo_vals]
-        data_flag = data_flag.between(
-            per_row_thresholds["min"].to_numpy(), per_row_thresholds["max"].to_numpy(), inclusive="both"
-        )
+        data_flag = within_bounds(data_flag, per_row_thresholds["min"].to_numpy(), per_row_thresholds["max"].to_numpy())
         data_flag = data_flag.unstack()  # noqa: PD010
 
     data_flag = data_flag.reindex(input_data.index).reindex(input_data.columns, axis=1)

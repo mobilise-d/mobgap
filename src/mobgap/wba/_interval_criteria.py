@@ -5,7 +5,8 @@ from scipy._lib.doccer import inherit_docstring_from
 from tpcp import BaseTpcpObject
 
 from mobgap._docutils import make_filldoc
-from mobgap.wba._utils import compare_with_threshold_multiple
+from mobgap.utils._thresholds import within_bounds
+from mobgap.wba._utils import check_thresholds, compare_with_threshold_multiple
 
 
 class BaseIntervalCriteria(BaseTpcpObject):
@@ -109,6 +110,9 @@ class _IntervalParameterCriteria(BaseIntervalCriteria):
     @inherit_docstring_from(BaseIntervalCriteria)
     def check_multiple(self, intervals: pd.DataFrame, *, sampling_rate_hz: Optional[float] = None) -> pd.Series:
         values = self._get_values(intervals, sampling_rate_hz)
+        if values.name == "stride_length_m":
+            lower, upper = check_thresholds(self.lower_threshold, self.upper_threshold)
+            return within_bounds(values, lower, upper, self.inclusive).fillna(False).astype(bool)
         return compare_with_threshold_multiple(values, self.lower_threshold, self.upper_threshold, self.inclusive)
 
 
@@ -119,7 +123,8 @@ class IntervalParameterCriteria(_IntervalParameterCriteria):
     Parameters
     ----------
     parameter
-        The name of the parameter to check.
+        The name of the parameter to check. For ``stride_length_m``, values within 1e-9 m of a bound
+        count as equal to it.
     %(common_paras)s
 
     """
@@ -154,8 +159,8 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
 
     Note that this is different from the `IntervalParameterCriteria` as it does not check a single parameter but
     calculates the duration from the `start` and `end` values.
-    In many cases, your interval will have an additional `duration` column that has been calculated beforehand.
-    In such cases, you can decide to use the `IntervalParameterCriteria` instead.
+    Durations within 1e-9 seconds of a limit count as equal when applying ``inclusive``.
+    For a precomputed duration column, `IntervalParameterCriteria` compares the stored values exactly.
 
     Parameters
     ----------
@@ -192,7 +197,11 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
         if sampling_rate_hz is None:
             raise ValueError("The sampling rate must be provided if the IntervalDurationCriteria is used.")
         try:
-            return (intervals[self._END_COL_NAME] - intervals[self._START_COL_NAME]) / sampling_rate_hz
+            start, end = intervals[self._START_COL_NAME], intervals[self._END_COL_NAME]
+            # Promote timestamps before subtraction, keeping integer sample differences exact.
+            if pd.api.types.is_float_dtype(start) or pd.api.types.is_float_dtype(end):
+                start, end = start.astype("Float64"), end.astype("Float64")
+            return (end - start).astype("Float64") / float(sampling_rate_hz)
         except KeyError as e:
             raise ValueError(
                 f"Interval does not contain both columns {self._START_COL_NAME} and {self._END_COL_NAME}"
@@ -201,4 +210,5 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
     @inherit_docstring_from(BaseIntervalCriteria)
     def check_multiple(self, intervals: pd.DataFrame, *, sampling_rate_hz: Optional[float] = None) -> pd.Series:
         values = self._get_values(intervals, sampling_rate_hz)
-        return compare_with_threshold_multiple(values, self.min_duration_s, self.max_duration_s, self.inclusive)
+        lower, upper = check_thresholds(self.min_duration_s, self.max_duration_s)
+        return within_bounds(values, lower, upper, self.inclusive).fillna(False).astype(bool)

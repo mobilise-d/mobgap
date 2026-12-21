@@ -15,6 +15,7 @@ from mobgap.data_transform.base import BaseFilter
 from mobgap.gait_sequences.base import BaseGsDetector, _unify_gs_df, base_gsd_docfiller
 from mobgap.orientation_estimation import MadgwickAHRS
 from mobgap.orientation_estimation.base import BaseOrientationEstimation
+from mobgap.utils._thresholds import within_bounds
 from mobgap.utils.array_handling import (
     sliding_window_view,
 )
@@ -64,7 +65,7 @@ _gsd_iluz_docfiller = make_filldoc(
         from lying to standing).
     min_gsd_duration_s
         The minimum duration of a gait sequence in seconds.
-        This is applied after the gait sequences are detected.
+        Detected sequences within 1e-9 seconds of this limit meet the minimum.
     use_original_peak_detection
         If True, the original peak detection algorithm is used.
         It uses zero crossings to identify peaks and further interpolate the existence of peaks, when none are found
@@ -411,7 +412,8 @@ class GsdIluz(BaseGsDetector):
 
         gs_list = pd.DataFrame(gs_list, columns=["start", "end"]).clip(0, len(data))
 
-        gs_list = gs_list[(gs_list["end"] - gs_list["start"]) / sampling_rate_hz >= self.min_gsd_duration_s]
+        duration_s = (gs_list["end"] - gs_list["start"]) / sampling_rate_hz
+        gs_list = gs_list[within_bounds(duration_s, self.min_gsd_duration_s, None)]
 
         return _unify_gs_df(gs_list.reset_index(drop=True).copy())
 

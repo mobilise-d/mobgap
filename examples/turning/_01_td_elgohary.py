@@ -44,9 +44,14 @@ sampling_rate_hz = single_test.sampling_rate_hz
 # %%
 # Note, that the reference turns don't use the 45 deg lower cutoff for turns by default.
 # Hence, we apply this here for consistency.
-ref_turns = single_test.reference_parameters_.turn_parameters.query(
-    "angle_deg.abs() >= 45"
-)
+# Treat angles within 1e-9 degrees of the cutoff as equal to it, as in the detector.
+import numpy as np
+
+ref_turns = single_test.reference_parameters_.turn_parameters
+angles = ref_turns["angle_deg"].abs()
+ref_turns = ref_turns[
+    (angles >= 45) | np.isclose(angles, 45, atol=1e-9, rtol=0)
+]
 
 # %%
 # Applying the algorithm

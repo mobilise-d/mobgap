@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
+  This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
+  stride and turn durations, walking bout breaks and duration bins. For example, a 15 cm stride at the
+  default exclusive minimum is excluded and a 45° turn at the inclusive minimum is retained.
+  Use the previous release to reproduce earlier decisions for borderline values. (https://github.com/mobilise-d/mobgap/pull/318)
+
 - Per-second gait parameter tables (`cadence_per_sec_`, `stride_length_per_sec_`, `step_length_per_sec_`,
   `walking_speed_per_sec_`, `raw_per_sec_parameters_`, and `GsIterator` per-second results) are now indexed by
   zero-based integer `sec_id` instead of rounded `sec_center_samples`, and include exact floating-point half-open
@@ -92,7 +98,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
   Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
-  by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
+  by recording and bout duration. `SampleEntropy` treats durations within 1e-9 seconds of its exclusive
+  minimum as equal. `HarmonicRatioPeakTrough` includes frequencies within 1e-9 Hz of each window edge.
+  (https://github.com/mobilise-d/mobgap/pull/277, https://github.com/mobilise-d/mobgap/pull/318)
 
 - Nest `GsIterator.iterate_subregions()` and `subregion()` at multiple levels. DataFrame aggregation
   keeps each ancestor ID and adds all parent offsets to recording-relative sample positions.
@@ -196,14 +204,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
-  walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
-  results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
+  walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks.
+  Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
   (https://github.com/mobilise-d/mobgap/pull/273)
 - **Breaking:** The default Hampel smoothing in `CadFromIc`, `CadFromIcDetector`, and `SlZijlstra` now preserves
   deviations of up to 0.075 s in step time and 0.05 m in step length (0.10 m in reported stride length), respectively.
+  Positive deviation floors include an absolute tolerance of 1e-9 in the input units.
   This can change cadence and stride-length results. To reproduce the previous behavior, pass
   `step_time_smoothing=HampelFilter(2, 3.0)` or `step_length_smoothing=HampelFilter(2, 3.0)` to the corresponding
-  algorithm. Direct uses of `HampelFilter` retain the old default. (https://github.com/mobilise-d/mobgap/issues/101)
+  algorithm. Direct uses of `HampelFilter` retain the old default. (https://github.com/mobilise-d/mobgap/issues/101, https://github.com/mobilise-d/mobgap/pull/318)
 - **Breaking:** mobgap now requires Python 3.11 or newer. Users on Python 3.9 or 3.10 must upgrade Python before
   installing this release.
 - **Breaking:** mobgap now requires pandas 3.0 or newer. Users with pandas 2.x pinned must upgrade pandas before

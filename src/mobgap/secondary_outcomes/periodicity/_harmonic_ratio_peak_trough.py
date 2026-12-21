@@ -10,6 +10,7 @@ from scipy.fft import fft
 from scipy.signal import argrelextrema
 
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
+from mobgap.utils._thresholds import within_bounds
 
 
 @base_secondary_outcome_docfiller
@@ -20,6 +21,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
     It retains the spectral peak and trough extraction, amplitude normalization and averaging of coefficients
     across strides. Numerical results can differ because the Python implementation uses the supplied stride
     boundaries directly and handles spectral candidates differently.
+    The gait band, harmonic windows and 0.25 Hz trough cutoff include frequencies within 1e-9 Hz of each edge.
 
     Each supplied stride uses its own half-open start/end sample positions relative to the input signal, including
     strides from both feet. No offset subtraction, pairing of starts or endpoint adjustment is performed.
@@ -122,7 +124,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
             stride_pairs.append((start, end))
 
         for col_name in acc_columns:
-            hr_val = self._process_single_accelerometer(data[col_name], stride_pairs, sampling_rate_hz)
+            hr_val = self._process_single_accelerometer(data[col_name], stride_pairs, float(sampling_rate_hz))
             hr_results[f"harmonic_ratio_{col_name}"] = hr_val
 
         self.signal_based_parameters_ = pd.Series(hr_results, dtype=float)
@@ -186,7 +188,7 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
             return None, None
         max_freqs = fft_freqs[max_idx]
         max_amps = fft_vals[max_idx]
-        band_mask = (max_freqs >= gait_band[0]) & (max_freqs <= gait_band[1])
+        band_mask = within_bounds(max_freqs, *gait_band)
         if not np.any(band_mask):
             return None, None
         fundamental_idx = max_idx[band_mask][np.argmax(max_amps[band_mask])]
@@ -206,20 +208,18 @@ class HarmonicRatioPeakTrough(BaseSecondaryOutcomeCalculator):
         in_phase = np.arange(2, 19, 2) if is_ml else np.arange(3, 20, 2)
         max_idx = argrelextrema(fft_vals, np.greater)[0]
         if max_idx.size:
-            for h in in_phase:
-                f = harmonics[h]
-                mask = np.abs(fft_freqs[max_idx] - f) <= f1
+            distances = np.abs(fft_freqs[max_idx] - harmonics[in_phase, None])
+            for h, mask in zip(in_phase, within_bounds(distances, None, f1), strict=True):
                 if np.any(mask):
                     stride_harmonics[h] = fft_vals[max_idx[mask]].max()
 
         # out phase harmonics (local minima)
         out_phase = np.arange(1, 20, 2) if is_ml else np.arange(0, 19, 2)
         min_idx = argrelextrema(fft_vals, np.less)[0]
-        min_idx = min_idx[fft_freqs[min_idx] >= 0.25]  # ignore very low frequencies
+        min_idx = min_idx[within_bounds(fft_freqs[min_idx], 0.25, None)]  # ignore very low frequencies
         if min_idx.size:
-            for h in out_phase:
-                f = harmonics[h]
-                mask = np.abs(fft_freqs[min_idx] - f) <= f1
+            distances = np.abs(fft_freqs[min_idx] - harmonics[out_phase, None])
+            for h, mask in zip(out_phase, within_bounds(distances, None, f1), strict=True):
                 if np.any(mask):
                     stride_harmonics[h] = fft_vals[min_idx[mask]].min()
         return stride_harmonics
