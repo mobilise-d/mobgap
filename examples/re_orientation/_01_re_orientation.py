@@ -121,11 +121,10 @@ example_data = LabExampleDataset(
 # the identity orientation is often much more common than any single mounting
 # error. Ignoring the ``is_up`` front-back flip reduces the risk of falsely
 # rotating a correctly mounted sensor.
-# In the TVS analysis of individual reference bouts, the break-even point between
-# ``full`` and ``trust_gravity`` is around 33% total misorientation prevalence,
-# or around 7.5% prevalence for the specific ``is_up`` front-back flip that
-# ``trust_gravity`` intentionally ignores. These estimates have not been
-# verified for groups of gait sequences.
+# See the :ref:`grouped TVS analysis <reorientation_val_results>` for the
+# break-even prevalence at which the two modes have equal accuracy. Choose
+# the setting closest to your data and check the assumed mix of mounting
+# errors before using that estimate.
 #
 # The decision tree below summarizes those three choices: known mounting,
 # recording-level errors, and mid-recording orientation changes.
