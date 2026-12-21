@@ -137,12 +137,10 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         Fraction of each micro window that overlaps the next, in ``[0.0, 1.0)`` (default: 0.5).
     macro_nonwear_thresh : float
         Minimum fraction of non-wear micro windows for a macro window to count as non-wear (default: 0.4).
-    gyr_ml_centroid_thresh_hz : float
-        Upper threshold in Hz for the ML gyroscope spectral centroid; micro windows strictly below this value pass
-        the ML criterion (default: 16.0).
-    gyr_is_centroid_thresh_hz : float
-        Upper threshold in Hz for the IS gyroscope spectral centroid; micro windows strictly below this value pass
-        the IS criterion (default: 18.0).
+    gyr_centroid_thresh_hz : float
+        Upper threshold in Hz shared by both the ML and IS gyroscope spectral centroids; micro windows strictly below
+        this value pass the corresponding gyroscope criterion (default: 17.0). Using a shared threshold makes the
+        detector invariant across all eight flat lower-back mounting flips.
     acc_pa_std_thresh_ms2 : float
         Lower threshold in m/s² for PA acceleration sample standard deviation; micro windows strictly above this
         value pass the PA criterion (default: 0.17).
@@ -183,7 +181,7 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
     -----
     The default parameters were tuned on the SUSTAIN lower-back wear-time dataset, so they may need to be adjusted
     for other sensor hardware, placements, sampling rates, or populations. The 50 Hz minimum gives a 25 Hz Nyquist
-    frequency, above both default gyroscope centroid thresholds (16 Hz and 18 Hz). This is only a technical minimum,
+    frequency, above the default 17 Hz gyroscope centroid threshold. This is only a technical minimum,
     not a validation of performance at 50 Hz; validate or re-tune the thresholds when using a different sampling rate.
 
     **Algorithm Workflow**
@@ -238,8 +236,7 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         micro_win_size_s: float = 5,
         micro_win_overlap: float = 0.5,
         macro_nonwear_thresh: float = 0.4,
-        gyr_ml_centroid_thresh_hz: float = 16.0,
-        gyr_is_centroid_thresh_hz: float = 18.0,
+        gyr_centroid_thresh_hz: float = 17.0,
         acc_pa_std_thresh_ms2: float = 0.17,
         voting_mode: bool = True,
         min_features_required: int = 2,
@@ -253,8 +250,7 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         self.micro_win_size_s = micro_win_size_s
         self.micro_win_overlap = micro_win_overlap
         self.macro_nonwear_thresh = macro_nonwear_thresh
-        self.gyr_ml_centroid_thresh_hz = gyr_ml_centroid_thresh_hz
-        self.gyr_is_centroid_thresh_hz = gyr_is_centroid_thresh_hz
+        self.gyr_centroid_thresh_hz = gyr_centroid_thresh_hz
         self.acc_pa_std_thresh_ms2 = acc_pa_std_thresh_ms2
         self.voting_mode = voting_mode
         self.min_features_required = min_features_required
@@ -300,8 +296,8 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
             - 'macro': DataFrame with per-macro-window statistics
             - 'sample_votes': DataFrame with per-sample vote distributions, if ``store_sample_votes=True``
         """
-        # The 18 Hz gyro centroid threshold needs a Nyquist frequency above 18 Hz. Use 50 Hz as a practical floor
-        # so both default gyro thresholds remain within the measured frequency range.
+        # The 17 Hz gyro centroid threshold needs a Nyquist frequency above 17 Hz. Use 50 Hz as a practical floor
+        # so the default gyro threshold remains well within the measured frequency range.
         if sampling_rate_hz < _MIN_SAMPLING_RATE_HZ:
             raise ValueError(f"WtdMegaritisSignal requires a sampling rate of at least {_MIN_SAMPLING_RATE_HZ:g} Hz.")
 
@@ -533,8 +529,8 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         gyr_ml_centroid: np.ndarray,
         gyr_is_centroid: np.ndarray,
     ) -> np.ndarray:
-        gyr_ml_wear = gyr_ml_centroid < self.gyr_ml_centroid_thresh_hz
-        gyr_is_wear = gyr_is_centroid < self.gyr_is_centroid_thresh_hz
+        gyr_ml_wear = gyr_ml_centroid < self.gyr_centroid_thresh_hz
+        gyr_is_wear = gyr_is_centroid < self.gyr_centroid_thresh_hz
         acc_pa_wear = acc_pa_std > self.acc_pa_std_thresh_ms2
 
         if self.voting_mode:

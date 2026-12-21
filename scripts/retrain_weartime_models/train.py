@@ -28,6 +28,10 @@ ARTIFACTS = {
         PROJECT_ROOT / "src/mobgap/weartime/xgboost/_models",
         "xgboost_sustain_weartime",
     ),
+    "WtdMegaritisXGBoostOrientationInvariant": (
+        PROJECT_ROOT / "src/mobgap/weartime/xgboost/_models",
+        "xgboost_sustain_weartime_orientation_invariant",
+    ),
     "WtdMegaritisCNN": (
         PROJECT_ROOT / "src/mobgap/weartime/cnn/_models",
         "cnn_sustain_weartime",
@@ -78,7 +82,25 @@ def main() -> None:
         "WtdMegaritisXGBoost": WearTimeOptunaSearch(
             WtdMegaritisXGBoostTrainer(
                 algo=WtdMegaritisXGBoost(
-                    memory=Memory(cache_dir, compress=3, verbose=0),
+                    **{
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_oriented,
+                        "memory": Memory(cache_dir, compress=3, verbose=0),
+                    }
+                ),
+                n_jobs=1,
+            ),
+            **{
+                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_oriented,
+                "n_jobs": n_jobs,
+            },
+        ),
+        "WtdMegaritisXGBoostOrientationInvariant": WearTimeOptunaSearch(
+            WtdMegaritisXGBoostTrainer(
+                algo=WtdMegaritisXGBoost(
+                    **{
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
+                        "memory": Memory(cache_dir, compress=3, verbose=0),
+                    }
                 ),
                 n_jobs=1,
             ),

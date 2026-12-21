@@ -96,7 +96,14 @@ gs_groups
 # falls within one group. We can then extract a single continuous signal
 # with consistent body axes for secondary outcomes.
 # See :ref:`Reorientation Method DM <reorientation_method_dm>` for guidance
-# on when to enable correction and how to choose the mode.
+# on when to enable correction and how to choose the mode. Note that this
+# correction only applies within gait sequence groups: if you combine the
+# pipeline with wear-time detection on sensor-frame data (``use_reorientation=True``),
+# use an orientation-invariant detector such as the default
+# :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost` (``sustain_weartime``)
+# or :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector`; body-frame-only
+# wear-time detectors cannot handle misoriented data and are not compatible
+# with automatic reorientation active in the pipeline.
 first_group = gs_groups.iloc[0]
 group_data = imu_data.iloc[first_group.start : first_group.end]
 if reorientation is not None:

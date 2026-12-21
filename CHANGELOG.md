@@ -15,21 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     when mounting orientation is unknown or unverified. Multi-sensor `data` remains in the raw sensor frame.
   - Base dataset classes (`BaseGaitDataset`, `BaseGaitDatasetWithReference`, `BaseGenericMobilisedDataset`,
     `BaseAX6Dataset`, `BaseTVSDataset`) do not define an alignment parameter.
-  - Fixed-study loaders (`LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`,
-    `SustainWearTimeDataset`) always return body-frame `data_ss` without an alignment parameter, while `data` remains
-    in the raw sensor frame.
+  - Fixed-study loaders (`LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`) always
+    return body-frame `data_ss` without an alignment parameter, while `data` remains in the raw sensor frame.
   - Generic/wrapper loaders expose `assume_single_sensor_aligned_to_body_frame` for `data_ss`:
     `GenericMobilisedDataset` defaults to `True`, while `AX6Dataset`, `GaitDatasetFromData`, and `MisorientedDataset`
     default to `False`.
   - Removed silent `to_body_frame` conversions and `convert_to_body_frame` parameters from `GenericMobilisedPipeline`,
-    `WtdEmulationPipeline`, `WtdMegaritisXGBoostTrainer`, `WtdMegaritisCNNTrainer`, `GsdEmulationPipeline`,
-    `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and `LrcEmulationPipeline`.
+    `GsdEmulationPipeline`, `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and
+    `LrcEmulationPipeline`.
   - `GenericMobilisedPipeline` now raises a `ValueError` if `per_gs_reorientation=None` receives sensor-frame
     `data_ss`, or if `per_gs_reorientation` is enabled on body-frame `data_ss`.
   - `ReorientationMethodDM.detect_correct` now requires sensor-frame input and raises if passed body-frame data.
-  - All `BaseWeartimeDetector` implementations now declare and enforce `requires_body_frame` (default `True` on
-    `WtdMegaritisSignal`, `WtdMegaritisXGBoost`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on
-    `AssumeAlwaysWornWearTimeDetector`).
 
 - Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
   This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
@@ -171,17 +167,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reorientation in the healthy pipeline. With `ReorientationMethodDM`, sensor `z` must align with PA.
   (https://github.com/mobilise-d/mobgap/issues/238, https://github.com/mobilise-d/mobgap/pull/251)
   (https://github.com/mobilise-d/mobgap/pull/312)
-- Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
-  `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
-  `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
-  wear-time scoring and evaluation helpers (`wtd_score`).
-  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
-- Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
-  for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
-  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+- Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector` (with
+  `requires_body_frame` coordinate-frame enforcement), `AssumeAlwaysWornWearTimeDetector` for recordings with known
+  continuous wear, the signal-based `WtdMegaritisSignal` detector, machine-learning detectors, trainers, and Optuna
+  hyperparameter search (`WearTimeOptunaSearch`) for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`,
+  `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM (`mobgap.weartime.cnn`: `WtdMegaritisCNN`,
+  `WtdMegaritisCNNTrainer`) with packaged pretrained SUSTAIN models, `WtdEmulationPipeline`,
+  `SustainWearTimeDataset`, wear-time scoring and evaluation helpers (`wtd_score`), and orientation-dependency
+  validation across simulated lower-back mounting flips.
+  Compared to the Megaritis et al. (2026) publication that the algorithms originate from, MobGap includes two
+  orientation-independent adaptations: `WtdMegaritisXGBoost` defaults to a 74-feature SO(3) orientation-invariant
+  model (`PredefinedParameters.sustain_weartime` / `empty_xgboost`, `requires_body_frame=False`, alongside the
+  publication's 79-feature body-frame variant under `sustain_weartime_oriented` / `empty_oriented` and
+  `is_orientation_invariant` / `orientation_dependent_features` inspection), and `WtdMegaritisSignal` uses a single
+  shared gyroscope spectral-centroid threshold (`gyr_centroid_thresh_hz`) so it is invariant across flat lower-back
+  mounting flips.
   Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
   Keras; Python 3.11–3.12) extras.
-  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
+  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/259,
+  https://github.com/mobilise-d/mobgap/pull/273, https://github.com/mobilise-d/mobgap/pull/284,
+  https://github.com/mobilise-d/mobgap/pull/305)
 - Direct loading and splitting of raw AX6 files using our custom loader library
   (https://github.com/mobilise-d/cwa_reader_rs). Load AX6 files fully or by interval (for example, per day or test
   segment) without processing the full file. This is orders of magnitude faster than converting and resampling files

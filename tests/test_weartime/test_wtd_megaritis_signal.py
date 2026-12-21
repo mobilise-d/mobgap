@@ -8,6 +8,8 @@ from tpcp.testing import TestAlgorithmMixin
 
 from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS, GRAV_MS2, SF_SENSOR_COLS
 from mobgap.data import LabExampleDataset
+from mobgap.re_orientation.pipeline import REORIENTATION_ROTATIONS
+from mobgap.utils.rotations import flip_dataset
 from mobgap.weartime import WtdMegaritisSignal
 
 
@@ -319,3 +321,40 @@ class TestWtdMegaritisSignal:
         sensor_df = pd.DataFrame(np.zeros((1000, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS)
         with pytest.raises(ValueError, match="body-frame"):
             detector.detect(sensor_df, sampling_rate_hz=100.0)
+
+    def test_flat_lower_back_flips_produce_identical_predictions(self):
+        data = _semi_simulated_wear_nonwear_data()
+        detector = WtdMegaritisSignal(
+            macro_win_size_min=1, macro_win_step_min=0.25, micro_win_size_s=5, waking_hours=(time(0), time(0, 1))
+        )
+        baseline = detector.clone().detect(data, sampling_rate_hz=100.0)
+        for label, rot in REORIENTATION_ROTATIONS.items():
+            rotated = flip_dataset(data, rot)
+            out = detector.clone().detect(rotated, sampling_rate_hz=100.0)
+            assert_frame_equal(out.weartime_list_, baseline.weartime_list_, obj=label)
+            assert_frame_equal(out.diagnostics_["macro"], baseline.diagnostics_["macro"], obj=label)
+
+    def test_shared_gyro_centroid_threshold_is_symmetric_between_16_and_18_hz(self):
+        # Active acc_pa (std > threshold -> wear vote) with gyro spectral centroids at 16.5 Hz (ml) and 20.0 Hz (is).
+        # Under the old asymmetric 16 / 18 Hz thresholds, original orientation had 2/3 non-wear votes (16.5 > 16 and
+        # 20 > 18) while a +-90 deg flip swapping ml and is had only 1/3 (20 > 16, 16.5 < 18 -> wear). Under the
+        # shared 17.0 Hz threshold, all eight flat flips classify identically as wear.
+        fs = 100.0
+        n = int(60 * fs)
+        t = np.arange(n) / fs
+        data = pd.DataFrame(np.zeros((n, len(BF_SENSOR_COLS))), columns=BF_SENSOR_COLS)
+        data["acc_is"] = GRAV_MS2
+        data["acc_pa"] = 0.5 * np.sin(2 * np.pi * 1.5 * t)
+        data["gyr_ml"] = 2.0 * np.sin(2 * np.pi * 16.5 * t)
+        data["gyr_is"] = 2.0 * np.sin(2 * np.pi * 20.0 * t)
+
+        detector = WtdMegaritisSignal(
+            macro_win_size_min=1, macro_win_step_min=0.25, micro_win_size_s=5, waking_hours=(time(0), time(0, 1))
+        )
+        baseline = detector.clone().detect(data, sampling_rate_hz=fs)
+        assert baseline.total_weartime_samples_ == n
+        for label, rot in REORIENTATION_ROTATIONS.items():
+            rotated = flip_dataset(data, rot)
+            out = detector.clone().detect(rotated, sampling_rate_hz=fs)
+            assert_frame_equal(out.weartime_list_, baseline.weartime_list_, obj=label)
+            assert_frame_equal(out.diagnostics_["macro"], baseline.diagnostics_["macro"], obj=label)

@@ -5,22 +5,22 @@ Performance of the wear-time detection algorithms on the SUSTAIN dataset
 ========================================================================
 
 How closely do the detectors estimate daily wear time, and can they tell
-wear from non-wear when the sensor moves? We compare five setups on SUSTAIN.
+wear from non-wear when the sensor moves? We compare six setups on SUSTAIN.
 The human recordings cover 54 days from 14 participants. We also evaluate
 six held-out recordings in which the sensor moved while nobody wore it.
 We include only days with at least eight hours of data.
 
-On these recordings, XGBoost and the two neural networks have smaller mean
-absolute daily errors than either Signal setup. Tuning Signal's thresholds
-reduces its average overestimate, but large errors in opposite directions
-can cancel out. For example, both Signal setups come within five minutes of
-the reference on 13 of 54 days, compared with 42 days for each neural
-network and 44 for XGBoost.
+On these recordings, both XGBoost variants and the two neural networks have
+smaller mean absolute daily errors than either Signal setup. Tuning Signal's
+thresholds reduces its average overestimate, but large errors in opposite
+directions can cancel out. For example, Signal comes within five minutes of
+the reference on 13–14 of 54 days, compared with 42 days for each neural
+network and 44 for both XGBoost setups.
 
 .. warning::
     Treat these results as an exploratory comparison. Each participant was
-    held out in turn, but all five detectors were developed on SUSTAIN.
-    Signal's default thresholds and rules, the XGBoost feature set and the
+    held out in turn, but all six detectors were developed on SUSTAIN.
+    Signal's default thresholds and rules, the XGBoost feature sets and the
     neural networks' hyperparameters were selected using the full cohort.
     This overlap can make performance look better than it would on new data.
     Check performance on independent recordings that match the intended
@@ -38,14 +38,18 @@ See :ref:`wtd_val_gen_no_exc` for the evaluation protocol and result generation.
 # Compared detectors
 # ------------------
 # **Signal** uses the defaults of ``WtdMegaritisSignal``. **Signal (tuned)**
-# optimizes its thresholds on each training fold. **XGBoost** tunes and
-# retrains ``WtdMegaritisXGBoost`` on that fold. **CNN** and **CNN-LSTM**
-# retrain the weights of ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM``
-# with fixed hyperparameters.
+# optimizes its thresholds on each training fold. **XGBoost** and **XGBoost
+# (invariant)** tune and retrain ``WtdMegaritisXGBoost`` on that fold using
+# the 79-feature oriented set and the 74-feature SO(3) orientation-invariant
+# set, respectively. **CNN** and **CNN-LSTM** retrain the weights of
+# ``WtdMegaritisCNN`` and ``WtdMegaritisCNNLSTM`` with fixed hyperparameters.
 algorithms = {
     "Signal": "WtdMegaritisSignal__default",
     "Signal (tuned)": "WtdMegaritisSignal__threshold_optimized",
     "XGBoost": "WtdMegaritisXGBoost__optimized_and_retrained",
+    "XGBoost\n(invariant)": (
+        "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained"
+    ),
     "CNN": "WtdMegaritisCNN__retrained",
     "CNN-LSTM": "WtdMegaritisCNNLSTM__retrained",
 }
