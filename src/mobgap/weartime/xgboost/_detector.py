@@ -21,8 +21,9 @@ from tpcp.misc import classproperty, set_defaults
 from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
-from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
-from mobgap.utils.dtypes import get_frame_definition
+from mobgap.consts import BF_SENSOR_COLS
+from mobgap.utils.conversions import to_body_frame
+from mobgap.utils.dtypes import assert_is_sensor_data, get_frame_definition
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
     BaseWeartimeDetector,
@@ -88,15 +89,11 @@ def _extract_recording_feature_batches(
     if len(window_start_end_) == 0:
         return []
     if requires_body_frame:
-        # Named features use anatomical axes, independently of the configured input order.
-        sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
+        assert_is_sensor_data(data, frame="body")
+        sensor_frame = data.loc[:, BF_SENSOR_COLS]
     else:
-        frame = get_frame_definition(data, ["sensor", "body"])
-        if frame == "sensor":
-            # SO(3)-invariant features depend only on 3D vector geometry, not axis labels.
-            sensor_frame = data.loc[:, SF_SENSOR_COLS]
-        else:
-            sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
+        frame = get_frame_definition(data, ["body", "sensor"])
+        sensor_frame = to_body_frame(data) if frame == "sensor" else data.loc[:, BF_SENSOR_COLS]
     sensor_data = _sensor_values(sensor_frame)
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
