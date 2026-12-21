@@ -350,7 +350,7 @@ def _burst_count(values: np.ndarray) -> np.ndarray:
 
 
 # Reduced 79-feature set covering 90% cumulative SHAP importance from the original 230 Megaritis features.
-# Default feature selection for `WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime`.
+# Feature selection for `WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_oriented` and `empty_oriented`.
 REDUCED_FEATURE_SET = (
     "acc_pa_std",
     "gyr_ml_spectral_centroid",

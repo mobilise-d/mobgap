@@ -60,6 +60,7 @@ class _FeatureExtractionKwargs(TypedDict):
     window_chunk_size: int
     sensor_cols: tuple[str, ...]
     feature_names: tuple[str, ...]
+    requires_body_frame: bool
 
 
 def _validate_sensor_cols(sensor_cols: Sequence[str]) -> None:
@@ -79,19 +80,23 @@ def _extract_recording_feature_batches(
     window_chunk_size: int,
     sensor_cols: tuple[str, ...],
     feature_names: tuple[str, ...],
+    requires_body_frame: bool = True,
 ) -> list[np.ndarray]:
     """Keep the recording in its native dtype and return float32 feature batches for XGBoost."""
     _validate_sensor_cols(sensor_cols)
     window_start_end_ = window_start_end(len(data), window_samples, step_samples)
     if len(window_start_end_) == 0:
         return []
-    frame = get_frame_definition(data, ["sensor", "body"])
-    if frame == "sensor":
-        # SO(3)-invariant features depend only on 3D vector geometry, not axis labels.
-        sensor_frame = data.loc[:, SF_SENSOR_COLS]
-    else:
+    if requires_body_frame:
         # Named features use anatomical axes, independently of the configured input order.
         sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
+    else:
+        frame = get_frame_definition(data, ["sensor", "body"])
+        if frame == "sensor":
+            # SO(3)-invariant features depend only on 3D vector geometry, not axis labels.
+            sensor_frame = data.loc[:, SF_SENSOR_COLS]
+        else:
+            sensor_frame = data.loc[:, sorted(sensor_cols, key=BF_SENSOR_COLS.index)]
     sensor_data = _sensor_values(sensor_frame)
 
     def extract_batch(batch_start_end: np.ndarray) -> np.ndarray:
@@ -433,6 +438,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
             "window_chunk_size": self.window_chunk_size,
             "sensor_cols": self.model_config.sensor_cols,
             "feature_names": tuple(feature_names),
+            "requires_body_frame": self.requires_body_frame,
         }
         return _recording_feature_batches(
             data, memory=self.memory, feature_kwargs=feature_kwargs, n_jobs=self.n_jobs_features

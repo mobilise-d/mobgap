@@ -647,3 +647,98 @@ def test_oriented_xgboost_trainer_rejects_sensor_frame_dataset() -> None:
 
     with pytest.raises(AssertionError, match="body frame"):
         trainer.self_optimize(dataset)
+
+
+def test_oriented_extractor_and_trainer_use_body_frame_when_both_frames_present() -> None:
+    """When both sensor and body columns exist, oriented extraction and training must read body columns."""
+    from mobgap.data import GaitDatasetFromData
+    from mobgap.weartime.xgboost import WtdMegaritisXGBoostTrainer
+
+    class _WearDataset(GaitDatasetFromData):
+        @property
+        def reference_weartime_(self) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "start": [0],
+                    "end": [len(self.data_ss) // 2],
+                    "label": pd.Categorical(["wear"], categories=["wear", "uncertain"]),
+                }
+            )
+
+    n = 1200
+    mixed_df = pd.DataFrame(
+        {
+            **{col: np.full(n, 23.0) for col in SF_SENSOR_COLS},
+            **{col: np.full(n, 1.0) for col in BF_SENSOR_COLS},
+        }
+    )
+    oriented = WtdMegaritisXGBoost(
+        model_config=WearTimeModelConfig(100.0, 5.0, feature_names=("acc_is_mean", "gyr_ml_mean")),
+        overlap=0.0,
+    )
+    feats = oriented.extract_features(mixed_df, sampling_rate_hz=100.0)
+    assert_allclose(feats["acc_is_mean"].to_numpy(), 1.0)
+    assert_allclose(feats["gyr_ml_mean"].to_numpy(), 1.0)
+
+    seen_means: list[np.ndarray] = []
+
+    class _RecordingClassifier(BaseEstimator):
+        def fit(self, features: pd.DataFrame, _labels: np.ndarray) -> _RecordingClassifier:
+            seen_means.append(features["acc_is_mean"].to_numpy())
+            self.classes_ = np.array([0, 1])
+            self.is_fitted_ = True
+            return self
+
+        def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
+            return np.tile([0.5, 0.5], (len(features), 1))
+
+    dataset = _WearDataset({"p1": {"LowerBack": mixed_df}}, 100.0)
+    trainer = WtdMegaritisXGBoostTrainer(
+        algo=oriented.clone().set_params(clf=_RecordingClassifier()),
+        training_overlap=0.0,
+    )
+    trainer.self_optimize(dataset)
+    assert seen_means
+    assert_allclose(seen_means[0], 1.0)
+
+
+def test_trainer_rejects_contradictory_requires_body_frame_config() -> None:
+    """self_optimize fails fast when requires_body_frame=False is paired with oriented features."""
+    from mobgap.data import GaitDatasetFromData
+    from mobgap.weartime.xgboost import WtdMegaritisXGBoostTrainer
+
+    class _WearDataset(GaitDatasetFromData):
+        @property
+        def reference_weartime_(self) -> pd.DataFrame:
+            return pd.DataFrame(
+                {
+                    "start": [0],
+                    "end": [len(self.data_ss)],
+                    "label": pd.Categorical(["wear"], categories=["wear", "uncertain"]),
+                }
+            )
+
+    sensor_df = pd.DataFrame(np.zeros((600, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS)
+    dataset = _WearDataset({"p1": {"LowerBack": sensor_df}}, 100.0)
+    bad_algo = WtdMegaritisXGBoost(
+        model_config=WearTimeModelConfig(feature_names=("acc_pa_mean",), requires_body_frame=False)
+    )
+    trainer = WtdMegaritisXGBoostTrainer(algo=bad_algo)
+
+    with pytest.raises(ValueError, match="requires_body_frame=False"):
+        trainer.self_optimize(dataset)
+
+
+def test_trainer_predefined_parameters_pair_matching_detectors() -> None:
+    """Trainer presets always pair the matching untrained detector architecture."""
+    from mobgap.weartime.xgboost import WtdMegaritisXGBoostTrainer
+
+    for name in ("empty_xgboost", "sustain_weartime"):
+        trainer = WtdMegaritisXGBoostTrainer(**getattr(WtdMegaritisXGBoostTrainer.PredefinedParameters, name))
+        assert trainer.algo.is_orientation_invariant is True
+        assert trainer.algo.requires_body_frame is False
+
+    for name in ("empty_oriented", "sustain_weartime_oriented"):
+        trainer = WtdMegaritisXGBoostTrainer(**getattr(WtdMegaritisXGBoostTrainer.PredefinedParameters, name))
+        assert trainer.algo.is_orientation_invariant is False
+        assert trainer.algo.requires_body_frame is True

@@ -179,27 +179,33 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
 
         @classproperty
         def sustain_weartime(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings for the default orientation-invariant SUSTAIN model without loading weights."""
+            """Load the untrained orientation-invariant detector and fitting settings for SUSTAIN."""
             with (
                 files("mobgap.weartime.xgboost._models")
                 .joinpath("xgboost_sustain_weartime_orientation_invariant_training_params.json")
                 .open() as file
             ):
-                return MappingProxyType(json.load(file))
+                return MappingProxyType(
+                    {
+                        "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost),
+                        **json.load(file),
+                    }
+                )
 
         @classproperty
         def sustain_weartime_oriented(cls) -> MappingProxyType[str, Any]:  # noqa: N805
-            """Load fitting settings for the oriented 79-feature SUSTAIN model without loading weights.
-
-            Combine with ``PredefinedParameters.empty_oriented`` to configure the untrained oriented detector
-            alongside these fitting settings.
-            """
+            """Load the untrained oriented 79-feature detector and fitting settings for SUSTAIN."""
             with (
                 files("mobgap.weartime.xgboost._models")
                 .joinpath("xgboost_sustain_weartime_training_params.json")
                 .open() as file
             ):
-                return MappingProxyType(json.load(file))
+                return MappingProxyType(
+                    {
+                        "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_oriented),
+                        **json.load(file),
+                    }
+                )
 
     class HyperparameterSearchPresets:
         """SUSTAIN-specific inner search settings; sampling and CV belong to the search layer."""
@@ -311,6 +317,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         sampling_rate_hz = _single_sampling_rate_hz(dataset)
         algo = self.algo.clone()
         _validate_sensor_cols(algo.model_config.sensor_cols)
+        requires_body_frame = algo.requires_body_frame
         if algo.model_config.sampling_rate_hz is not None:
             algo.model_config.validate_sampling_rate(sampling_rate_hz)
         config = replace(algo.model_config, sampling_rate_hz=sampling_rate_hz)
@@ -330,6 +337,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
             window_chunk_size=self.algo.window_chunk_size,
             sensor_cols=config.sensor_cols,
             feature_names=config.feature_names,
+            requires_body_frame=requires_body_frame,
         ):
             feature_batches.append(features)
             label_batches.append(labels)

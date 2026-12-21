@@ -55,7 +55,6 @@ dataset = AX6Dataset(
     path=Path("week.cwa"),
     tz="Europe/London",
     splitter=split_by_local_days,
-    assume_single_sensor_aligned_to_body_frame=True,
     participant_metadata={
         "height_m": 1.7,
         "sensor_height_m": 1.0,
