@@ -28,6 +28,8 @@ def within_bounds(
     if isinstance(values, np.ndarray):
         data = values = np.asarray(values, dtype=float)
     else:
+        if isinstance(values, pd.Series) and values.dtype == object:
+            values = values.where(values.notna(), np.nan)
         nullable = isinstance(values, pd.Series) and isinstance(values.dtype, pd.api.extensions.ExtensionDtype)
         values = values.astype("Float64" if nullable else float)
         data = values.to_numpy(dtype=float, na_value=np.nan)

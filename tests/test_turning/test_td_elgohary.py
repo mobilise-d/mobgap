@@ -44,6 +44,12 @@ def create_turn_series(
 
 
 class TestTdElGohary:
+    @pytest.mark.parametrize(("offset", "count"), [(1e-12, 1), (1e-8, 0)])
+    def test_roundoff_at_maximum_duration(self, offset, count):
+        data = pd.DataFrame({"gyr_is": np.r_[np.zeros(20), np.full(50, 150.0), np.zeros(20)]})
+        detector = TdElGohary(smoothing_filter=None, allowed_turn_duration_s=(0.5, 0.51 - offset))
+        assert len(detector.detect(data, sampling_rate_hz=100).turn_list_) == count
+
     @pytest.mark.parametrize(("angle", "count"), [(45.0, 1), (45.0 - 1e-7, 0)])
     def test_roundoff_at_minimum_angle(self, angle, count):
         # The final sample has half weight in the trapezoidal integral.

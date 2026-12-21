@@ -7,12 +7,12 @@ from mobgap.aggregation import apply_thresholds, get_mobilised_dmo_thresholds
 
 
 class TestDataThresholds:
-    @pytest.mark.parametrize("stride_duration", [1, 1.0])
-    def test_roundoff_at_dmo_bounds(self, stride_duration):
+    @pytest.mark.parametrize(("stride_duration", "missing"), [(1, np.nan), (1.0, np.nan), (1.0, pd.NA)])
+    def test_roundoff_at_dmo_bounds(self, stride_duration, missing):
         thresholds = get_mobilised_dmo_thresholds()
         data = pd.DataFrame(
             {
-                "cadence_spm": [35.751898 - 1e-12, 172.9 + 1e-12, 172.9 + 1e-7, np.nan],
+                "cadence_spm": [35.751898 - 1e-12, 172.9 + 1e-12, 172.9 + 1e-7, missing],
                 "stride_duration_s": stride_duration,
                 "stride_length_m": 1.0,
                 "walking_speed_mps": 1.0,

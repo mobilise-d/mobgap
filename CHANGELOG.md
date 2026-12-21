@@ -10,10 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
   This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
-  stride and turn durations, walking bout breaks and duration bins, the minimum window duration for
-  sample entropy, and frequency limits in `HarmonicRatioPeakTrough`. For example, a 15 cm stride at the default exclusive minimum is
-  excluded and a 45° turn at the inclusive minimum is retained. To reproduce earlier decisions for
-  borderline values, use the previous release. (https://github.com/mobilise-d/mobgap/pull/318)
+  stride and turn durations, walking bout breaks and duration bins. For example, a 15 cm stride at the
+  default exclusive minimum is excluded and a 45° turn at the inclusive minimum is retained.
+  Use the previous release to reproduce earlier decisions for borderline values. (https://github.com/mobilise-d/mobgap/pull/318)
 
 - Per-second gait parameter tables (`cadence_per_sec_`, `stride_length_per_sec_`, `step_length_per_sec_`,
   `walking_speed_per_sec_`, `raw_per_sec_parameters_`, and `GsIterator` per-second results) are now indexed by
@@ -97,7 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `mobgap.secondary_outcomes` to calculate signal-based measures for individual walking bouts and turns.
   Combine the calculators with your own post-processing and use `DmoAggregator` to summarize bout measures
-  by recording and bout duration. (https://github.com/mobilise-d/mobgap/pull/277)
+  by recording and bout duration. `SampleEntropy` treats durations within 1e-9 seconds of its exclusive
+  minimum as equal. `HarmonicRatioPeakTrough` includes frequencies within 1e-9 Hz of each window edge.
+  (https://github.com/mobilise-d/mobgap/pull/277, https://github.com/mobilise-d/mobgap/pull/318)
 
 - Nest `GsIterator.iterate_subregions()` and `subregion()` at multiple levels. DataFrame aggregation
   keeps each ancestor ID and adds all parent offsets to recording-relative sample positions.

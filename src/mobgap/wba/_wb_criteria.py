@@ -129,7 +129,7 @@ class MaxBreakCriteria(BaseWbCriteria):
         current_stride = stride_list.iloc[current_end]
 
         gap_samples = current_stride[self._START_COL_NAME] - last_stride[self._END_COL_NAME]
-        if at_most(gap_samples / sampling_rate_hz, self.max_break_s):
+        if at_most(float(gap_samples) / sampling_rate_hz, self.max_break_s):
             # No break -> no termination
             return None, None, None
         # Break -> terminate

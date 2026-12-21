@@ -12,7 +12,10 @@ class TestIntervalParameterCriteria:
         strides = pd.DataFrame({"stride_length_m": [0.7]}, dtype="float32")
         assert rule.check_multiple(strides).tolist() == [True]
 
-        nullable = pd.DataFrame({"stride_length_m": [0.5, pd.NA]}, dtype="Float64")
+    @pytest.mark.parametrize("dtype", ["Float64", "object"])
+    def test_missing_stride_length(self, dtype):
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 0.7)
+        nullable = pd.DataFrame({"stride_length_m": [0.5, pd.NA]}, dtype=dtype)
         result = rule.check_multiple(nullable)
         assert result.dtype == bool
         assert result.tolist() == [True, False]
@@ -70,6 +73,12 @@ class TestIntervalParameterCriteria:
 
 
 class TestIntervalDurationCriteria:
+    @pytest.mark.parametrize("dtype", ["int64", "float32", "float64"])
+    def test_duration_precision(self, dtype):
+        intervals = pd.DataFrame({"start": [0, 0], "end": [20, 21]}, dtype=dtype)
+        rule = IntervalDurationCriteria(min_duration_s=0.2)
+        assert rule.check_multiple(intervals, sampling_rate_hz=100).tolist() == [False, True]
+
     def test_roundoff_at_duration_limit(self):
         intervals = pd.DataFrame({"start": [0, 0], "end": [969, 970]})
         for rule, expected in [

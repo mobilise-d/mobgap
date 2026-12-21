@@ -160,8 +160,7 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
     Note that this is different from the `IntervalParameterCriteria` as it does not check a single parameter but
     calculates the duration from the `start` and `end` values.
     Durations within 1e-9 seconds of a limit count as equal when applying ``inclusive``.
-    In many cases, your interval will have an additional `duration` column that has been calculated beforehand.
-    In such cases, you can decide to use the `IntervalParameterCriteria` instead.
+    For a precomputed duration column, `IntervalParameterCriteria` compares the stored values exactly.
 
     Parameters
     ----------
@@ -198,7 +197,9 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
         if sampling_rate_hz is None:
             raise ValueError("The sampling rate must be provided if the IntervalDurationCriteria is used.")
         try:
-            return (intervals[self._END_COL_NAME] - intervals[self._START_COL_NAME]) / sampling_rate_hz
+            samples = intervals[self._END_COL_NAME] - intervals[self._START_COL_NAME]
+            # Promote before division so float32 sample columns give the same duration as integer columns.
+            return samples.astype("Float64") / sampling_rate_hz
         except KeyError as e:
             raise ValueError(
                 f"Interval does not contain both columns {self._START_COL_NAME} and {self._END_COL_NAME}"
