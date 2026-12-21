@@ -82,7 +82,7 @@ pipelines = {
     "WtdMegaritisXGBoost__sustain_weartime": (
         WtdEmulationPipeline(
             WtdMegaritisXGBoost(
-                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
+                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_oriented
             )
         ),
         n_jobs,
@@ -90,7 +90,7 @@ pipelines = {
     "WtdMegaritisXGBoost__sustain_weartime_orientation_invariant": (
         WtdEmulationPipeline(
             WtdMegaritisXGBoost(
-                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime_orientation_invariant
+                **WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime
             )
         ),
         n_jobs,

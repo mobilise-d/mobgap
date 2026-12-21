@@ -28,8 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `data_ss`, or if `per_gs_reorientation` is enabled on body-frame `data_ss`.
   - `ReorientationMethodDM.detect_correct` now requires sensor-frame input and raises if passed body-frame data.
   - All `BaseWeartimeDetector` implementations now declare and enforce `requires_body_frame` (default `True` on
-    `WtdMegaritisSignal`, `WtdMegaritisXGBoost`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on
-    `AssumeAlwaysWornWearTimeDetector`).
+    `WtdMegaritisSignal`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on `AssumeAlwaysWornWearTimeDetector`
+    and the default orientation-invariant `WtdMegaritisXGBoost`, `True` on `sustain_weartime_oriented` /
+    `empty_oriented`).
 
 - Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
   This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
@@ -179,10 +180,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273, https://github.com/mobilise-d/mobgap/pull/305)
 - Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
   for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
-  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models
-  and an orientation-invariant 74-feature XGBoost variant
-  (`PredefinedParameters.sustain_weartime_orientation_invariant` / `empty_orientation_invariant`) with
-  `is_orientation_invariant` and `orientation_dependent_features` inspection.
+  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+  `WtdMegaritisXGBoost` defaults to a 74-feature SO(3) orientation-invariant model (`PredefinedParameters.sustain_weartime`
+  / `empty_xgboost`, `requires_body_frame=False`), with the 79-feature body-frame variant available under
+  `sustain_weartime_oriented` / `empty_oriented` (`requires_body_frame=True`) and `is_orientation_invariant` /
+  `orientation_dependent_features` inspection.
   Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
   Keras; Python 3.11–3.12) extras.
   (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284, https://github.com/mobilise-d/mobgap/pull/305)

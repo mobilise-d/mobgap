@@ -82,12 +82,15 @@ def main() -> None:
         "WtdMegaritisXGBoost": WearTimeOptunaSearch(
             WtdMegaritisXGBoostTrainer(
                 algo=WtdMegaritisXGBoost(
-                    memory=Memory(cache_dir, compress=3, verbose=0),
+                    **{
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_oriented,
+                        "memory": Memory(cache_dir, compress=3, verbose=0),
+                    }
                 ),
                 n_jobs=1,
             ),
             **{
-                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
+                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_oriented,
                 "n_jobs": n_jobs,
             },
         ),
@@ -95,14 +98,14 @@ def main() -> None:
             WtdMegaritisXGBoostTrainer(
                 algo=WtdMegaritisXGBoost(
                     **{
-                        **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant,
+                        **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
                         "memory": Memory(cache_dir, compress=3, verbose=0),
                     }
                 ),
                 n_jobs=1,
             ),
             **{
-                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant,
+                **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
                 "n_jobs": n_jobs,
             },
         ),

@@ -62,6 +62,9 @@ dataset = AX6Dataset(
         "cohort": "HA",
     },
     recording_metadata={"measurement_condition": "free_living"},
+    # Set to True only when mounting alignment is verified; keep False (the
+    # default) when enabling per_gs_reorientation below.
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 print(dataset.index[["recording", "start_time", "end_time"]])
 
@@ -70,12 +73,12 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # -------------------------------------
 # Leave reorientation off if you verified the mounting throughout the week
 # (with ``assume_single_sensor_aligned_to_body_frame=True`` above).
-# If you expect frequent mounting errors, set
+# If mounting orientation is unknown or may change, set
 # ``assume_single_sensor_aligned_to_body_frame=False`` on ``AX6Dataset`` and
-# read the wear-time guidance below before enabling this option. The commented
-# block corrects flipped or sideways mounting during walking. The adaptive
-# detector finds gait before we correct each gait sequence group. We assume the
-# sensor's z axis still points along the anatomical PA axis in either direction.
+# uncomment the block below to correct flipped or sideways mounting during
+# walking. The adaptive detector finds gait on sensor-frame data before we
+# correct each gait sequence group. We assume the sensor's z axis still points
+# along the anatomical PA axis in either direction.
 from mobgap.pipeline import MobilisedPipelineHealthy
 
 pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
@@ -83,6 +86,9 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # from mobgap.gait_sequences import GsdIluzAdaptiveGravity
 # from mobgap.re_orientation import ReorientationMethodDM
 #
+# dataset = dataset.clone().set_params(
+#     assume_single_sensor_aligned_to_body_frame=False
+# )
 # pipeline.set_params(
 #     gait_sequence_detection=GsdIluzAdaptiveGravity(
 #         expected_pa_axis="z", pa_peak_aggregation="max"
@@ -94,39 +100,20 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # Decide how to measure wear time
 # -------------------------------
 # If the participant could remove the sensor, estimate wear from the signals.
-# The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
-# the body axes throughout the day (provided by
-# ``assume_single_sensor_aligned_to_body_frame=True`` on ``AX6Dataset``). The
-# gait pipeline's optional correction only applies within gait sequence groups
-# and does not change the wear detector's input.
+# The default ``PredefinedParameters.sustain_weartime`` XGBoost model uses 74
+# SO(3) orientation-invariant features (``requires_body_frame=False``), so it
+# runs directly on ``day.data_ss`` in either the sensor frame or the body frame
+# —both with and without ``per_gs_reorientation`` enabled above.
 #
-# .. warning::
-#    If you expect frequent sensor misorientation, you can't rely on any
-#    of MobGap's current wear-time detectors to estimate wear from the
-#    uncorrected signals. The signal-based, XGBoost and CNN detectors all
-#    use measurements along specific body axes. We recommend a separate
-#    orientation check before running the full pipeline.
-#
-#    1. Run :class:`~mobgap.re_orientation.ReorientationMethodDM` in
-#       ``full`` mode on detected gait sequences outside the main pipeline.
-#    2. Inspect the results and the raw signals manually. Check whether
-#       the same rotation explains the whole recording or whether the
-#       mounting changed, for example after the sensor was reattached.
-#    3. Where you can establish the orientation, manually rotate the
-#       entire affected interval, including periods without walking.
-#       For right-angle rotations, use :func:`~mobgap.utils.rotations.flip_dataset`.
-#       Supply the corrected recording to both wear detection and the
-#       gait pipeline, leaving automatic reorientation off.
-#
-#    See :ref:`reorientation_method_dm` for help interpreting the results.
-#    If you can't establish the orientation throughout the day, use
-#    independent wear-time measurements for the daily totals in ``process_day``.
+# Orientation-dependent wear-time models (``sustain_weartime_oriented``,
+# :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`, and
+# :class:`~mobgap.weartime.WtdMegaritisSignal`) have ``requires_body_frame=True``
+# and require body-frame ``day.data_ss`` (``assume_single_sensor_aligned_to_body_frame=True``).
 #
 # If the sensor was fixed in place and you know it was worn throughout
-# the recording, replace the XGBoost import and detector with the commented
-# alternative below. It assumes continuous wear and counts recorded time
-# without using the sensor axes. It cannot detect when the participant
-# removed the device. For this option, installing ``mobgap[ax6]`` is sufficient.
+# the recording, replace the XGBoost import and detector with
+# :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector`. It counts
+# recorded time without using the sensor axes and requires only ``mobgap[ax6]``.
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 detector = WtdMegaritisXGBoost(

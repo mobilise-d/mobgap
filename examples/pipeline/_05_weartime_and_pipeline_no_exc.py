@@ -64,7 +64,8 @@ dataset = ...  # BaseGaitDataset with daily datapoints
 # - :class:`~mobgap.weartime.WtdMegaritisSignal` estimates wear from acceleration
 #   and gyroscope signals without extra ML dependencies.
 # - :class:`~mobgap.weartime.xgboost.WtdMegaritisXGBoost` uses a pretrained
-#   classifier with the ``sustain_weartime`` preset used below.
+#   orientation-invariant classifier with the ``sustain_weartime`` preset used
+#   below (accepts both sensor-frame and body-frame data).
 # - :class:`~mobgap.weartime.cnn.WtdMegaritisCNN` offers two pretrained models
 #   through the ``sustain_weartime_cnn`` and ``sustain_weartime_cnn_lstm`` presets.
 # - :class:`~mobgap.weartime.AssumeAlwaysWornWearTimeDetector` counts all
@@ -110,8 +111,9 @@ MIN_VALID_DAYS_PER_WEEK = 3
 # disk twice. For every day, we pass ``day.data_ss`` directly to the wear-time
 # detector and convert the minute totals to hours to match Mobilise-D's
 # aggregation convention (``total_worn_h`` and ``total_worn_during_waking_h``).
-# Ensure your dataset returns body-frame ``data_ss`` (e.g., via
-# ``assume_single_sensor_aligned_to_body_frame=True`` on ``AX6Dataset``).
+# Make sure the coordinate frame returned by ``day.data_ss`` matches your gait
+# pipeline (body frame without ``per_gs_reorientation``, or sensor frame with
+# ``per_gs_reorientation``).
 #
 # - **Option A (skip invalid days early).** Keep the ``if waking_worn_h < ...``
 #   check below so days with insufficient waking wear time skip the more
