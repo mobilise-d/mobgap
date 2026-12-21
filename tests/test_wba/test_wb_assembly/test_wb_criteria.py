@@ -41,6 +41,13 @@ class BaseTestCriteriaTermination:
 
 
 class TestMaxBreakCriteria(BaseTestCriteriaTermination):
+    def test_roundoff_at_max_break(self):
+        strides = pd.DataFrame({"start": [0, 1069], "end": [100, 1169]})
+        result = MaxBreakCriteria(30).check_wb_start_end(
+            strides, original_start=0, current_start=0, current_end=1, sampling_rate_hz=32.3
+        )
+        assert result == (None, None, None)
+
     criteria_class = MaxBreakCriteria
     defaults = {"max_break_s": 0, "remove_last_ic": False}
 

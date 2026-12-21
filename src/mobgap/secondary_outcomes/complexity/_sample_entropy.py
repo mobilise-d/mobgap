@@ -9,6 +9,7 @@ from numba import njit
 
 from mobgap.data_transform import Resample
 from mobgap.secondary_outcomes.base import BaseSecondaryOutcomeCalculator, base_secondary_outcome_docfiller
+from mobgap.utils._thresholds import at_most
 
 
 @base_secondary_outcome_docfiller
@@ -53,6 +54,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
     min_duration_s
         Minimum input duration in seconds, checked before resampling. Windows with a duration
         (``len(data) / sampling_rate_hz``) at or below this threshold return NaN for each available axis.
+        Durations within 1e-9 seconds of the threshold count as equal.
     internal_sampling_rate_hz
         Sampling rate in Hertz used internally to calculate the sample entropy. The input data is resampled to this
         sampling rate before calculating the metric.
@@ -106,7 +108,7 @@ class SampleEntropy(BaseSecondaryOutcomeCalculator):
         dim = self.dim
         r = self.r
         num_samples = round(len(data) * self.internal_sampling_rate_hz / sampling_rate_hz)
-        if len(data) / sampling_rate_hz <= self.min_duration_s or num_samples - dim < 2:
+        if at_most(len(data) / sampling_rate_hz, self.min_duration_s) or num_samples - dim < 2:
             self.signal_based_parameters_ = pd.Series(
                 {f"sample_entropy_{col_name}": np.nan for col_name in acc_columns}, dtype=float
             )

@@ -21,6 +21,14 @@ class TestMetaHarmonicRatioPeakTrough(TestAlgorithmMixin):
 
 
 class TestHarmonicRatioPeakTrough:
+    def test_peak_at_harmonic_window_edge(self):
+        values, frequencies = HarmonicRatioPeakTrough._compute_fft_spectrum(np.zeros(96), 100)
+        f1 = 1 / (96 / 100)
+        # Bin 64 is exactly 3*f1, at the lower edge of the fourth harmonic's window.
+        values[64] = 1
+        harmonics = HarmonicRatioPeakTrough._extract_harmonics(values, frequencies, f1, is_ml=False)
+        assert harmonics[3] == 1
+
     def test_empty_stride_list_returns_self(self):
         algo = HarmonicRatioPeakTrough(acc_columns=["acc_is"])
         result = algo.calculate(

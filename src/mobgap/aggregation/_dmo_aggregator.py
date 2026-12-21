@@ -17,8 +17,8 @@ from mobgap.utils._groupby import group_index
 from mobgap.utils.df_operations import (
     BinBounds,
     CustomOperation,
+    _iter_bins,
     apply_aggregations,
-    iter_bins,
     normalize_expected_groups,
 )
 
@@ -162,7 +162,7 @@ def _aggregate_bins(
     bin_key = "duration_bin"
     while bin_key in data.columns or bin_key in data.index.names:
         bin_key = "_" + bin_key
-    for name, subset in iter_bins(data, "duration_s", bins):
+    for name, subset in _iter_bins(data, "duration_s", bins, tolerate_roundoff=True):
         binned = pd.concat({name: subset}, names=[bin_key])
         if groups:
             arrays = [index.get_level_values(i) for i in range(index.nlevels)]
@@ -226,6 +226,7 @@ class DmoAggregator(BaseAggregator):
     duration_bins
         Ordered pairs of name and (exclusive lower, inclusive upper) bounds in seconds.
         None indicates an open bound or, in place of a pair, an unfiltered bin.
+        Durations within 1e-9 seconds of a bound count as equal to it.
         Bins may overlap. Only unfiltered bins are available without duration.
     aggregations
         List accepted by :func:`mobgap.utils.df_operations.apply_aggregations` or a function

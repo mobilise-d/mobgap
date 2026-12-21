@@ -70,6 +70,14 @@ class TestIntervalParameterCriteria:
 
 
 class TestIntervalDurationCriteria:
+    def test_roundoff_at_duration_limit(self):
+        intervals = pd.DataFrame({"start": [0, 0], "end": [969, 970]})
+        for rule, expected in [
+            (IntervalDurationCriteria(max_duration_s=30), [True, False]),
+            (IntervalDurationCriteria(min_duration_s=30), [False, True]),
+        ]:
+            assert rule.check_multiple(intervals, sampling_rate_hz=32.3).tolist() == expected
+
     @pytest.mark.parametrize(
         ("lower", "upper", "value", "result"),
         (

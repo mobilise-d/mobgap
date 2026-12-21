@@ -70,7 +70,7 @@ class TdElGohary(BaseTurnDetector):
         The minimum gap in seconds between two turns to be considered separate turns.
         If two turn candidates that turn in the same direction are closer than this, they are merged.
     allowed_turn_duration_s
-        The allowed duration of a turn in seconds.
+        The allowed duration of a turn in seconds, inclusive within 1e-9 seconds of either bound.
         This is evaluated as the final step of the algorithm.
     allowed_turn_angle_deg
         The allowed turning angle in degrees, inclusive within 1e-9 degrees of either bound.
@@ -282,7 +282,7 @@ class TdElGohary(BaseTurnDetector):
         )
 
         # Finally we filter based on the durations and the angles
-        bool_map = turns["duration_s"].between(*self.allowed_turn_duration_s) & within_bounds(
+        bool_map = within_bounds(turns["duration_s"], *self.allowed_turn_duration_s) & within_bounds(
             turns["angle_deg"].abs(), *self.allowed_turn_angle_deg
         )
         self.turn_list_ = turns.loc[bool_map].copy().pipe(_as_valid_turn_list)

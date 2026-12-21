@@ -159,6 +159,7 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
 
     Note that this is different from the `IntervalParameterCriteria` as it does not check a single parameter but
     calculates the duration from the `start` and `end` values.
+    Durations within 1e-9 seconds of a limit count as equal when applying ``inclusive``.
     In many cases, your interval will have an additional `duration` column that has been calculated beforehand.
     In such cases, you can decide to use the `IntervalParameterCriteria` instead.
 
@@ -206,4 +207,5 @@ class IntervalDurationCriteria(BaseIntervalCriteria):
     @inherit_docstring_from(BaseIntervalCriteria)
     def check_multiple(self, intervals: pd.DataFrame, *, sampling_rate_hz: Optional[float] = None) -> pd.Series:
         values = self._get_values(intervals, sampling_rate_hz)
-        return compare_with_threshold_multiple(values, self.min_duration_s, self.max_duration_s, self.inclusive)
+        lower, upper = check_thresholds(self.min_duration_s, self.max_duration_s)
+        return within_bounds(values, lower, upper, self.inclusive).fillna(False).astype(bool)

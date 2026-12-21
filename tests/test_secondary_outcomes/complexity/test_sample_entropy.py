@@ -20,6 +20,11 @@ class TestMetaSampleEntropy(TestAlgorithmMixin):
 
 
 class TestSampleEntropy:
+    def test_roundoff_at_exclusive_minimum_duration(self):
+        data = pd.DataFrame({"acc_is": np.ones(969)})
+        result = SampleEntropy(acc_columns=["acc_is"], min_duration_s=30).calculate(data, sampling_rate_hz=32.3)
+        assert np.isnan(result.signal_based_parameters_.iloc[0])
+
     @pytest.mark.parametrize(
         "values,expected,dtype",
         [

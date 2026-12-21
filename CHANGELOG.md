@@ -8,9 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- Treat stride lengths, turn angles and physiological DMO values within 1e-9 of a threshold in the
-  measurement's units as equal to that threshold. This preserves inclusive and exclusive limits when
-  rounding affects the last digits. For example, a 15 cm stride at the default exclusive minimum is
+- Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
+  This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
+  stride and turn durations, walking bout breaks and duration bins, the minimum window duration for
+  sample entropy, and frequency limits in `HarmonicRatioPeakTrough`. For example, a 15 cm stride at the default exclusive minimum is
   excluded and a 45° turn at the inclusive minimum is retained. To reproduce earlier decisions for
   borderline values, use the previous release. (https://github.com/mobilise-d/mobgap/pull/318)
 
