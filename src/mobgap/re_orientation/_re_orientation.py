@@ -9,7 +9,7 @@ To do so, the sensor frame is rotated so that its axes (x, y, z) align with the 
 Coordinate system: right-handed (IS up, ML right, PA forward).
 
 Two correction modes:
-    full - applies all three stages to every walking bout
+    full - applies all three stages to each input window
     trust_gravity - skips PA direction correction when gravity is already pointing
                     up in sensor x (is_up). Potential front/back
                     flips are ignored in this case.
@@ -92,6 +92,9 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
     .. warning:: This method cannot correct arbitrary small tilt misalignments. It handles only the eight discrete
         90-degree and 180-degree mounting orientations described in Notes.
 
+    Each call estimates one correction for the supplied window. The Mobilise-D pipeline supplies a gait sequence
+    group, including intervening samples. The sensor mounting must remain fixed throughout that window.
+
     **Data Requirements:** Uses sensor-frame accelerometer channels ``acc_x``, ``acc_y``, and ``acc_z`` to detect the
     orientation, and rotates all present complete sensor-frame IMU column sets (``acc_x``, ``acc_y``, ``acc_z``, and
     when present ``gyr_x``, ``gyr_y``, ``gyr_z``) via :func:`~mobgap.utils.rotations.flip_dataset` before converting
@@ -102,7 +105,7 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
     correction_mode : {'full', 'trust_gravity'}
         Default: ``"trust_gravity"``.
 
-        - ``"full"``: runs PA-direction phase correction on every walking bout.
+        - ``"full"``: runs PA-direction phase correction on each input window.
         - ``"trust_gravity"``: skips PA-direction correction when gravity already points up along sensor ``x``
           (``is_up``). This intentionally ignores possible 180-degree front/back flips in ``is_up`` to reduce false
           corrections when most recordings are mounted correctly.
@@ -192,7 +195,7 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
        Knowing the mounting orientation is always preferable to recovering it from data. If the orientation is known,
        apply a manual rotation before using mobgap and do not add data-driven orientation correction. If orientation
        errors are possible, first decide whether they can occur within a recording or only for a full recording/session.
-       Read :ref:`reorientation_method_dm` before choosing a diagnostic workflow or a per-GS/WB correction mode for
+       Read :ref:`reorientation_method_dm` before choosing a diagnostic workflow or a correction mode for
        real data.
 
     To correctly detect and apply these corrections, we make the following assumptions about the data:

@@ -92,7 +92,7 @@ def load_matlab_output(datapoint):
 # %%
 # Performance on a single lab trial
 # ---------------------------------
-# Below we apply the algorithm to a lab trail, where we only expect a single gait sequence.
+# Below we apply the algorithm to a lab trial, where we only expect a single gait sequence.
 #
 # Like most algorithms, the GsdIluz requires the data to be in body frame coordinates.
 # As we know the sensor was well aligned, we can just use ``to_body_frame`` to transform the data.
@@ -114,9 +114,8 @@ print("Reference Parameters:\n\n", short_trial_reference_parameters)
 print("\nMatlab Output:\n\n", short_trial_matlab_output)
 print("\nPython Output:\n\n", short_trial_output.gs_list_)
 # %%
-# When we plot the output, we can see that the python version is a little more sensitive than the matlab version.
-# It includes a section of the signal before the region classified as WB by the reference system.
-# Both algorithm implementations produce a gait sequence that extends beyond the end of the reference system.
+# On this trial, the Python detection starts earlier than the MATLAB
+# detection. Both extend beyond the reference walking bout at both ends.
 
 fig, ax = plot_gsd_outputs(
     short_trial_data,
@@ -142,7 +141,7 @@ print("Adaptive-gravity output:\n\n", adaptive_output.gs_list_)
 # %%
 # Performance on a longer lab trial
 # ---------------------------------
-# Below we apply the algorithm to a lab trail that contains activities of daily living.
+# Below we apply the algorithm to a lab trial that contains activities of daily living.
 # This is a more challenging scenario, as we expect multiple gait sequences.
 long_trial = lab_example_data.get_subset(
     cohort="MS", participant_id="001", test="Test11", trial="Trial1"
@@ -160,8 +159,8 @@ print("\nMatlab Output:\n\n", long_trial_matlab_output)
 print("\nPython Output:\n\n", long_trial_output.gs_list_)
 
 # %%
-# When we plot the output, we can see again that the python version is more sensitive.
-# It detects longer gait sequences and even one entire gait sequence that is not detected by the matlab version.
+# Three of the seven Python detections have no overlap with a MATLAB
+# detection. Two of those three overlap a reference walking bout.
 
 fig, _ = plot_gsd_outputs(
     long_trial_data,
@@ -174,15 +173,10 @@ fig.show()
 # %%
 # Changing the parameters
 # -----------------------
-# The Python version aims to expose all relevant parameters of the algorithm.
-# The `GsdlIluz` algorithm has a lot of parameters that can be modified.
-# Finding a combination of parameters that works well for all scenarios is difficult.
-# Below we show, just how to modify them in general.
-#
-# We modify one of the basic parameters, the window length.
-# This can effect all parts of the output.
-# In this case, we can see that all GSDs are slightly longer and that we now detect a gait sequence that was not
-# detected before.
+# The default detector uses 3-second windows with 50% overlap. Here we
+# try 5-second windows with 80% overlap. On this trial, the longer windows
+# cover two pairs of nearby detections with one sequence each. The plot
+# shows five sequences with these settings and seven with the defaults.
 
 long_trial_output_modified = GsdIluz(
     window_length_s=5, window_overlap=0.8
