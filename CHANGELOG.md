@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Coordinate-frame selection is now explicit at the dataset boundary instead of silent sensor-to-body relabeling inside
+  pipelines:
+  - Dataset loaders decide whether `data_ss` returns body-frame columns (`acc_is`, `acc_ml`, `acc_pa`, `gyr_is`,
+    `gyr_ml`, `gyr_pa`) when sensor mounting is verified, or sensor-frame columns (`acc_x`, `acc_y`, `acc_z`, ...)
+    when mounting orientation is unknown or unverified. Multi-sensor `data` remains in the raw sensor frame.
+  - Base dataset classes (`BaseGaitDataset`, `BaseGaitDatasetWithReference`, `BaseGenericMobilisedDataset`,
+    `BaseAX6Dataset`, `BaseTVSDataset`) do not define an alignment parameter.
+  - Fixed-study loaders (`LabExampleDataset`, `TVSLabDataset`, `TVSFreeLivingDataset`, `MsProjectDataset`,
+    `SustainWearTimeDataset`) always return body-frame `data_ss` without an alignment parameter, while `data` remains
+    in the raw sensor frame.
+  - Generic/wrapper loaders expose `assume_single_sensor_aligned_to_body_frame` for `data_ss`:
+    `GenericMobilisedDataset` defaults to `True`, while `AX6Dataset`, `GaitDatasetFromData`, and `MisorientedDataset`
+    default to `False`.
+  - Removed silent `to_body_frame` conversions and `convert_to_body_frame` parameters from `GenericMobilisedPipeline`,
+    `WtdEmulationPipeline`, `WtdMegaritisXGBoostTrainer`, `WtdMegaritisCNNTrainer`, `GsdEmulationPipeline`,
+    `IcdEmulationPipeline`, `CadEmulationPipeline`, `SlEmulationPipeline`, and `LrcEmulationPipeline`.
+  - `GenericMobilisedPipeline` now raises a `ValueError` if `per_gs_reorientation=None` receives sensor-frame
+    `data_ss`, or if `per_gs_reorientation` is enabled on body-frame `data_ss`.
+  - `ReorientationMethodDM.detect_correct` now requires sensor-frame input and raises if passed body-frame data.
+  - All `BaseWeartimeDetector` implementations now declare and enforce `requires_body_frame` (default `True` on
+    `WtdMegaritisSignal`, `WtdMegaritisXGBoost`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on
+    `AssumeAlwaysWornWearTimeDetector`).
+
 - Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
   This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,
   stride and turn durations, walking bout breaks and duration bins. For example, a 15 cm stride at the

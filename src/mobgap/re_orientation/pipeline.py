@@ -11,6 +11,8 @@ from tpcp.misc import iter_with_warning_error_context
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.pipeline import iter_gs
 from mobgap.re_orientation.base import BaseReorientationCorrector
+from mobgap.utils.conversions import to_sensor_frame
+from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 from mobgap.utils.intervals import _group_gait_sequences
 from mobgap.utils.rotations import flip_dataset
 
@@ -124,8 +126,12 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
         )
         self.per_gs_group_algo_ = {}
         self.predictions_per_gs_group_ = {}
+        data = datapoint.data_ss
+        frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
+        if frame == "body":
+            data = to_sensor_frame(data)
         predictions = []
-        groups = iter_gs(datapoint.data_ss, self.gs_group_list_) if not self.gs_group_list_.empty else ()
+        groups = iter_gs(data, self.gs_group_list_) if not self.gs_group_list_.empty else ()
 
         for make_group_context, (group, group_data) in iter_with_warning_error_context(groups):
             with make_group_context("gs_group", {"gs_group_id": group.id, "start": group.start, "end": group.end}):

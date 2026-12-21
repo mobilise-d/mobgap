@@ -130,8 +130,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         Fractional training window overlap in ``[0, 1)``, independent of ``algo.overlap`` during inference.
     n_jobs
         Joblib processes over training recordings. ``algo.n_jobs_features`` controls feature threads per recording.
-    convert_to_body_frame
-        Convert recording columns to the body frame lazily while loading training data.
 
     Examples
     --------
@@ -153,7 +151,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
     algo__memory: PureParameter[Memory]
     algo__waking_hours: PureParameter[tuple]
     training_overlap: HyperParameter[float]
-    convert_to_body_frame: HyperParameter[bool]
     n_jobs: PureParameter[int]
 
     class PredefinedParameters:
@@ -167,7 +164,6 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
                     "algo": WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost),
                     "training_overlap": 0.75,
                     "n_jobs": 1,
-                    "convert_to_body_frame": True,
                 }
             )
 
@@ -210,9 +206,8 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         *,
         training_overlap: float,
         n_jobs: int,
-        convert_to_body_frame: bool,
     ) -> None:
-        super().__init__(algo, convert_to_body_frame=convert_to_body_frame)
+        super().__init__(algo)
         self.training_overlap = training_overlap
         self.n_jobs = n_jobs
 
@@ -269,7 +264,7 @@ class WtdMegaritisXGBoostTrainer(WtdEmulationPipeline, OptimizablePipeline[BaseG
         config = replace(algo.model_config, sampling_rate_hz=sampling_rate_hz)
         window_samples, step_samples = config.window_parameters(self.training_overlap)
         classifier = clone_untrained_estimator(algo.clf)
-        training_data = _TrainingDataFromDataset(dataset, convert_to_body_frame=self.convert_to_body_frame)
+        training_data = _TrainingDataFromDataset(dataset, model_config=config)
         feature_batches = []
         label_batches = []
         for features, labels in _iter_training_feature_results(

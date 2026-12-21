@@ -38,3 +38,11 @@ class TestLabExampleDataset:
             test_11_subset[1].selected_data_file
             == PROJECT_ROOT / "example_data/" / "data" / "lab" / "HA" / "002" / "data.mat"
         )
+
+    def test_coordinate_frame_contract(self):
+        from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
+
+        datapoint = LabExampleDataset()[0]
+        assert not hasattr(datapoint, "assume_single_sensor_aligned_to_body_frame")
+        assert datapoint.data_ss.columns.tolist() == BF_SENSOR_COLS
+        assert datapoint.data["LowerBack"].columns.tolist() == SF_SENSOR_COLS

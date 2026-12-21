@@ -13,7 +13,7 @@ from mobgap.data._mobilised_matlab_loader import (
     ReferenceData,
     matlab_dataset_docfiller,
 )
-from mobgap.data.base import ParticipantMetadata, RecordingMetadata
+from mobgap.data.base import ParticipantMetadata, RecordingMetadata, _to_body_frame_if_aligned
 
 
 @lru_cache(maxsize=1)
@@ -108,6 +108,10 @@ class MsProjectDataset(BaseGenericMobilisedDataset):
         # Note that needs to be below to have the correct types and avoid overwriting the reference_system by the base
         # class default
         self.reference_system = reference_system
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return _to_body_frame_if_aligned(super().data_ss, aligned=True)
 
     @property
     def _paths_list(self) -> list[Path]:

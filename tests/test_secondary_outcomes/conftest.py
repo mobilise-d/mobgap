@@ -1,7 +1,6 @@
 import pytest
 
 from mobgap.data import LabExampleDataset
-from mobgap.utils.conversions import to_body_frame
 
 
 @pytest.fixture
@@ -16,5 +15,5 @@ def example_walking_bout():
     sampling_rate_hz = data.sampling_rate_hz
     data_start = int(data.reference_parameters_.wb_list.loc[wb_id, "start"])
     data_end = int(data.reference_parameters_.wb_list.loc[wb_id, "end"])
-    data = to_body_frame(data.data_ss.iloc[data_start:data_end])
+    data = data.data_ss.iloc[data_start:data_end]
     return data, stride_list, turn_list, sampling_rate_hz

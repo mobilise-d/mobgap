@@ -7,17 +7,10 @@ from typing import TYPE_CHECKING, Self
 from tpcp import Pipeline, make_action_safe
 
 from mobgap.data.base import BaseGaitDataset
-from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime.base import BaseWeartimeDetector, base_weartime_docfiller
 
 if TYPE_CHECKING:
     import pandas as pd
-
-
-def _conditionally_to_bf(data: pd.DataFrame, convert: bool) -> pd.DataFrame:
-    if convert:
-        return to_body_frame(data)
-    return data
 
 
 @base_weartime_docfiller
@@ -38,10 +31,6 @@ class WtdEmulationPipeline(Pipeline[BaseGaitDataset]):
     ----------
     algo
         The wear-time detector that should be run/evaluated.
-    convert_to_body_frame
-        If True, the data will be converted to the body frame before running the algorithm.
-        This is the default, as the current wear-time detector expects body-frame columns.
-        If your data is already body-frame aligned or your algorithm supports sensor-frame input, set this to False.
 
     Attributes
     ----------
@@ -61,13 +50,11 @@ class WtdEmulationPipeline(Pipeline[BaseGaitDataset]):
     """
 
     algo: BaseWeartimeDetector
-    convert_to_body_frame: bool
 
     algo_: BaseWeartimeDetector
 
-    def __init__(self, algo: BaseWeartimeDetector, *, convert_to_body_frame: bool = True) -> None:
+    def __init__(self, algo: BaseWeartimeDetector) -> None:
         self.algo = algo
-        self.convert_to_body_frame = convert_to_body_frame
 
     @property
     def weartime_list_(self) -> pd.DataFrame:  # noqa: D102
@@ -88,7 +75,7 @@ class WtdEmulationPipeline(Pipeline[BaseGaitDataset]):
     @make_action_safe
     def run(self, datapoint: BaseGaitDataset) -> Self:
         """Run the detector on a single datapoint."""
-        single_sensor_imu_data = _conditionally_to_bf(datapoint.data_ss, self.convert_to_body_frame)
+        single_sensor_imu_data = datapoint.data_ss
         sampling_rate_hz = datapoint.sampling_rate_hz
 
         kwargs = {

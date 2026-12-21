@@ -11,7 +11,6 @@ from tpcp import Dataset, OptimizableParameter, OptimizablePipeline
 from tpcp.validate import Scorer
 
 from mobgap.utils.array_handling import bool_array_to_start_end_array
-from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime.base import BaseWeartimeDetector, _unify_weartime_df
 from mobgap.weartime.evaluation import wtd_final_agg, wtd_per_datapoint_score, wtd_score
 from mobgap.weartime.pipeline import WtdEmulationPipeline
@@ -124,6 +123,10 @@ class _SearchDataset(Dataset):
 
 class _SearchTrainer(WtdEmulationPipeline, OptimizablePipeline):
     algo: OptimizableParameter[DummyWtd]
+
+    def __init__(self, algo: DummyWtd, *, trial_flag: bool = True) -> None:
+        super().__init__(algo)
+        self.trial_flag = trial_flag
 
     def self_optimize(self, _dataset):
         return self
@@ -242,10 +245,10 @@ def test_search_overrides_trainer_parameters_only_for_trial_fits():
         trial.suggest_float("algo__total_weartime_during_waking_min", 2.0, 2.0)
 
     def score(pipeline, _datapoint):
-        assert pipeline.convert_to_body_frame is False
+        assert pipeline.trial_flag is False
         return pipeline.algo.total_weartime_during_waking_min
 
-    trainer = _SearchTrainer(DummyWtd(_intervals([(0, 3)])), convert_to_body_frame=True)
+    trainer = _SearchTrainer(DummyWtd(_intervals([(0, 3)])), trial_flag=True)
     search = WearTimeOptunaSearch(
         trainer,
         search_space,
@@ -253,27 +256,27 @@ def test_search_overrides_trainer_parameters_only_for_trial_fits():
         n_trials=1,
         scoring=score,
         score_name="score",
-        trial_trainer_overrides={"convert_to_body_frame": False, "algo__total_weartime_during_waking_min": 1.0},
+        trial_trainer_overrides={"trial_flag": False, "algo__total_weartime_during_waking_min": 1.0},
     )
 
     result = search.clone().optimize(_SearchDataset())
 
     assert result.best_score_ == 1.0
     assert result.best_params_ == {"algo__total_weartime_during_waking_min": 2.0}
-    assert result.optimized_pipeline_.convert_to_body_frame is True
+    assert result.optimized_pipeline_.trial_flag is True
     assert result.optimized_pipeline_.algo.total_weartime_during_waking_min == 2.0
-    assert trainer.convert_to_body_frame is True
+    assert trainer.trial_flag is True
     assert trainer.algo.total_weartime_during_waking_min is None
 
 
-def test_wtd_emulation_pipeline_converts_to_body_frame_by_default():
+def test_wtd_emulation_pipeline_passes_data_ss_as_is():
     data = _sensor_frame_data(3)
     datapoint = DummyDatapoint(data=data, reference_weartime=_reference([(0, 3)]), sampling_rate_hz=10.0)
     datapoint.recording_metadata["sampling_rate_hz"] = 999.0
 
     pipeline = WtdEmulationPipeline(DummyWtd(_intervals([(1, 2)]))).run(datapoint)
 
-    assert_frame_equal(pipeline.algo_.data, to_body_frame(data))
+    assert_frame_equal(pipeline.algo_.data, data)
     assert pipeline.algo_.sampling_rate_hz == 10.0
     assert pipeline.algo_.detect_kwargs["recording_id"] == "rec_1"
     assert pipeline.algo_.detect_kwargs["dp_group"] == GroupLabel("001", "rec_1")

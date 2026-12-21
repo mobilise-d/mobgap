@@ -7,14 +7,14 @@ from collections.abc import Iterator  # noqa: TC003 - tpcp evaluates annotations
 import numpy as np
 
 from mobgap.data.base import BaseGaitDataset  # noqa: TC001 - tpcp evaluates annotations at runtime.
+from mobgap.weartime._model_config import WearTimeModelConfig  # noqa: TC001 - tpcp evaluates annotations at runtime.
 from mobgap.weartime.base import TrainingRecording  # noqa: TC001 - tpcp evaluates annotations at runtime.
-from mobgap.weartime.pipeline import _conditionally_to_bf
 
 
 class _TrainingDataFromDataset:
-    def __init__(self, dataset: BaseGaitDataset, *, convert_to_body_frame: bool) -> None:
+    def __init__(self, dataset: BaseGaitDataset, *, model_config: WearTimeModelConfig | None = None) -> None:
         self.dataset = dataset
-        self.convert_to_body_frame = convert_to_body_frame
+        self.model_config = model_config
 
     def __len__(self) -> int:
         return len(self.dataset)
@@ -25,7 +25,9 @@ class _TrainingDataFromDataset:
 
     def load_recording(self, datapoint_index: int) -> TrainingRecording:
         datapoint = self.dataset[datapoint_index]
-        data = _conditionally_to_bf(datapoint.data_ss, self.convert_to_body_frame)
+        data = datapoint.data_ss
+        if self.model_config is not None:
+            self.model_config.validate_frame(data)
         reference_weartime = datapoint.reference_weartime_
         return data, reference_weartime
 

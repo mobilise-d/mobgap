@@ -54,7 +54,7 @@ savgol_filter.window_length_samples_, savgol_filter.polyorder_
 # %%
 # We will plot the filtered data together with the original data.
 fig, axs = plt.subplots(3, 1, sharex=True)
-for ax, col in zip(axs, ["gyr_x", "gyr_y", "gyr_z"]):
+for ax, col in zip(axs, ["gyr_is", "gyr_ml", "gyr_pa"]):
     ax.set_title(col)
     data[col].plot(ax=ax, label="Original")
     filtered_data[col].plot(ax=ax, label="CWT-filtered")

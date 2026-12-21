@@ -8,7 +8,6 @@ from mobgap.consts import BF_ACC_COLS, BF_SENSOR_COLS, SF_ACC_COLS, SF_SENSOR_CO
 from mobgap.data import LabExampleDataset
 from mobgap.initial_contacts._hklee_algo_improved import IcdHKLeeImproved
 from mobgap.pipeline import GsIterator
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaHKLeeImproved(TestAlgorithmMixin):
@@ -56,7 +55,7 @@ class TestHKLeeImproved:
 class TestHKLeeImprovedRegression:
     @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
     def test_example_lab_data(self, datapoint, snapshot):
-        data = to_body_frame(datapoint.data_ss)
+        data = datapoint.data_ss
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
         if len(ref_walk_bouts) == 0:
             pytest.skip("No reference parameters available.")

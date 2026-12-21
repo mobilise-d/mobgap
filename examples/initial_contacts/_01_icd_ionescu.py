@@ -34,13 +34,11 @@ example_data = LabExampleDataset(
 # Below we apply the algorithm to a lab trail, where we only expect a single gait sequence.
 #
 # Like most algorithms, the algorithm requires the data to be in body frame coordinates.
-# As we know the sensor was well aligned, we can just use ``to_body_frame`` to transform the data.
-from mobgap.utils.conversions import to_body_frame
-
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 single_test = example_data.get_subset(
     cohort="HA", participant_id="001", test="Test11", trial="Trial1"
 )
-imu_data = to_body_frame(single_test.data_ss)
+imu_data = single_test.data_ss
 reference_wbs = single_test.reference_parameters_.wb_list
 
 sampling_rate_hz = single_test.sampling_rate_hz

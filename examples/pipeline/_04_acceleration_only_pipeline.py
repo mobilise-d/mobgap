@@ -21,7 +21,7 @@ the pipeline cannot produce the full Mobilise-D output set.
 
 # %%
 # Use one lab recording and retain only its acceleration channels.
-from mobgap.consts import SF_ACC_COLS
+from mobgap.consts import BF_ACC_COLS
 from mobgap.data import GaitDatasetFromData, LabExampleDataset
 from mobgap.laterality import LrcBenMansour
 from mobgap.pipeline import GenericMobilisedPipeline
@@ -30,10 +30,11 @@ recording = LabExampleDataset().get_subset(
     cohort="HA", participant_id="001", test="Test5", trial="Trial2"
 )
 acc_only_recording = GaitDatasetFromData(
-    {"test": {"LowerBack": recording.data_ss[SF_ACC_COLS]}},
+    {"test": {"LowerBack": recording.data_ss[BF_ACC_COLS]}},
     recording.sampling_rate_hz,
     _participant_metadata={"test": recording.participant_metadata},
     _recording_metadata={"test": recording.recording_metadata},
+    assume_single_sensor_aligned_to_body_frame=True,
 )[0]
 
 # %%

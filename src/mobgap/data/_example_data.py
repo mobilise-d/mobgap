@@ -3,12 +3,15 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Optional
 
+import pandas as pd
+
 from mobgap import PROJECT_ROOT, __version__
 from mobgap.data._mobilised_matlab_loader import (
     BaseGenericMobilisedDataset,
     GenericMobilisedDataset,
     matlab_dataset_docfiller,
 )
+from mobgap.data.base import _to_body_frame_if_aligned
 
 LOCAL_EXAMPLE_PATH = PROJECT_ROOT / "example_data/"
 
@@ -179,3 +182,7 @@ class LabExampleDataset(BaseGenericMobilisedDataset):
 
     def _get_file_index_metadata(self, path: Path) -> tuple[str, ...]:
         return path.parents[1].name, path.parents[0].name
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return _to_body_frame_if_aligned(super().data_ss, aligned=True)

@@ -22,7 +22,6 @@ from tpcp.parallel import Parallel, delayed
 from xgboost import XGBClassifier
 
 from mobgap.consts import BF_SENSOR_COLS
-from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.weartime._model_config import WearTimeModelConfig
 from mobgap.weartime.base import (
     BaseWeartimeDetector,
@@ -204,7 +203,9 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
                         random_state=42,
                         n_jobs=4,
                     ),
-                    "model_config": WearTimeModelConfig(feature_names=tuple(FEATURE_ORDER_90PCT)),
+                    "model_config": WearTimeModelConfig(
+                        feature_names=tuple(FEATURE_ORDER_90PCT), requires_body_frame=True
+                    ),
                     "overlap": 0.75,
                     "prediction_threshold": 0.5,
                     "window_chunk_size": 1024,
@@ -249,6 +250,11 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.memory = memory
         self.waking_hours = waking_hours
 
+    @property
+    def requires_body_frame(self) -> bool:
+        """Whether this detector requires body-frame input data."""
+        return self.model_config.requires_body_frame
+
     @make_action_safe
     @base_weartime_docfiller
     def detect(self, data: pd.DataFrame, *, sampling_rate_hz: float, **_: Unpack[dict[str, Any]]) -> Self:
@@ -256,7 +262,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz
         _validate_waking_hours(self.waking_hours)
-        assert_is_sensor_data(data, frame="body")
+        self._validate_input_frame(data)
 
         clf = self.clf
         check_is_fitted(clf)
@@ -329,7 +335,7 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
 
     def extract_features(self, data: pd.DataFrame, sampling_rate_hz: float) -> pd.DataFrame:
         """Extract features without running the classifier, including from an untrained input configuration."""
-        assert_is_sensor_data(data, frame="body")
+        self._validate_input_frame(data)
         window_samples, step_samples = self._window_parameters(sampling_rate_hz)
         window_start_end_ = window_start_end(len(data), window_samples, step_samples)
         feature_names = self.model_config.feature_names
