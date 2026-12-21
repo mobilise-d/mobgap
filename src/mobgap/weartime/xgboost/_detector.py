@@ -129,8 +129,8 @@ class WtdMegaritisXGBoost(BaseWeartimeDetector):
     The detector extracts time-domain and frequency-domain features from overlapping windows and classifies
     each window with a sklearn-compatible classifier. By default, ``WtdMegaritisXGBoost`` and
     ``PredefinedParameters.sustain_weartime`` use the 74-feature SO(3) orientation-invariant model, which accepts
-    both sensor-frame and body-frame IMU data without requiring known mounting alignment. The 79-feature oriented
-    variant (90%% cumulative SHAP importance, body frame required) remains available via
+    both sensor-frame and body-frame IMU data without requiring known mounting alignment. The 79-feature body-frame
+    variant from Megaritis et al. (2026) (90%% cumulative SHAP importance) is also available via
     ``PredefinedParameters.sustain_weartime_oriented`` and ``PredefinedParameters.empty_oriented``. Custom models
     can select any subset or mix of the 304 supported features via ``model_config.feature_names``.
 
