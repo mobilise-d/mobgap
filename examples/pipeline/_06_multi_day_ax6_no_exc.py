@@ -101,13 +101,17 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # If the participant could remove the sensor, estimate wear from the signals.
 # The default ``PredefinedParameters.sustain_weartime`` XGBoost model uses 74
 # SO(3) orientation-invariant features (``requires_body_frame=False``), so it
-# runs directly on ``day.data_ss`` in either the sensor frame or the body frame
-# —both with and without ``per_gs_reorientation`` enabled above.
+# handles misoriented sensor-frame data and works directly on ``day.data_ss``
+# both with and without ``per_gs_reorientation`` enabled above.
 #
-# Orientation-dependent wear-time models (``sustain_weartime_oriented``,
-# :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`, and
-# :class:`~mobgap.weartime.WtdMegaritisSignal`) have ``requires_body_frame=True``
-# and require body-frame ``day.data_ss`` (``assume_single_sensor_aligned_to_body_frame=True``).
+# By contrast, orientation-dependent wear-time models
+# (``sustain_weartime_oriented``, :class:`~mobgap.weartime.cnn.WtdMegaritisCNN`,
+# and :class:`~mobgap.weartime.WtdMegaritisSignal`) have
+# ``requires_body_frame=True``: they assume verified body-frame alignment
+# (``assume_single_sensor_aligned_to_body_frame=True``), cannot handle
+# misoriented data, and are therefore not compatible with automatic
+# ``per_gs_reorientation`` active in the pipeline (which requires sensor-frame
+# ``day.data_ss``).
 #
 # If the sensor was fixed in place and you know it was worn throughout
 # the recording, replace the XGBoost import and detector with
