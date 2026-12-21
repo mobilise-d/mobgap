@@ -700,9 +700,9 @@
             "end":14574,
             "lr_label":"left",
             "stride_duration_s":2.67,
-            "cadence_spm":100.2972272575,
+            "cadence_spm":96.0694754491,
             "stride_length_m":1.033350475,
-            "walking_speed_mps":0.8635842722
+            "walking_speed_mps":0.8267166482
         },
         {
             "wb_id":3,
@@ -712,9 +712,9 @@
             "end":14447,
             "lr_label":"right",
             "stride_duration_s":0.83,
-            "cadence_spm":100.237884659,
+            "cadence_spm":93.0298225095,
             "stride_length_m":1.049748721,
-            "walking_speed_mps":0.8768423022
+            "walking_speed_mps":0.8139852242
         },
         {
             "wb_id":3,
@@ -724,9 +724,9 @@
             "end":14514,
             "lr_label":"right",
             "stride_duration_s":0.67,
-            "cadence_spm":100.8403361345,
+            "cadence_spm":92.9218200981,
             "stride_length_m":1.0304332463,
-            "walking_speed_mps":0.865910291
+            "walking_speed_mps":0.7968577815
         },
         {
             "wb_id":3,
