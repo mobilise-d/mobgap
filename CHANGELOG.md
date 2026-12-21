@@ -199,9 +199,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/pull/273)
 - **Breaking:** The default Hampel smoothing in `CadFromIc`, `CadFromIcDetector`, and `SlZijlstra` now preserves
   deviations of up to 0.075 s in step time and 0.05 m in step length (0.10 m in reported stride length), respectively.
+  Positive deviation floors include an absolute tolerance of 1e-9 in the input units.
   This can change cadence and stride-length results. To reproduce the previous behavior, pass
   `step_time_smoothing=HampelFilter(2, 3.0)` or `step_length_smoothing=HampelFilter(2, 3.0)` to the corresponding
-  algorithm. Direct uses of `HampelFilter` retain the old default. (https://github.com/mobilise-d/mobgap/issues/101)
+  algorithm. Direct uses of `HampelFilter` retain the old default. (https://github.com/mobilise-d/mobgap/issues/101, https://github.com/mobilise-d/mobgap/pull/318)
 - **Breaking:** mobgap now requires Python 3.11 or newer. Users on Python 3.9 or 3.10 must upgrade Python before
   installing this release.
 - **Breaking:** mobgap now requires pandas 3.0 or newer. Users with pandas 2.x pinned must upgrade pandas before
@@ -240,6 +241,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   task, or input file as applicable.
 
 ### Fixed
+
+- Treat stride lengths, turn angles and physiological DMO values within 1e-9 of a threshold in the
+  measurement's units as equal to that threshold. This preserves inclusive and exclusive limits when
+  rounding affects the last digits. For example, a 15 cm stride at the default exclusive minimum is
+  excluded and a 45° turn at the inclusive minimum is retained. To reproduce earlier decisions for
+  borderline values, use the previous release. (https://github.com/mobilise-d/mobgap/pull/318)
 
 - Include zero-bout groups in walking-bout counts and totals. Grouped sums stay missing when there are
   bouts but every measurement is missing. Duration-only tables support counts and walking time.
