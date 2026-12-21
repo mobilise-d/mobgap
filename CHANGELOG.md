@@ -28,8 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `data_ss`, or if `per_gs_reorientation` is enabled on body-frame `data_ss`.
   - `ReorientationMethodDM.detect_correct` now requires sensor-frame input and raises if passed body-frame data.
   - All `BaseWeartimeDetector` implementations now declare and enforce `requires_body_frame` (default `True` on
-    `WtdMegaritisSignal`, `WtdMegaritisXGBoost`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on
-    `AssumeAlwaysWornWearTimeDetector`).
+    `WtdMegaritisSignal`, `WtdMegaritisCNN`, and `WearTimeModelConfig`; `False` on `AssumeAlwaysWornWearTimeDetector`
+    and the default `WtdMegaritisXGBoost`).
+  - `WtdMegaritisXGBoost` now defaults to the 74-feature SO(3) orientation-invariant model (`empty_xgboost` /
+    `sustain_weartime`, `requires_body_frame=False`); the 79-feature oriented variant is available under
+    `empty_oriented` / `sustain_weartime_oriented` (`requires_body_frame=True`), mirrored on
+    `WtdMegaritisXGBoostTrainer`.
 
 - Treat measurements within 1e-9 of a threshold in the measurement's units as equal to that threshold.
   This applies to stride lengths, turn angles, physiological DMO limits, Iluz gait sequence durations,

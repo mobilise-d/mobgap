@@ -192,21 +192,24 @@ optimizers = {
     "WtdMegaritisXGBoost__optimized_and_retrained": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
             algo=WtdMegaritisXGBoost(
-                memory=Memory(cache_dir, compress=3, verbose=0),
+                **{
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_oriented,
+                    "memory": Memory(cache_dir, compress=3, verbose=0),
+                }
             ),
         ),
-        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_oriented,
     ),
     "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained": WearTimeOptunaSearch(
         WtdMegaritisXGBoostTrainer(
             algo=WtdMegaritisXGBoost(
                 **{
-                    **WtdMegaritisXGBoost.PredefinedParameters.empty_orientation_invariant,
+                    **WtdMegaritisXGBoost.PredefinedParameters.empty_xgboost,
                     "memory": Memory(cache_dir, compress=3, verbose=0),
                 }
             ),
         ),
-        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime_orientation_invariant,
+        **WtdMegaritisXGBoostTrainer.HyperparameterSearchPresets.sustain_weartime,
     ),
     "WtdMegaritisCNN__retrained": Optimize(
         WtdMegaritisCNNTrainer(
