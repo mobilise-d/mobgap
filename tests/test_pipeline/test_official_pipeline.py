@@ -630,8 +630,6 @@ class TestIterPreprocessedGsGroups:
         pd.testing.assert_frame_equal(together, pipeline.raw_per_stride_parameters_.droplevel("gs_group_id"))
 
     def test_bout_spanning_groups_can_be_sliced_after_rerun(self):
-        from mobgap.utils.conversions import to_body_frame
-
         class TwoSequences(BaseGsDetector):
             def detect(self, data, **kwargs):
                 self.gs_list_ = pd.DataFrame({"start": [100, 550], "end": [400, 850]}).rename_axis("gs_id")
@@ -656,16 +654,14 @@ class TestIterPreprocessedGsGroups:
         first_second = refined.loc[(0, 1, 0, 0)]
         assert first_second["sec_start_samples"] == 600
         assert first_second["sec_end_samples"] == 700
-        assert first_second["stride_length_m"] == pytest.approx(
-            to_body_frame(dataset.data_ss.iloc[600:801]).acc_is.mean()
-        )
+        assert first_second["stride_length_m"] == pytest.approx(dataset.data_ss.iloc[600:801].acc_is.mean())
         assert (region.start, region.end) == (150, 800)
-        pd.testing.assert_frame_equal(signal, to_body_frame(dataset.data_ss.iloc[150:800]))
+        pd.testing.assert_frame_equal(signal, dataset.data_ss.iloc[150:800])
 
     @pytest.mark.parametrize("gap", [-0.001, float("inf"), float("nan")])
     def test_invalid_group_gap(self, gap):
         with pytest.raises(ValueError, match="gs_group_max_gap_s"):
-            _minimal_pipeline(gs_group_max_gap_s=gap).run(_sensor_frame_test_dataset())
+            _minimal_pipeline(gs_group_max_gap_s=gap).run(_body_frame_test_dataset())
 
     def test_intersections_preserve_order_ids_and_samples(self, pipeline):
         turns = pd.DataFrame(
@@ -712,7 +708,7 @@ class TestIterPreprocessedGsGroups:
             gait_sequence_detection=OverlappingSequences(),
             initial_contact_detection=_EmptyIcDetector(),
             gs_group_max_gap_s=0,
-        ).run(_sensor_frame_test_dataset())
+        ).run(_body_frame_test_dataset())
         assert pipeline.gs_group_list_.values.tolist() == [[5, 40]]
         assert pipeline.gs_list_.index.tolist() == [(0, 8), (0, 2), (0, 4)]
         query = pd.DataFrame({"start": [10], "end": [15]})

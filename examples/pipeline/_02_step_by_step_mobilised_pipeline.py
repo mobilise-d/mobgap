@@ -247,20 +247,20 @@ from mobgap.laterality import LrcUllrich
 from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.stride_length import SlZijlstra
 from mobgap.turning import TdElGohary
-from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.conversions import as_samples
 from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
 from mobgap.walking_speed import WsNaive
 
 sampling_rate_hz = long_trial.sampling_rate_hz
 participant_metadata = long_trial.participant_metadata
 if use_reorientation:
-    imu_data = long_trial.data_ss
+    imu_data = long_trial.data["LowerBack"]
     gsd = GsdIluzAdaptiveGravity(
         expected_pa_axis="z", pa_peak_aggregation="max"
     )
     reorientation = ReorientationMethodDM(correction_mode="full")
 else:
-    imu_data = to_body_frame(long_trial.data_ss)
+    imu_data = long_trial.data_ss
     gsd = GsdIluz()
     reorientation = None
 
