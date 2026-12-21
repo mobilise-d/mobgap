@@ -672,10 +672,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         Parameters
         ----------
         sub_region_list
-            A region list containing a SINGLE subregion (i.e. on row) within the current region.
-            The "start" and "end" values need to be relative to the current gait sequence the parent is iterating over.
-            For the ``with_subregions`` method this must be just a single GS.
-            If you want to iterate multiple GSs see ``iterate_subregions``.
+            A single row with ``start`` and ``end`` relative to the current region.
+            Use ``iterate_subregions`` for multiple rows.
         data
             Optional data to slice for the subregion instead of the current parent-region data.
 
@@ -709,9 +707,8 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
         """
         if len(sub_region_list) != 1:
             raise ValueError(
-                "``with_subregions`` can only be used with single-subregions. "
-                "However, the passed ``region_list`` has 0 or more than one GSs. "
-                "If you want to process multiple sub-regions, use ``iterate_subregions``."
+                "``with_subregion`` requires exactly one row in ``sub_region_list``. "
+                "Use ``iterate_subregions`` for multiple rows."
             )
         return list(self.iterate_subregions(sub_region_list, data=data))[0]  # noqa: RUF015
 
@@ -723,18 +720,14 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
     ) -> Iterator[tuple[tuple[Region, pd.DataFrame], DataclassT]]:
         """Context manager for handling a subregion of the current gait sequence.
 
-        The child remains active throughout the block, so nested calls slice it. In contrast,
-        ``with_subregion`` returns the child after restoring the enclosing region.
-        However, it also performs a check that you are only writing to the intended result object while within the
-        ``with`` block, which hopefully prevents some mistakes.
+        The child remains active throughout the block, so nested calls slice it.
+        On exit, the iterator restores the enclosing region and checks that its result is unchanged.
 
         Parameters
         ----------
         sub_region_list
-            The list of subregions within the current gait-sequence.
-            The "start" and "end" values need to be relative to the current gait sequence the parent is iterating over.
-            For the ``with_subregions`` method this must be just a single GS.
-            If you want to iterate multiple GSs see ``iterate_subregions``.
+            A single row with ``start`` and ``end`` relative to the current region.
+            Use ``iterate_subregions`` for multiple rows.
         data
             Optional data to slice for the subregion instead of the current parent-region data.
 
@@ -744,11 +737,6 @@ class GsIterator(BaseTypedIterator[RegionDataTuple, DataclassT], Generic[Datacla
             A tuple with a gait-sequence object and the data corresponding to the subregion.
         result_object
             An empty result object for the subregion that can be used to provide results for it.
-
-        Notes
-        -----
-        Internally, this simply uses ``iterate_subregions``, but completes the iteration over the single GS and returns
-        it.
 
         Examples
         --------

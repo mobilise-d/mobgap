@@ -43,9 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gs_iterator_.results_` tables gain a leading `gs_group_id`. `raw_per_sec_parameters_` also keeps `r_gs_id`
   before `sec_id`. The iterator's raw results now include group, sequence and refined sequence
   entries. Use `iteration_context.get("parent_regions", ())` to identify their ancestors.
-  For standard detector outputs, recover the previous table indexes with `table.droplevel("gs_group_id")` or, for pipeline per-second
-  results, `table.droplevel(["gs_group_id", "r_gs_id"])`. For a custom detector's exact original index,
-  access `pipeline.gait_sequence_detection_.gs_list_` with intermediate retention enabled.
+  For standard detector outputs, use `table.droplevel("gs_group_id")` to remove the group level.
+  For `raw_per_sec_parameters_`, `table.droplevel(["gs_group_id", "r_gs_id"])` leaves `(gs_id, sec_id)`.
+  To obtain sample coordinates, follow **Second centers and persisted results** above.
+  For a custom detector's original index, access `pipeline.gait_sequence_detection_.gs_list_` with
+  intermediate retention enabled.
   In `per_stride_parameters_`, `original_gs_id` is now a `(gs_group_id, gs_id)` tuple. Look up a stride's
   sequence with `pipeline.gs_list_.loc[stride.original_gs_id]` or use `stride.original_gs_id[1]` to recover
   the detector ID. The assembled `(wb_id, s_id)` index is unchanged.
