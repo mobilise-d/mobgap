@@ -207,7 +207,7 @@ class TdElGohary(BaseTurnDetector):
         # We pre-calculate the yaw-angle here, eventhough we might not need it, if no peaks were detected.
         # This has some performance overhead, but it ensures that the yaw angle is always available as output, which
         # might be helpful for debugging, in particular when no turns were detected unexpectedly.
-        yaw_angle = cumulative_trapezoid(gyr_is, dx=1 / sampling_rate_hz, initial=0)
+        yaw_angle = cumulative_trapezoid(gyr_is.astype(float, copy=False), dx=1 / float(sampling_rate_hz), initial=0)
         self.yaw_angle_ = pd.DataFrame({"angle_deg": yaw_angle}, index=data.index)
 
         # Note: The "abs" part here is missing in the original matlab implementation.

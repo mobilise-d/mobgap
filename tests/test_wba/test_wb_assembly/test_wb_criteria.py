@@ -53,6 +53,12 @@ class TestMaxBreakCriteria(BaseTestCriteriaTermination):
             1,
         )
 
+    def test_float32_maximum(self):
+        strides = pd.DataFrame({"start": [0.0, 1.7], "end": [1.0, 2.0]})
+        rule = MaxBreakCriteria(np.float32(0.7))
+        result = rule.check_wb_start_end(strides, original_start=0, current_start=0, current_end=1, sampling_rate_hz=1)
+        assert result == (None, 0, 1)
+
     def test_roundoff_at_max_break(self):
         strides = pd.DataFrame({"start": [0, 1069], "end": [100, 1169]})
         result = MaxBreakCriteria(30).check_wb_start_end(

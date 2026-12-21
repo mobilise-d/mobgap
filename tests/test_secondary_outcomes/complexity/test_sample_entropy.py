@@ -20,6 +20,13 @@ class TestMetaSampleEntropy(TestAlgorithmMixin):
 
 
 class TestSampleEntropy:
+    def test_float32_minimum_is_below_point_seven_seconds(self):
+        data = pd.DataFrame({"acc_is": np.ones(70)})
+        result = SampleEntropy(acc_columns=["acc_is"], min_duration_s=np.float32(0.7)).calculate(
+            data, sampling_rate_hz=100
+        )
+        assert result.signal_based_parameters_.iloc[0] == 0
+
     def test_roundoff_at_exclusive_minimum_duration(self):
         data = pd.DataFrame({"acc_is": np.ones(969)})
         result = SampleEntropy(acc_columns=["acc_is"], min_duration_s=30).calculate(data, sampling_rate_hz=32.3)

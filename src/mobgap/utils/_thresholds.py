@@ -14,6 +14,7 @@ _Values = TypeVar("_Values", pd.Series, pd.DataFrame, np.ndarray)
 
 def at_most(value: float, limit: float) -> bool:
     """Compare scalar measurements without allocating arrays in per-stride checks."""
+    value, limit = float(value), float(limit)
     return value <= limit or math.isclose(value, limit, abs_tol=THRESHOLD_ATOL, rel_tol=0)
 
 
