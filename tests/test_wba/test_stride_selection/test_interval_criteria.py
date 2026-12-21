@@ -6,6 +6,15 @@ from tests.test_wba.conftest import window
 
 
 class TestIntervalParameterCriteria:
+    def test_roundoff_at_stride_length_limits(self):
+        # Equal contributions from two seconds at 100 Hz.
+        length = (31 * 0.14 + 31 * 0.16) / 62
+        strides = pd.DataFrame({"stride_length_m": [length, 0.15 + 1e-8, 1.0 + 1e-12, 1.0 + 1e-8]})
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 1.0)
+        assert rule.check_multiple(strides).tolist() == [False, True, True, False]
+        rule.set_params(inclusive=(True, False))
+        assert rule.check_multiple(strides).tolist() == [True, True, False, False]
+
     @pytest.mark.parametrize(
         ("lower", "upper", "value", "result"),
         (

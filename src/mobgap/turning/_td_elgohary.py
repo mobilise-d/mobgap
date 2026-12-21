@@ -10,6 +10,7 @@ from mobgap.data_transform import ButterworthFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.orientation_estimation.base import BaseOrientationEstimation
 from mobgap.turning.base import BaseTurnDetector, base_turning_docfiller
+from mobgap.utils._thresholds import within_bounds
 from mobgap.utils.conversions import as_samples
 from mobgap.utils.dtypes import get_frame_definition
 from mobgap.utils.intervals import (
@@ -72,7 +73,7 @@ class TdElGohary(BaseTurnDetector):
         The allowed duration of a turn in seconds.
         This is evaluated as the final step of the algorithm.
     allowed_turn_angle_deg
-        The allowed turning angle of a turn in degrees.
+        The allowed turning angle in degrees, inclusive within 1e-9 degrees of either bound.
         This is evaluated as the final step of the algorithm.
     orientation_estimation
         An optional instance of an orientation estimation algorithm to transform the IMU signal to the global frame.
@@ -281,8 +282,8 @@ class TdElGohary(BaseTurnDetector):
         )
 
         # Finally we filter based on the durations and the angles
-        bool_map = turns["duration_s"].between(*self.allowed_turn_duration_s) & turns["angle_deg"].abs().between(
-            *self.allowed_turn_angle_deg
+        bool_map = turns["duration_s"].between(*self.allowed_turn_duration_s) & within_bounds(
+            turns["angle_deg"].abs(), *self.allowed_turn_angle_deg
         )
         self.turn_list_ = turns.loc[bool_map].copy().pipe(_as_valid_turn_list)
 

@@ -44,6 +44,13 @@ def create_turn_series(
 
 
 class TestTdElGohary:
+    @pytest.mark.parametrize(("angle", "count"), [(45.0, 1), (45.0 - 1e-7, 0)])
+    def test_roundoff_at_minimum_angle(self, angle, count):
+        # The final sample has half weight in the trapezoidal integral.
+        data = pd.DataFrame({"gyr_is": np.r_[np.zeros(20), np.full(49, 2 * angle), 4 * angle, np.zeros(20)]})
+        result = TdElGohary(smoothing_filter=None).detect(data, sampling_rate_hz=100)
+        assert len(result.turn_list_) == count
+
     @pytest.mark.parametrize("all_columns,required_column", [(BF_SENSOR_COLS, "gyr_is"), (BGF_SENSOR_COLS, "gyr_gis")])
     def test_yaw_gyroscope_only_matches_full_input(self, all_columns, required_column):
         data = pd.DataFrame(np.zeros((1000, 6)), columns=all_columns)

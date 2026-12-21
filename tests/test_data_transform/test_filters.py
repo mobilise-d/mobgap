@@ -235,6 +235,17 @@ class TestFirFilter:
 
 
 class TestHampelFilter:
+    @pytest.mark.parametrize(("median", "value", "floor"), [(0.485, 0.56, 0.075), (0.5, 0.55, 0.05)])
+    def test_roundoff_at_deviation_floor(self, median, value, floor):
+        data = np.array([median, median, value, median, median, value + 1e-8, median, median])
+        result = HampelFilter(2, min_abs_deviation=floor).filter(data).filtered_data_
+        assert result[2] == value
+        assert result[5] == median
+
+    def test_zero_floor_preserves_strict_mad_comparison(self):
+        data = np.array([0.0, 0.0, 1e-12, 0.0, 0.0])
+        assert HampelFilter(2).filter(data).filtered_data_[2] == 0
+
     def test_absolute_deviation_floor_preserves_small_changes_with_zero_mad(self):
         data = np.array([0.5, 0.5, 0.56, 0.5, 0.5, 0.6, 0.5, 0.5])
 

@@ -5,7 +5,8 @@ from scipy._lib.doccer import inherit_docstring_from
 from tpcp import BaseTpcpObject
 
 from mobgap._docutils import make_filldoc
-from mobgap.wba._utils import compare_with_threshold_multiple
+from mobgap.utils._thresholds import within_bounds
+from mobgap.wba._utils import check_thresholds, compare_with_threshold_multiple
 
 
 class BaseIntervalCriteria(BaseTpcpObject):
@@ -109,6 +110,9 @@ class _IntervalParameterCriteria(BaseIntervalCriteria):
     @inherit_docstring_from(BaseIntervalCriteria)
     def check_multiple(self, intervals: pd.DataFrame, *, sampling_rate_hz: Optional[float] = None) -> pd.Series:
         values = self._get_values(intervals, sampling_rate_hz)
+        if values.name == "stride_length_m":
+            lower, upper = check_thresholds(self.lower_threshold, self.upper_threshold)
+            return within_bounds(values, lower, upper, self.inclusive)
         return compare_with_threshold_multiple(values, self.lower_threshold, self.upper_threshold, self.inclusive)
 
 
@@ -119,7 +123,8 @@ class IntervalParameterCriteria(_IntervalParameterCriteria):
     Parameters
     ----------
     parameter
-        The name of the parameter to check.
+        The name of the parameter to check. For ``stride_length_m``, values within 1e-9 m of a bound
+        count as equal to it.
     %(common_paras)s
 
     """
