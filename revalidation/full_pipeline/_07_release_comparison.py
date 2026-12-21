@@ -9,7 +9,7 @@ for the same free-living recordings of the Mobilise-D Technical Validation
 Study (TVS)? We compare releases with
 tagged `validation results
 <https://github.com/mobilise-d/mobgap_validation/tags>`_ and a snapshot
-of the development branch (``main``).
+of the development pipeline (``main``).
 
 Each recording contributes one value per outcome. For stride
 length and walking speed we use the median of the walking-bout averages in each
@@ -24,22 +24,63 @@ total walking time across releases.
 """
 
 # %%
-# Load the stored results
-# -----------------------
-# We load the :ref:`full pipeline results <pipeline_val_results>` by version
-# so the comparison is independent of any local validation checkout.
+# Available releases
+# ------------------
+# Each run queries both repositories with Git. We compare every MobGap release
+# with a matching validation tag, followed by the latest validation main.
+# The commit shown for main identifies the snapshot used throughout this run.
 
+import subprocess
 from itertools import pairwise
 
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 from mobgap.data.validation_results import ValidationResultLoader
+from packaging.version import Version
 
-# Pin the current main commit for reproducibility. Replace this snapshot with
-# the v2.0.0 tag once the validation results are released.
-versions = {tag: tag for tag in ["v0.11.0", "v1.0.0", "v1.2.0"]}
-versions["main"] = "7d19e4e6b273c6c3eeec72e0b6af547a86bf90c8"
+
+def remote_refs(repository: str) -> dict[str, str]:
+    output = subprocess.check_output(
+        [
+            "git",
+            "ls-remote",
+            "--refs",
+            f"https://github.com/mobilise-d/{repository}.git",
+            "refs/tags/v*",
+            "refs/heads/main",
+        ],
+        text=True,
+        timeout=30,
+    )
+    return {
+        ref.split("/", 2)[2]: sha
+        for sha, ref in map(str.split, output.splitlines())
+    }
+
+
+releases = remote_refs("mobgap")
+validation = remote_refs("mobgap_validation")
+tags = sorted(releases.keys() - {"main"}, key=Version)
+versions = {tag: tag for tag in tags if tag in validation}
+versions["main"] = validation["main"]
+
+availability = pd.DataFrame(
+    {
+        "Validation tag or commit": [
+            versions.get(tag, "No matching tag") for tag in tags
+        ]
+        + [versions["main"][:12]]
+    },
+    index=pd.Index([*tags, "main"], name="MobGap version"),
+)
+availability  # noqa: B018
+
+# %%
+# Load the stored results
+# -----------------------
+# We load the :ref:`full pipeline results <pipeline_val_results>` by version
+# so the comparison is independent of any local validation checkout.
 
 
 def load_outcomes(version: str) -> pd.DataFrame:
@@ -82,11 +123,13 @@ comparisons = {
 # %%
 # Did the estimates change?
 # -------------------------
-# Compare consecutive versions before rounding. A zero count means every
-# available estimate was identical for that outcome. We count newly missing or
-# available estimates separately, including recordings without a reference.
-# Even differences at floating-point precision count as changes. The additional
-# threshold of 1e-12 helps distinguish these from larger differences.
+# Compare consecutive versions before rounding. The first number in **Changed**
+# counts absolute differences greater than 1e-12 in the outcome's units.
+# The number in parentheses counts nonzero differences up to and including
+# 1e-12, which we treat as floating-point noise. For example, 0 (5)
+# means only five estimates differed, all within that tolerance.
+# We count newly missing or available estimates separately, including
+# recordings without a reference.
 
 rows = []
 for previous, current in pairwise(versions):
@@ -95,13 +138,14 @@ for previous, current in pairwise(versions):
             estimates[current][outcome]
         )
         difference = (after - before).abs().dropna()
+        changed = difference.gt(1e-12).sum()
+        within_tolerance = difference.ne(0).sum() - changed
         rows.append(
             {
                 "Versions": f"{previous} → {current}",
                 "Outcome": outcome,
                 "Compared": len(difference),
-                "Changed": difference.ne(0).sum(),
-                "Above 1e-12": difference.gt(1e-12).sum(),
+                "Changed": f"{changed} ({within_tolerance})",
                 "Availability changed": (before.isna() != after.isna()).sum(),
                 "Largest absolute change": difference.max(),
             }
@@ -119,7 +163,7 @@ changes  # noqa: B018
 # and the mean absolute difference between versions summarise each pair.
 # Even a perfect correlation can hide a systematic shift in the estimates.
 
-colors = ["#3973ac", "#008675", "#96549c", "#c35b16"]
+colors = sns.color_palette("colorblind", n_colors=len(versions))
 
 
 def pair_plot(outcome: str, data: pd.DataFrame) -> None:
@@ -185,7 +229,9 @@ for outcome, data in comparisons.items():
 # Lower values indicate closer agreement with the reference. Each panel uses
 # recordings with a reference and estimates from every version.
 
-fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
+fig, axes = plt.subplots(
+    1, 3, figsize=(max(12, 2.5 * len(versions)), 4), layout="constrained"
+)
 for ax, (outcome, data) in zip(axes, comparisons.items()):
     errors = data.sub(reference[outcome], axis="index").abs().dropna()
     boxes = ax.boxplot(
@@ -199,7 +245,9 @@ for ax, (outcome, data) in zip(axes, comparisons.items()):
     for box, color in zip(boxes["boxes"], colors):
         box.set_facecolor(color)
         box.set_alpha(0.75)
-    ax.set_xticks(range(1, len(errors.columns) + 1), errors.columns)
+    ax.set_xticks(
+        range(1, len(errors.columns) + 1), errors.columns, rotation=30
+    )
     ax.set_title(f"{outcome} · n = {len(errors)}", fontsize=11)
     ax.set_ylim(bottom=0)
     ax.grid(axis="y", alpha=0.25)
