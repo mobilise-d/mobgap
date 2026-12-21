@@ -9,6 +9,7 @@ from tpcp.misc import TypedIteratorResultTuple
 
 from mobgap.pipeline import GsIterator, create_aggregate_df, iter_gs
 from mobgap.pipeline._gs_iterator import Region, RegionDataTuple
+from mobgap.utils.per_second import create_sec_grid
 
 
 @dataclass
@@ -335,19 +336,17 @@ class TestSubregionIteration:
                 assert gs_signal.value.iloc[0] == start * 2
                 with iterator.subregion(refined) as ((_, window), child):
                     assert window.value.iloc[0] == (start + 2) * 2
-                    child.cadence_per_sec = pd.DataFrame({"cadence": [90]}, index=pd.Index([1], name="sample"))
+                    child.cadence_per_sec = create_sec_grid(len(window), sampling_rate_hz=10).assign(cadence_spm=90)
                 for (_, sibling), sr in iterator.iterate_subregions(refined):
                     assert_frame_equal(sibling, window)
                     sr.ic_list = pd.DataFrame({"ic": [4]}).rename_axis("step_id")
                 result.turn_list = pd.DataFrame({"start": [1], "end": [3]})
         assert iterator.results_.ic_list.ic.tolist() == [19, 36, 69, 86]
         assert iterator.results_.ic_list.index.names == ["group_id", "gs_id", "refined_id", "step_id"]
-        assert iterator.results_.cadence_per_sec.index.tolist() == [
-            (0, 0, 0, 16),
-            (0, 1, 0, 33),
-            (1, 0, 0, 66),
-            (1, 1, 0, 83),
-        ]
+        cadence = iterator.results_.cadence_per_sec
+        assert cadence.index.tolist() == [(0, 0, 0, 0), (0, 1, 0, 0), (1, 0, 0, 0), (1, 1, 0, 0)]
+        assert cadence.sec_start_samples.tolist() == [15, 32, 65, 82]
+        assert cadence.sec_end_samples.tolist() == [25, 42, 75, 92]
         assert iterator.results_.turn_list.start.tolist() == [14, 31, 64, 81]
 
     def test_sibling_results_cannot_mix_region_identifiers(self):
@@ -602,8 +601,6 @@ class TestAggregateDf:
 
     @pytest.mark.parametrize("preset_name", ["default_aggregation", "default_aggregation_rel_to_gs"])
     def test_per_sec_presets_offset_bounds_and_preserve_sec_id(self, preset_name):
-        from mobgap.utils.per_second import create_sec_grid
-
         data = pd.DataFrame(np.zeros((600, 3)), columns=["acc_is", "acc_ml", "acc_pa"])
         gs_list = pd.DataFrame({"start": [50, 300], "end": [250, 520]}, index=pd.Index([0, 1], name="gs_id"))
         preset = getattr(GsIterator.PredefinedParameters, preset_name)

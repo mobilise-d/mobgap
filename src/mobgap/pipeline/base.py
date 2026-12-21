@@ -175,8 +175,8 @@ mobilised_pipeline_docfiller = make_filldoc(
         This is a DataFrame with the detected turns (start, end, angle, ...).
     raw_per_sec_parameters_
         A combined dataframe with all calculated per-second parameters.
-        The index is ``(gs_group_id, gs_id, r_gs_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store the exact
-        floating-point sample boundaries of each second relative to the start of the recording.
+        The index is ``(gs_group_id, gs_id, r_gs_id, sec_id)``, and ``sec_start_samples`` and ``sec_end_samples`` store
+        the exact floating-point sample boundaries of each second relative to the start of the recording.
     raw_per_stride_parameters_
         Stride parameters, bounds and laterality indexed by ``(gs_group_id, gs_id, s_id)`` before selection.
     """,

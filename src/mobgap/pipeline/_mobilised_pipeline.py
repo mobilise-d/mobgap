@@ -97,7 +97,7 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
        * - ``raw_turn_list_``
          - ``gs_group_id``, ``gs_id``, ``turn_id``
        * - ``raw_per_sec_parameters_``
-         - ``gs_group_id``, ``gs_id``, ``r_gs_id``, ``sec_center_samples``
+         - ``gs_group_id``, ``gs_id``, ``r_gs_id``, ``sec_id``
        * - ``raw_per_stride_parameters_``
          - ``gs_group_id``, ``gs_id``, ``s_id``
        * - ``per_stride_parameters_``

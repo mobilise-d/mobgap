@@ -199,7 +199,7 @@ class TestFullPipelineRegression:
         assert result.raw_ic_list_.index.names == ["gs_group_id", "gs_id", "step_id"]
         assert result.raw_turn_list_.index.names == ["gs_group_id", "gs_id", "turn_id"]
         assert result.raw_per_stride_parameters_.index.names == ["gs_group_id", "gs_id", "s_id"]
-        assert result.raw_per_sec_parameters_.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_center_samples"]
+        assert result.raw_per_sec_parameters_.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
         strides = result.per_stride_parameters_
         assert all(isinstance(key, tuple) and key in result.gs_list_.index for key in strides.original_gs_id)
         # Compare the original detector IDs and all gait parameters with the published layout.
@@ -458,7 +458,7 @@ class TestFullPipelineEdgeCases:
 
         assert result.raw_ic_list_.empty
         assert result.raw_per_sec_parameters_.empty
-        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
         assert list(result.raw_per_sec_parameters_.columns) == [
             "sec_start_samples",
             "sec_end_samples",
@@ -621,8 +621,11 @@ class TestIterPreprocessedGsGroups:
         [(region, signal)] = pipeline.iter_preprocessed_gs_groups(intersections=bouts)
         assert pipeline.per_stride_parameters_.original_gs_id.tolist() == [(0, 0), (0, 0), (0, 1), (0, 1)]
         refined = pipeline.gs_iterator_.results_.stride_length_per_sec
-        assert refined.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_center_samples"]
-        assert refined.loc[(0, 1, 0, 650), "stride_length_m"] == pytest.approx(
+        assert refined.index.names == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
+        first_second = refined.loc[(0, 1, 0, 0)]
+        assert first_second["sec_start_samples"] == 600
+        assert first_second["sec_end_samples"] == 700
+        assert first_second["stride_length_m"] == pytest.approx(
             to_body_frame(dataset.data_ss.iloc[600:801]).acc_is.mean()
         )
         assert (region.start, region.end) == (150, 800)
@@ -819,7 +822,7 @@ class TestIntermediateRetention:
 
         result = MobilisedPipelineHealthy().run(dataset)
 
-        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(result.raw_per_sec_parameters_.index.names) == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
         assert list(result.raw_per_sec_parameters_.columns) == [
             "sec_start_samples",
             "sec_end_samples",
@@ -841,7 +844,7 @@ class TestIntermediateRetention:
         ).run(dataset)
 
         assert pipeline.raw_per_sec_parameters_.empty
-        assert list(pipeline.raw_per_sec_parameters_.index.names) == ["gs_id", "sec_id"]
+        assert list(pipeline.raw_per_sec_parameters_.index.names) == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
         assert list(pipeline.raw_per_sec_parameters_.columns) == ["sec_start_samples", "sec_end_samples"]
         assert "sec_start_samples" not in pipeline.raw_per_stride_parameters_.columns
         assert "sec_end_samples" not in pipeline.raw_per_stride_parameters_.columns

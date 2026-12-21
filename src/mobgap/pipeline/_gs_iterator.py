@@ -212,9 +212,7 @@ def _build_empty_aggregated_df(
     values: list["GsIterator.IteratorResult[Any]"],
 ) -> pd.DataFrame:
     outer_names = (
-        _build_id_cols(values[0].input.region, values[0].iteration_context.get("parent_region", None))
-        if values
-        else [_empty_outer_id_col.get() or "gs_id"]
+        [region.id_origin for region in _region_path(values[0])] if values else [_empty_outer_id_col.get() or "gs_id"]
     )
     outer_levels = [pd.Index([], dtype="int64", name=name) for name in outer_names]
     inner_levels = (
