@@ -40,9 +40,8 @@ class TestMetaGsdIluzAdaptiveGravity(TestAlgorithmMixin):
 @pytest.mark.parametrize("detector", [GsdIluz, GsdIluzAdaptiveGravity])
 @pytest.mark.parametrize(("offset", "count"), [(1e-12, 1), (1e-8, 0)])
 def test_roundoff_at_minimum_duration(detector, offset, count):
-    data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
-    if detector is GsdIluz:
-        data = to_body_frame(data)
+    trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
+    data = trial.data_ss if detector is GsdIluz else trial.data["LowerBack"]
     # Both detectors identify the same 901-sample sequence.
     result = detector(min_gsd_duration_s=9.01 + offset).detect(data, sampling_rate_hz=100.0)
     assert len(result.gs_list_) == count
