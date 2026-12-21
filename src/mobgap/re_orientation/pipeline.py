@@ -1,7 +1,6 @@
 """Helpful pipelines to evaluate reorientation algorithms."""
 
 from collections.abc import Hashable
-from math import isfinite
 from typing import Self
 
 import pandas as pd
@@ -12,8 +11,7 @@ from tpcp.misc import iter_with_warning_error_context
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.pipeline import iter_gs
 from mobgap.re_orientation.base import BaseReorientationCorrector
-from mobgap.utils.conversions import as_samples
-from mobgap.utils.intervals import merge_intervals
+from mobgap.utils.intervals import _group_gait_sequences
 from mobgap.utils.rotations import flip_dataset
 
 # Labels describe simulated mounting states: identity, rotations around PA, and PA-flipped variants.
@@ -121,13 +119,9 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
         """Run the pipeline on a single datapoint."""
         self.datapoint = datapoint
 
-        if not isfinite(self.gs_group_max_gap_s) or self.gs_group_max_gap_s < 0:
-            raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
-        bounds = datapoint.reference_parameters_.wb_list[["start", "end"]].to_numpy(dtype="int64")
-        max_gap = as_samples(self.gs_group_max_gap_s, datapoint.sampling_rate_hz)
-        self.gs_group_list_ = pd.DataFrame(
-            merge_intervals(bounds, gap_size=max_gap), columns=["start", "end"]
-        ).rename_axis("gs_group_id")
+        self.gs_group_list_ = _group_gait_sequences(
+            datapoint.reference_parameters_.wb_list, self.gs_group_max_gap_s, datapoint.sampling_rate_hz
+        )
         self.per_gs_group_algo_ = {}
         self.predictions_per_gs_group_ = {}
         predictions = []
@@ -142,7 +136,7 @@ class ReorientationEmulationPipeline(Pipeline[BaseGaitDatasetWithReference]):
                 ):
                     with make_orientation_context("orientation", {"label": label}):
                         rotated_data = flip_dataset(group_data, rotation)
-                        algo = self.algo.clone().detect_correct(
+                        algo = self.algo.reset().detect_correct(
                             rotated_data, sampling_rate_hz=datapoint.sampling_rate_hz
                         )
                         self.per_gs_group_algo_[(group.id, label)] = algo

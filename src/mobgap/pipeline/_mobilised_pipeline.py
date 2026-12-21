@@ -1,7 +1,6 @@
 import warnings
 from collections.abc import Hashable, Iterator
 from itertools import combinations
-from math import isfinite
 from types import MappingProxyType
 from typing import Any, Final, Generic, Optional, Self
 
@@ -27,10 +26,10 @@ from mobgap.stride_length import SlZijlstra
 from mobgap.stride_length.base import BaseSlCalculator
 from mobgap.turning import TdElGohary
 from mobgap.turning.base import BaseTurnDetector
-from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.conversions import to_body_frame
 from mobgap.utils.df_operations import MultiGroupByPrimaryDfEmptyError, create_multi_groupby
 from mobgap.utils.interpolation import naive_sec_paras_to_regions
-from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
+from mobgap.utils.intervals import _group_gait_sequences, map_intervals_to_regions
 from mobgap.utils.per_second import _empty_sec_df, combine_sec_parameters
 from mobgap.walking_speed import WsNaive
 from mobgap.walking_speed.base import BaseWsCalculator
@@ -463,19 +462,13 @@ class GenericMobilisedPipeline(BaseMobilisedPipeline[BaseGaitDatasetT], Generic[
     def _iter_preprocessed_sequences(
         self, gs_iterator: GsIterator, gait_sequences: pd.DataFrame, imu_data: pd.DataFrame, sampling_rate_hz: float
     ) -> Iterator[tuple[Region, Region, pd.DataFrame, FullPipelinePerGsResult]]:
-        if not isfinite(self.gs_group_max_gap_s) or self.gs_group_max_gap_s < 0:
-            raise ValueError("gs_group_max_gap_s must be finite and non-negative.")
-        max_gap = as_samples(self.gs_group_max_gap_s, sampling_rate_hz)
         sequences = gait_sequences.sort_values("start", kind="stable")
         if "gs_id" in sequences.columns:
             sequences = sequences.set_index("gs_id")
         else:
             id_level = "gs_id" if isinstance(sequences.index, pd.MultiIndex) else 0
             sequences = sequences.set_axis(sequences.index.get_level_values(id_level).rename("gs_id"))
-        bounds = sequences[["start", "end"]].to_numpy(dtype="int64")
-        self.gs_group_list_ = pd.DataFrame(
-            merge_intervals(bounds, gap_size=max_gap), columns=["start", "end"]
-        ).rename_axis("gs_group_id")
+        self.gs_group_list_ = _group_gait_sequences(sequences, self.gs_group_max_gap_s, sampling_rate_hz)
         group_ids = map_intervals_to_regions(sequences, self.gs_group_list_).astype("int64")
         self.gs_list_ = sequences.assign(gs_group_id=group_ids).set_index("gs_group_id", append=True).swaplevel()
         # Only pass coordinates so detector metadata such as wb_id cannot override the gs_id index.
