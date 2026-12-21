@@ -242,6 +242,11 @@ class TestHampelFilter:
         assert result[2] == value
         assert result[5] == median
 
+    def test_positive_floor_does_not_relax_adaptive_threshold(self):
+        # Median 0, MAD 1. The deviation exceeds the adaptive threshold by less than 1e-9.
+        data = np.array([-1.0, -1.0, 3 * 1.4826 + 1e-12, 0.0, 1.0])
+        assert HampelFilter(2, min_abs_deviation=0.075).filter(data).filtered_data_[2] == 0
+
     def test_zero_floor_preserves_strict_mad_comparison(self):
         data = np.array([0.0, 0.0, 1e-12, 0.0, 0.0])
         assert HampelFilter(2).filter(data).filtered_data_[2] == 0

@@ -18,6 +18,11 @@ def within_bounds(
     inclusive: tuple[bool, bool] = (True, True),
 ) -> _PandasData:
     """Treat values within roundoff of a bound as equal, respecting each endpoint's inclusion."""
+    # Compare in the same precision as isclose, retaining nullable masks for extension arrays.
+    if isinstance(values, pd.Series) and isinstance(values.dtype, pd.api.extensions.ExtensionDtype):
+        values = values.astype("Float64")
+    else:
+        values = values.astype(float)
     data = values.to_numpy(dtype=float, na_value=np.nan)
     at_lower = np.isclose(data, lower, atol=THRESHOLD_ATOL, rtol=0)
     at_upper = np.isclose(data, upper, atol=THRESHOLD_ATOL, rtol=0)

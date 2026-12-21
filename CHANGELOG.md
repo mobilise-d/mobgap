@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Treat stride lengths, turn angles and physiological DMO values within 1e-9 of a threshold in the
+  measurement's units as equal to that threshold. This preserves inclusive and exclusive limits when
+  rounding affects the last digits. For example, a 15 cm stride at the default exclusive minimum is
+  excluded and a 45° turn at the inclusive minimum is retained. To reproduce earlier decisions for
+  borderline values, use the previous release. (https://github.com/mobilise-d/mobgap/pull/318)
+
 - Per-second gait parameter tables (`cadence_per_sec_`, `stride_length_per_sec_`, `step_length_per_sec_`,
   `walking_speed_per_sec_`, `raw_per_sec_parameters_`, and `GsIterator` per-second results) are now indexed by
   zero-based integer `sec_id` instead of rounded `sec_center_samples`, and include exact floating-point half-open
@@ -194,8 +200,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Existing imports continue to work. (https://github.com/mobilise-d/mobgap/pull/277)
 
 - Reduce repeated work and temporary allocations in EPFL filtering, Ionescu and ILUZ gait detection,
-  walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks while preserving
-  results. Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
+  walking-bout raw-contact counting, Madgwick orientation estimation, and DMO threshold checks.
+  Threshold checks retain the existing path for empty inputs and alternative numeric dtypes.
   (https://github.com/mobilise-d/mobgap/pull/273)
 - **Breaking:** The default Hampel smoothing in `CadFromIc`, `CadFromIcDetector`, and `SlZijlstra` now preserves
   deviations of up to 0.075 s in step time and 0.05 m in step length (0.10 m in reported stride length), respectively.
@@ -241,12 +247,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   task, or input file as applicable.
 
 ### Fixed
-
-- Treat stride lengths, turn angles and physiological DMO values within 1e-9 of a threshold in the
-  measurement's units as equal to that threshold. This preserves inclusive and exclusive limits when
-  rounding affects the last digits. For example, a 15 cm stride at the default exclusive minimum is
-  excluded and a 45° turn at the inclusive minimum is retained. To reproduce earlier decisions for
-  borderline values, use the previous release. (https://github.com/mobilise-d/mobgap/pull/318)
 
 - Include zero-bout groups in walking-bout counts and totals. Grouped sums stay missing when there are
   bouts but every measurement is missing. Duration-only tables support counts and walking time.

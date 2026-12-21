@@ -112,7 +112,7 @@ class _IntervalParameterCriteria(BaseIntervalCriteria):
         values = self._get_values(intervals, sampling_rate_hz)
         if values.name == "stride_length_m":
             lower, upper = check_thresholds(self.lower_threshold, self.upper_threshold)
-            return within_bounds(values, lower, upper, self.inclusive)
+            return within_bounds(values, lower, upper, self.inclusive).fillna(False).astype(bool)
         return compare_with_threshold_multiple(values, self.lower_threshold, self.upper_threshold, self.inclusive)
 
 

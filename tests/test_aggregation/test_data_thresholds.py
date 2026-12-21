@@ -19,8 +19,7 @@ class TestDataThresholds:
             }
         )
         result = apply_thresholds(data, thresholds, cohort="HA", height_m=None, measurement_condition="free_living")
-        assert result.cadence_spm.iloc[:3].tolist() == [True, True, False]
-        assert not result.cadence_spm.fillna(False).iloc[3]
+        assert result.cadence_spm.tolist() == [True, True, False, False]
 
     def test_snapshot(self, snapshot):
         input_data = pd.read_csv(

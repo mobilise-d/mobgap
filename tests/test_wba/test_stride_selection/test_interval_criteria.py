@@ -6,6 +6,17 @@ from tests.test_wba.conftest import window
 
 
 class TestIntervalParameterCriteria:
+    def test_stride_length_precision_and_missing_values(self):
+        rule = IntervalParameterCriteria("stride_length_m", 0.15, 0.7)
+        # The nearest float32 to 0.7 lies just below the upper bound.
+        strides = pd.DataFrame({"stride_length_m": [0.7]}, dtype="float32")
+        assert rule.check_multiple(strides).tolist() == [True]
+
+        nullable = pd.DataFrame({"stride_length_m": [0.5, pd.NA]}, dtype="Float64")
+        result = rule.check_multiple(nullable)
+        assert result.dtype == bool
+        assert result.tolist() == [True, False]
+
     def test_roundoff_at_stride_length_limits(self):
         # Equal contributions from two seconds at 100 Hz.
         length = (31 * 0.14 + 31 * 0.16) / 62
