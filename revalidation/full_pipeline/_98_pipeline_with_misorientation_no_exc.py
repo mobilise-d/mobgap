@@ -123,6 +123,11 @@ datasets_free_living = MisorientedDataset(
         missing_reference_error_type="skip",
     ),
 )
+datasets_free_living_assumed_body_frame = (
+    datasets_free_living.clone().set_params(
+        assume_single_sensor_aligned_to_body_frame=True
+    )
+)
 
 # %%
 # Running the evaluation
@@ -155,7 +160,12 @@ def run_evaluation(
 # Free-Living
 # ~~~~~~~~~~~
 for name, pipeline in pipelines.items():
-    _, result = run_evaluation(name, pipeline, datasets_free_living)
+    ds = (
+        datasets_free_living_assumed_body_frame
+        if name == "Official_MobiliseD_Pipeline"
+        else datasets_free_living
+    )
+    _, result = run_evaluation(name, pipeline, ds)
     save_evaluation_results(
         name,
         result,

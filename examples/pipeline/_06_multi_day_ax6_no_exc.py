@@ -55,6 +55,7 @@ dataset = AX6Dataset(
     path=Path("week.cwa"),
     tz="Europe/London",
     splitter=split_by_local_days,
+    assume_single_sensor_aligned_to_body_frame=True,
     participant_metadata={
         "height_m": 1.7,
         "sensor_height_m": 1.0,
@@ -67,12 +68,14 @@ print(dataset.index[["recording", "start_time", "end_time"]])
 # %%
 # Decide whether to reorient the sensor
 # -------------------------------------
-# Leave reorientation off if you verified the mounting throughout the week.
-# If you expect frequent mounting errors, read the wear-time guidance
-# below before enabling this option. The commented block corrects flipped
-# or sideways mounting during walking. The adaptive detector finds gait
-# before we correct each gait sequence group. We assume the sensor's z axis
-# still points along the anatomical PA axis in either direction.
+# Leave reorientation off if you verified the mounting throughout the week
+# (with ``assume_single_sensor_aligned_to_body_frame=True`` above).
+# If you expect frequent mounting errors, set
+# ``assume_single_sensor_aligned_to_body_frame=False`` on ``AX6Dataset`` and
+# read the wear-time guidance below before enabling this option. The commented
+# block corrects flipped or sideways mounting during walking. The adaptive
+# detector finds gait before we correct each gait sequence group. We assume the
+# sensor's z axis still points along the anatomical PA axis in either direction.
 from mobgap.pipeline import MobilisedPipelineHealthy
 
 pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
@@ -92,9 +95,10 @@ pipeline = MobilisedPipelineHealthy(retain_intermediate_results=True)
 # -------------------------------
 # If the participant could remove the sensor, estimate wear from the signals.
 # The pretrained SUSTAIN XGBoost model expects 100 Hz signals aligned with
-# the body axes throughout the day. ``to_body_frame`` labels the axes assuming
-# correct mounting. The gait pipeline's optional correction only applies
-# within gait sequence groups and does not change the wear detector's input.
+# the body axes throughout the day (provided by
+# ``assume_single_sensor_aligned_to_body_frame=True`` on ``AX6Dataset``). The
+# gait pipeline's optional correction only applies within gait sequence groups
+# and does not change the wear detector's input.
 #
 # .. warning::
 #    If you expect frequent sensor misorientation, you can't rely on any
@@ -297,14 +301,11 @@ def summarize_turns(turns, primary):
 # We time each day from loading the signals through computing the summaries.
 # The difference between the split boundaries gives us the recording duration,
 # including any time the participant spent without the sensor.
-from mobgap.utils.conversions import to_body_frame
-
-
 def process_day(day, result: DayResults) -> DayResults:
     with measure_time() as day_timer:
         sampling_rate_hz = day.sampling_rate_hz
         wear = detector.reset().detect(
-            to_body_frame(day.data_ss), sampling_rate_hz=sampling_rate_hz
+            day.data_ss, sampling_rate_hz=sampling_rate_hz
         )
 
         gait = pipeline.reset().run(day)

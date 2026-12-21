@@ -8,6 +8,7 @@ import pandas as pd
 
 from mobgap._docutils import make_filldoc
 from mobgap.data import BaseGenericMobilisedDataset, GenericMobilisedDataset, matlab_dataset_docfiller
+from mobgap.data.base import _to_body_frame_if_aligned
 
 # TODO:
 #  - [ ] Check which tests should actually be used in the Clinical and the Free Living dataset for validation and only
@@ -207,6 +208,10 @@ class BaseTVSDataset(BaseGenericMobilisedDataset):
             groupby_cols=groupby_cols,
             subset_index=subset_index,
         )
+
+    @property
+    def data_ss(self) -> pd.DataFrame:
+        return _to_body_frame_if_aligned(super().data_ss, aligned=True)
 
     def _relpath_to_precomputed_test_list(self) -> str:
         return "test_list.json"

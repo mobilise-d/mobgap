@@ -2,12 +2,13 @@
 
 from collections.abc import Iterable
 from datetime import time
-from typing import Any, Self, Unpack
+from typing import Any, Literal, Self, Unpack
 
 import pandas as pd
 from tpcp import Algorithm
 
 from mobgap._docutils import make_filldoc
+from mobgap.utils.dtypes import assert_is_sensor_data, get_frame_definition
 from mobgap.weartime.utils import clip_intervals_to_waking_hours
 
 TrainingRecording = tuple[pd.DataFrame, pd.DataFrame]
@@ -17,7 +18,8 @@ base_weartime_docfiller = make_filldoc(
     {
         "other_parameters": """
 data
-    The raw IMU data in the body frame passed to the ``detect`` method.
+    The raw IMU data passed to the ``detect`` method (body frame when ``requires_body_frame`` is True, or either
+    sensor or body frame when False).
 sampling_rate_hz
     The sampling rate of the IMU data in Hz passed to the ``detect`` method.
 """,
@@ -52,7 +54,7 @@ Detect weartime periods in the passed data
 """,
         "detect_para": """
 data
-    The raw IMU data in the body frame.
+    The raw IMU data (body frame when ``requires_body_frame`` is True, or either sensor or body frame when False).
 sampling_rate_hz
     The sampling rate of the IMU data in Hz.
 """,
@@ -132,6 +134,18 @@ class BaseWeartimeDetector(Algorithm):
     total_weartime_samples_: int
     total_weartime_min_: float
     total_weartime_during_waking_min_: float
+
+    @property
+    def requires_body_frame(self) -> bool:
+        """Whether this detector requires body-frame IMU data (``True``) or also accepts sensor-frame data."""
+        return True
+
+    def _validate_input_frame(self, data: pd.DataFrame) -> Literal["sensor", "body"]:
+        """Validate ``data`` against this detector's coordinate-frame requirement."""
+        if self.requires_body_frame:
+            assert_is_sensor_data(data, frame="body")
+            return "body"
+        return get_frame_definition(data, ["sensor", "body"])
 
     @property
     def total_weartime_samples_(self) -> int:

@@ -10,19 +10,21 @@ from sklearn.metrics import accuracy_score, confusion_matrix
 from tpcp import DatasetWrapperMixin
 from tpcp.validate import Scorer, no_agg
 
+from mobgap.consts import BF_SENSOR_COLS
 from mobgap.data.base import (
     IMU_DATA_DTYPE,
     BaseGaitDatasetWithReference,
     ParticipantMetadata,
     RecordingMetadata,
     ReferenceData,
+    _to_body_frame_if_aligned,
 )
 from mobgap.re_orientation.pipeline import (
     REORIENTATION_LABELS,
     REORIENTATION_ROTATIONS,
     ReorientationEmulationPipeline,
 )
-from mobgap.utils.conversions import to_body_frame, to_sensor_frame
+from mobgap.utils.conversions import to_sensor_frame
 from mobgap.utils.dtypes import _get_frame_and_complete_sensor_groups
 from mobgap.utils.rotations import flip_dataset
 
@@ -37,9 +39,13 @@ class MisorientedDataset(
 
     The wrapped dataset index is expanded by an additional ``orientation`` column.
     Its existing grouping is preserved and extended with that column.
-    Data access delegates to the matching row of the wrapped dataset, converts each
-    signal to body frame to apply the selected rough mounting rotation, and returns
-    it in the same frame as the wrapped dataset.
+    Data access delegates to the matching row of the wrapped dataset, applies the
+    selected rough mounting rotation, and returns ``data`` in the sensor frame.
+    By default (``assume_single_sensor_aligned_to_body_frame=False``), ``data_ss``
+    is returned in the sensor frame because the simulated orientation is unaligned.
+    Pass ``assume_single_sensor_aligned_to_body_frame=True`` only when
+    intentionally stress-testing body-frame-only pipelines under unrecognized
+    mounting errors.
 
     The rotation is intentionally performed outside of the wrapped dataset loading
     cache. This keeps expensive raw data loading reusable while each simulated
@@ -55,6 +61,11 @@ class MisorientedDataset(
         :data:`mobgap.re_orientation.pipeline.REORIENTATION_ROTATIONS`.
     orientation_col
         Name of the added index column.
+    assume_single_sensor_aligned_to_body_frame
+        Whether ``data_ss`` should be relabeled into the body frame despite the
+        simulated misorientation. Defaults to ``False`` (sensor frame). Set to
+        ``True`` only to simulate unrecognized mounting errors on body-frame-only
+        pipelines.
     groupby_cols
         Columns to group by. See :class:`tpcp.Dataset`.
     subset_index
@@ -64,6 +75,7 @@ class MisorientedDataset(
     wrapped_dataset: BaseGaitDatasetWithReference
     orientations: OrientationSpec
     orientation_col: str
+    assume_single_sensor_aligned_to_body_frame: bool
 
     def __init__(
         self,
@@ -71,12 +83,14 @@ class MisorientedDataset(
         orientations: OrientationSpec = None,
         *,
         orientation_col: str = "orientation",
+        assume_single_sensor_aligned_to_body_frame: bool = False,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
         self.wrapped_dataset = wrapped_dataset
         self.orientations = orientations
         self.orientation_col = orientation_col
+        self.assume_single_sensor_aligned_to_body_frame = assume_single_sensor_aligned_to_body_frame
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
@@ -115,11 +129,14 @@ class MisorientedDataset(
 
     def _rotate_imu_data(self, data: pd.DataFrame) -> pd.DataFrame:
         frame, _ = _get_frame_and_complete_sensor_groups(data, ["sensor", "body"])
-        body_frame_data = to_body_frame(data) if frame == "sensor" else data
-        rotated = flip_dataset(body_frame_data, self.orientation_rotation)
-        # Consumers should still see the same frame as the wrapped dataset. The
-        # full pipeline converts sensor-frame data to body frame itself.
-        return to_sensor_frame(rotated) if frame == "sensor" else rotated
+        rotated = flip_dataset(data, self.orientation_rotation)
+        if frame == "sensor":
+            return rotated
+        extra_cols = [col for col in rotated.columns if col not in BF_SENSOR_COLS]
+        sensor = to_sensor_frame(rotated)
+        if not extra_cols:
+            return sensor
+        return pd.concat([sensor, rotated[extra_cols]], axis=1)
 
     @property
     def data(self) -> IMU_DATA_DTYPE:
@@ -131,7 +148,10 @@ class MisorientedDataset(
     @property
     def data_ss(self) -> pd.DataFrame:
         """Return single-sensor data with simulated orientation applied."""
-        return self._rotate_imu_data(self.wrapped_datapoint.data_ss)
+        return _to_body_frame_if_aligned(
+            self._rotate_imu_data(self.wrapped_datapoint.data_ss),
+            aligned=self.assume_single_sensor_aligned_to_body_frame,
+        )
 
     @property
     def sampling_rate_hz(self) -> float:

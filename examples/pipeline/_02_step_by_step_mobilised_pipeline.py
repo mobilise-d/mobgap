@@ -28,7 +28,6 @@ For more information about the individual steps, please refer to the respective 
 #
 import pandas as pd
 from mobgap.data import LabExampleDataset
-from mobgap.utils.conversions import to_body_frame
 
 lab_example_data = LabExampleDataset(reference_system="INDIP")
 long_trial = lab_example_data.get_subset(
@@ -40,23 +39,24 @@ participant_metadata = long_trial.participant_metadata
 # %%
 # Step 1: Detect gait sequences
 # -----------------------------
-# The sensor in this trial was aligned, so we can convert the recording
-# to the body frame and use ``GsdIluz``. Set ``use_reorientation=True`` to
-# try the optional correction below. In that case we keep the sensor frame
-# and use a detector that accepts it. Here we know the sensor's z axis
+# ``LabExampleDataset`` already returns body-frame ``data_ss`` because the
+# sensor mounting is verified, so we can use ``GsdIluz`` directly. Set
+# ``use_reorientation=True`` to try the optional correction below. In that case
+# we use the raw sensor-frame data from ``long_trial.data["LowerBack"]`` and a
+# detector that accepts sensor-frame input. Here we know the sensor's z axis
 # lies along the anterior-posterior axis, but allow either direction.
 from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity
 from mobgap.re_orientation import ReorientationMethodDM
 
 use_reorientation = False
 if use_reorientation:
-    imu_data = long_trial.data_ss
+    imu_data = long_trial.data["LowerBack"]
     gsd = GsdIluzAdaptiveGravity(
         expected_pa_axis="z", pa_peak_aggregation="max"
     )
     reorientation = ReorientationMethodDM(correction_mode="full")
 else:
-    imu_data = to_body_frame(long_trial.data_ss)
+    imu_data = long_trial.data_ss
     gsd = GsdIluz()
     reorientation = None
 
@@ -247,20 +247,20 @@ from mobgap.laterality import LrcUllrich
 from mobgap.re_orientation import ReorientationMethodDM
 from mobgap.stride_length import SlZijlstra
 from mobgap.turning import TdElGohary
-from mobgap.utils.conversions import as_samples, to_body_frame
+from mobgap.utils.conversions import as_samples
 from mobgap.utils.intervals import map_intervals_to_regions, merge_intervals
 from mobgap.walking_speed import WsNaive
 
 sampling_rate_hz = long_trial.sampling_rate_hz
 participant_metadata = long_trial.participant_metadata
 if use_reorientation:
-    imu_data = long_trial.data_ss
+    imu_data = long_trial.data["LowerBack"]
     gsd = GsdIluzAdaptiveGravity(
         expected_pa_axis="z", pa_peak_aggregation="max"
     )
     reorientation = ReorientationMethodDM(correction_mode="full")
 else:
-    imu_data = to_body_frame(long_trial.data_ss)
+    imu_data = long_trial.data_ss
     gsd = GsdIluz()
     reorientation = None
 

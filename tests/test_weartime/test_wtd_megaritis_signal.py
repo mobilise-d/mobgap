@@ -6,9 +6,8 @@ import pytest
 from pandas._testing import assert_frame_equal
 from tpcp.testing import TestAlgorithmMixin
 
-from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS, GRAV_MS2
+from mobgap.consts import BF_ACC_COLS, BF_GYR_COLS, BF_SENSOR_COLS, GRAV_MS2, SF_SENSOR_COLS
 from mobgap.data import LabExampleDataset
-from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime import WtdMegaritisSignal
 
 
@@ -18,7 +17,7 @@ def _empty_weartime_list() -> pd.DataFrame:
 
 def _semi_simulated_wear_nonwear_data() -> pd.DataFrame:
     data = LabExampleDataset().get_subset(cohort="MS", participant_id="001", test="Test11", trial="Trial1").data_ss
-    data = to_body_frame(data).copy()
+    data = data.copy()
     nonwear_start = 75 * 100
     nonwear_end = 150 * 100
     stationary_samples = nonwear_end - nonwear_start
@@ -313,3 +312,10 @@ class TestWtdMegaritisSignal:
         assert not hasattr(result, "total_weartime_minutes_")
         assert not hasattr(result, "total_weartime_hours_")
         assert not hasattr(result, "total_weartime_hours_during_waking_")
+
+    def test_requires_body_frame(self):
+        detector = WtdMegaritisSignal()
+        assert detector.requires_body_frame is True
+        sensor_df = pd.DataFrame(np.zeros((1000, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS)
+        with pytest.raises(ValueError, match="body-frame"):
+            detector.detect(sensor_df, sampling_rate_hz=100.0)

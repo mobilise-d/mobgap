@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from mobgap.consts import BF_SENSOR_COLS
+from mobgap.utils.dtypes import assert_is_sensor_data, get_frame_definition
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -19,12 +23,24 @@ class WearTimeModelConfig:
     Before fitting, sampling_rate_hz may be None; the trainer fills the actual dataset rate.
     Fitted inference requires a native rate. Inference overlap, thresholds and execution settings belong to
     the detector.
+
+    ``requires_body_frame`` controls whether input data must be in the body frame (``True``, required for
+    orientation-dependent models) or may be provided in either the sensor frame or body frame (``False``, for
+    SO(3) orientation-invariant models).
     """
 
     sampling_rate_hz: float | None = None
     window_sec: float = 5.0
     sensor_cols: tuple[str, ...] = tuple(BF_SENSOR_COLS)
     feature_names: tuple[str, ...] = ()
+    requires_body_frame: bool = True
+
+    def validate_frame(self, data: pd.DataFrame) -> Literal["sensor", "body"]:
+        """Validate that ``data`` matches the coordinate-frame requirement of this model."""
+        if self.requires_body_frame:
+            assert_is_sensor_data(data, frame="body")
+            return "body"
+        return get_frame_definition(data, ["sensor", "body"])
 
     def validate_sampling_rate(self, sampling_rate_hz: float) -> None:
         """Require the model's native sampling rate; data is never resampled implicitly."""
@@ -55,4 +71,5 @@ class WearTimeModelConfig:
             window_sec=config["window_sec"],
             sensor_cols=tuple(config["sensor_cols"]),
             feature_names=tuple(config["feature_names"]),
+            requires_body_frame=bool(config.get("requires_body_frame", True)),
         )

@@ -34,12 +34,14 @@ mobilised_pipeline_docfiller = make_filldoc(
         so that a single preprocessed signal can cover the entire bout.
     per_gs_reorientation
         Optional reorientation algorithm applied once to each gait sequence group. This assumes the sensor
-        mounting stays fixed across gaps within the group. The algorithm receives sensor-frame data and
+        mounting stays fixed across gaps within the group.
+        If provided, ``datapoint.data_ss`` must be in the sensor frame (for generic built-in loaders,
+        ``assume_single_sensor_aligned_to_body_frame=False``). The algorithm receives sensor-frame data and
         returns body-frame data via ``corrected_data_``. Each original gait sequence uses its own slice
         of this signal and records the group's correction in ``gs_list_``.
-        Set to None to disable (default). In that case, the pipeline converts the full recording from the Mobilise-D
-        sensor frame to the body frame before gait sequence detection assuming correct mounting according to the
-        Mobilise-D specifications.
+        Set to None to disable (default). In that case, ``datapoint.data_ss`` must already be in the body frame
+        (e.g. fixed-study Mobilise-D datasets, or ``assume_single_sensor_aligned_to_body_frame=True`` on generic
+        built-in loaders), and passing sensor-frame data raises a ``ValueError``.
 
         .. warning:: Use this only if you have no other way to fix the orientation from prior mounting knowledge.
                      Because this correction runs after gait sequence detection, all algorithms before it must either

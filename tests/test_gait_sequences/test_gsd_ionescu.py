@@ -8,7 +8,6 @@ from mobgap.consts import BF_ACC_COLS, BF_SENSOR_COLS, SF_ACC_COLS, SF_SENSOR_CO
 from mobgap.data import LabExampleDataset
 from mobgap.gait_sequences import GsdAdaptiveIonescu
 from mobgap.gait_sequences._gsd_ionescu import GsdIonescu, find_intersections
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaGsdParaschivIonescu(TestAlgorithmMixin):
@@ -102,16 +101,16 @@ class TestGsdIonescu:
     def test_single_gsd(self):
         data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2").data_ss
 
-        output = self.algorithm().detect(to_body_frame(data), sampling_rate_hz=100.0).gs_list_
+        output = self.algorithm().detect(data, sampling_rate_hz=100.0).gs_list_
 
         assert len(output) == 1
         assert set(output.columns) == {"start", "end"}
 
     def test_sensor_and_body_frame_same_result(self):
-        data = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1").data_ss
+        trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test11", trial="Trial1")
 
-        output_sf = self.algorithm().detect(data, sampling_rate_hz=100.0).gs_list_
-        output_bf = self.algorithm().detect(to_body_frame(data), sampling_rate_hz=100.0).gs_list_
+        output_sf = self.algorithm().detect(trial.data["LowerBack"], sampling_rate_hz=100.0).gs_list_
+        output_bf = self.algorithm().detect(trial.data_ss, sampling_rate_hz=100.0).gs_list_
 
         assert_frame_equal(output_sf, output_bf)
 
@@ -131,7 +130,7 @@ class TestGsdAdaptiveIonescuRegression:
         data = datapoint.data_ss
         sampling_rate_hz = datapoint.sampling_rate_hz
 
-        gs_list = GsdAdaptiveIonescu().detect(to_body_frame(data), sampling_rate_hz=sampling_rate_hz).gs_list_
+        gs_list = GsdAdaptiveIonescu().detect(data, sampling_rate_hz=sampling_rate_hz).gs_list_
         snapshot.assert_match(gs_list, str(tuple(datapoint.group_label)))
 
 
@@ -141,5 +140,5 @@ class TestGsdIonescuRegression:
         data = datapoint.data_ss
         sampling_rate_hz = datapoint.sampling_rate_hz
 
-        gs_list = GsdIonescu().detect(to_body_frame(data), sampling_rate_hz=sampling_rate_hz).gs_list_
+        gs_list = GsdIonescu().detect(data, sampling_rate_hz=sampling_rate_hz).gs_list_
         snapshot.assert_match(gs_list, str(tuple(datapoint.group_label)))

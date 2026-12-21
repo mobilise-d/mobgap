@@ -25,10 +25,12 @@ from scipy import signal
 from scipy.spatial.transform import Rotation
 from tpcp import cf
 
+from mobgap.consts import SF_ACC_COLS
 from mobgap.data_transform import FirFilter
 from mobgap.data_transform.base import BaseFilter
 from mobgap.re_orientation.base import BaseReorientationCorrector, base_reorientation_docfiller
 from mobgap.utils.conversions import to_body_frame
+from mobgap.utils.dtypes import assert_is_sensor_data
 from mobgap.utils.rotations import flip_dataset
 
 GravityAxis = Literal["x", "y"]
@@ -259,6 +261,8 @@ class ReorientationMethodDM(BaseReorientationCorrector[tuple[Rotation, Rotation]
             raise ValueError("correction_mode must be 'full' or 'trust_gravity'")
         _validate_error_handling(self.gravity_detection_error_type, "gravity_detection_error_type")
         _validate_error_handling(self.pa_direction_detection_error_type, "pa_direction_detection_error_type")
+
+        assert_is_sensor_data(data, frame="sensor", required_columns=SF_ACC_COLS)
 
         self.data = data
         self.sampling_rate_hz = sampling_rate_hz

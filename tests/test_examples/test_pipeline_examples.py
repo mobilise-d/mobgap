@@ -64,7 +64,7 @@ def test_preconfigured_mobilise_pipeline(snapshot):
 def test_acceleration_only_pipeline_example():
     from examples.pipeline._04_acceleration_only_pipeline import acc_only_pipeline, acc_only_recording
 
-    assert acc_only_recording.data_ss.columns.tolist() == ["acc_x", "acc_y", "acc_z"]
+    assert acc_only_recording.data_ss.columns.tolist() == ["acc_is", "acc_ml", "acc_pa"]
     assert acc_only_pipeline.turn_detection is None
     assert not acc_only_pipeline.per_wb_parameters_.empty
     assert {"duration_s", "cadence_spm", "stride_length_m", "walking_speed_mps"}.issubset(

@@ -248,6 +248,7 @@ dataset_from_data = GaitDatasetFromData(
     participant_metadata_for_dataset_from_data,
     recording_metadata_for_dataset_from_data,
     index_cols=["cohort", "participant_id", "time_measure", "test", "trial"],
+    assume_single_sensor_aligned_to_body_frame=True,
 )
 dataset_from_data
 
@@ -426,7 +427,10 @@ class CsvExampleData(BaseGaitDataset):
     @property
     def data_ss(self) -> pd.DataFrame:
         self.assert_is_single(None, "data_ss")
-        return self.data["LowerBack"]
+        # This lab dataset was recorded in the expected Mobilise-D lower-back orientation,
+        # so we expose ``data_ss`` in the body frame. Keep sensor-frame columns instead
+        # when mounting orientation is unknown or unverified.
+        return to_body_frame(self.data["LowerBack"])
 
 
 # %%

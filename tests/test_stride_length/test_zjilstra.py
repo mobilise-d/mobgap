@@ -246,7 +246,7 @@ class TestSlZijlstra:
         ref_data = dp.reference_parameters_relative_to_wb_
         meta_data = dp.participant_metadata
 
-        for (gs, data), r in gs_iterator.iterate(to_body_frame(dp.data_ss), ref_data.wb_list):
+        for (gs, data), r in gs_iterator.iterate(dp.data_ss, ref_data.wb_list):
             sl = SlZijlstra().calculate(
                 data,
                 ref_data.ic_list.loc[gs.id],

@@ -12,7 +12,6 @@ from mobgap.data import LabExampleDataset
 from mobgap.data_transform.base import IdentityFilter
 from mobgap.laterality import LrcUllrich
 from mobgap.pipeline import GsIterator
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaLrcUllrich(TestAlgorithmMixin):
@@ -177,7 +176,7 @@ class TestRegression:
         ],
     )
     def test_example_lab_data(self, datapoint, config_name, config, snapshot):
-        imu_data = to_body_frame(datapoint.data_ss)
+        imu_data = datapoint.data_ss
         ref = datapoint.reference_parameters_relative_to_wb_
         ref_walk_bouts = ref.wb_list
         if len(ref_walk_bouts) == 0:

@@ -121,11 +121,10 @@ cad_from_ic_detector = CadFromIcDetector(IcdShinImproved())
 # However, internally the algorithm will ignore the provided ICs and rerun the IC detection using the provided IC
 # detector.
 #
-# Note, that we need to convert the data to the body frame, as the underlying IC-detector requires it.
-from mobgap.utils.conversions import to_body_frame
-
+# Note, that ``short_trial.data_ss`` is already in the body frame because ``LabExampleDataset`` represents an aligned
+# Mobilise-D lower-back lab protocol.
 cad_from_ic_detector.calculate(
-    to_body_frame(data_in_gs),
+    data_in_gs,
     initial_contacts=ics_in_gs,
     sampling_rate_hz=short_trial.sampling_rate_hz,
 )

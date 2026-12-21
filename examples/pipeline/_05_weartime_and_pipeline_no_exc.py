@@ -38,7 +38,6 @@ from mobgap.aggregation import (
     get_mobilised_dmo_thresholds,
 )
 from mobgap.pipeline import MobilisedPipelineHealthy
-from mobgap.utils.conversions import to_body_frame
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 
 # %%
@@ -108,10 +107,11 @@ MIN_VALID_DAYS_PER_WEEK = 3
 # Step 1: Run wear-time detection and the gait pipeline per day
 # -------------------------------------------------------------
 # Running both inside a single loop avoids loading each day's sensor file from
-# disk twice. For every day, we convert the sensor data to the body frame and
-# call ``detect`` directly on the wear-time detector, converting the minute
-# totals to hours to match Mobilise-D's aggregation convention
-# (``total_worn_h`` and ``total_worn_during_waking_h``).
+# disk twice. For every day, we pass ``day.data_ss`` directly to the wear-time
+# detector and convert the minute totals to hours to match Mobilise-D's
+# aggregation convention (``total_worn_h`` and ``total_worn_during_waking_h``).
+# Ensure your dataset returns body-frame ``data_ss`` (e.g., via
+# ``assume_single_sensor_aligned_to_body_frame=True`` on ``AX6Dataset``).
 #
 # - **Option A (skip invalid days early).** Keep the ``if waking_worn_h < ...``
 #   check below so days with insufficient waking wear time skip the more
@@ -129,7 +129,7 @@ for day in dataset:
     key = (label.participant_id, label.recording_day)
 
     wtd_result = wtd_detector.reset().detect(
-        to_body_frame(day.data_ss),
+        day.data_ss,
         sampling_rate_hz=day.sampling_rate_hz,
     )
     worn_h = wtd_result.total_weartime_min_ / 60.0

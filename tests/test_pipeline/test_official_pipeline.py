@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from tpcp.testing import TestAlgorithmMixin
 
-from mobgap.consts import BF_SENSOR_COLS, SF_ACC_COLS, SF_SENSOR_COLS
+from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 from mobgap.data import GaitDatasetFromData, LabExampleDataset
 from mobgap.gait_sequences.base import BaseGsDetector
 from mobgap.initial_contacts.base import BaseIcDetector
@@ -97,7 +97,7 @@ class _MeanAccIsSlCalculator(BaseSlCalculator):
         return self
 
 
-def _sensor_frame_test_dataset() -> GaitDatasetFromData:
+def _sensor_frame_test_dataset(*, assume_single_sensor_aligned_to_body_frame: bool = False) -> GaitDatasetFromData:
     sensor_data = pd.DataFrame(
         {
             "acc_x": 9.81,
@@ -114,7 +114,12 @@ def _sensor_frame_test_dataset() -> GaitDatasetFromData:
         100.0,
         _participant_metadata={"test": {"height_m": 1.7, "sensor_height_m": 1.0, "cohort": "HA"}},
         _recording_metadata={"test": {"measurement_condition": "laboratory"}},
+        assume_single_sensor_aligned_to_body_frame=assume_single_sensor_aligned_to_body_frame,
     )[0]
+
+
+def _body_frame_test_dataset() -> GaitDatasetFromData:
+    return _sensor_frame_test_dataset(assume_single_sensor_aligned_to_body_frame=True)
 
 
 def _minimal_pipeline(**overrides: Any) -> GenericMobilisedPipeline:
@@ -225,12 +230,15 @@ class TestFullPipelineEdgeCases:
         assert pipeline.dmo_aggregation_ is None
 
     def test_acceleration_only_pipeline_with_acceleration_based_algorithms(self) -> None:
+        from mobgap.consts import BF_ACC_COLS
+
         example = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")
         dataset = GaitDatasetFromData(
-            {"test": {"LowerBack": example.data_ss[SF_ACC_COLS]}},
+            {"test": {"LowerBack": example.data_ss[BF_ACC_COLS]}},
             example.sampling_rate_hz,
             _participant_metadata={"test": example.participant_metadata},
             _recording_metadata={"test": example.recording_metadata},
+            assume_single_sensor_aligned_to_body_frame=True,
         )[0]
         pipeline = GenericMobilisedPipeline(
             **(
@@ -266,13 +274,19 @@ class TestFullPipelineEdgeCases:
         assert pd.isna(row["wb_all", "turning_percentage", "weighted_mean"])
 
     def test_without_per_gs_reorientation_gsd_receives_body_frame_data(self) -> None:
-        from mobgap.utils.conversions import to_body_frame
-
-        dataset = _sensor_frame_test_dataset()
+        dataset = _body_frame_test_dataset()
         pipeline = _minimal_pipeline().run(dataset)
 
         assert pipeline.gait_sequence_detection_.data_columns_ == tuple(BF_SENSOR_COLS)
-        pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_group_[0], to_body_frame(dataset.data_ss))
+        pd.testing.assert_frame_equal(pipeline.preprocessed_data_per_gs_group_[0], dataset.data_ss)
+
+    def test_without_per_gs_reorientation_rejects_sensor_frame_data(self) -> None:
+        with pytest.raises(ValueError, match="assume_single_sensor_aligned_to_body_frame=True"):
+            _minimal_pipeline().run(_sensor_frame_test_dataset())
+
+    def test_with_per_gs_reorientation_rejects_body_frame_data(self) -> None:
+        with pytest.raises(ValueError, match="assume_single_sensor_aligned_to_body_frame=False"):
+            _minimal_pipeline(per_gs_reorientation=_SensorToBodyFrameReorientation()).run(_body_frame_test_dataset())
 
     def test_per_gs_reorientation_keeps_gsd_in_sensor_frame_and_downstream_data_in_body_frame(self) -> None:
         pipeline = _minimal_pipeline(per_gs_reorientation=_SensorToBodyFrameReorientation()).run(
@@ -379,7 +393,9 @@ class TestFullPipelineEdgeCases:
         assert pipeline.gs_list_.orientation.iloc[0][0].approx_equal(Rotation.identity())
         assert pipeline.gs_list_.orientation.iloc[1][0].approx_equal(Rotation.from_euler("z", -90, degrees=True))
         # Disabling correction removes its metadata and keeps the grouped index.
-        pipeline.set_params(per_gs_reorientation=None).run(dataset)
+        pipeline.set_params(per_gs_reorientation=None).run(
+            dataset.clone().set_params(assume_single_sensor_aligned_to_body_frame=True)
+        )
         assert pipeline.gs_list_.columns.tolist() == ["start", "end"]
 
     @pytest.mark.parametrize("retain", [True, False])
@@ -445,7 +461,13 @@ class TestFullPipelineEdgeCases:
         pd.testing.assert_frame_equal(pipeline.gs_list_.droplevel("gs_group_id"), expected)
 
     def test_healthy_pipeline_with_per_gs_reorientation_fails_because_gsd_iluz_requires_body_frame(self) -> None:
-        dataset = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")[0]
+        trial = LabExampleDataset().get_subset(cohort="HA", participant_id="001", test="Test5", trial="Trial2")[0]
+        dataset = GaitDatasetFromData(
+            {"trial": trial.data},
+            trial.sampling_rate_hz,
+            _participant_metadata={"trial": trial.participant_metadata},
+            _recording_metadata={"trial": trial.recording_metadata},
+        )[0]
 
         with pytest.raises(AssertionError, match="no valid imu data in the body frame"):
             MobilisedPipelineHealthy(per_gs_reorientation=ReorientationMethodDM()).run(dataset)
@@ -523,7 +545,7 @@ class TestFullPipelineEdgeCases:
 class TestIterPreprocessedGsGroups:
     @pytest.fixture
     def pipeline(self):
-        return _minimal_pipeline(retain_intermediate_results=True).run(_sensor_frame_test_dataset())
+        return _minimal_pipeline(retain_intermediate_results=True).run(_body_frame_test_dataset())
 
     def test_group_preprocessing_preserves_gs_and_includes_gap(self):
         calls = []
@@ -608,8 +630,6 @@ class TestIterPreprocessedGsGroups:
         pd.testing.assert_frame_equal(together, pipeline.raw_per_stride_parameters_.droplevel("gs_group_id"))
 
     def test_bout_spanning_groups_can_be_sliced_after_rerun(self):
-        from mobgap.utils.conversions import to_body_frame
-
         class TwoSequences(BaseGsDetector):
             def detect(self, data, **kwargs):
                 self.gs_list_ = pd.DataFrame({"start": [100, 550], "end": [400, 850]}).rename_axis("gs_id")
@@ -634,16 +654,14 @@ class TestIterPreprocessedGsGroups:
         first_second = refined.loc[(0, 1, 0, 0)]
         assert first_second["sec_start_samples"] == 600
         assert first_second["sec_end_samples"] == 700
-        assert first_second["stride_length_m"] == pytest.approx(
-            to_body_frame(dataset.data_ss.iloc[600:801]).acc_is.mean()
-        )
+        assert first_second["stride_length_m"] == pytest.approx(dataset.data_ss.iloc[600:801].acc_is.mean())
         assert (region.start, region.end) == (150, 800)
-        pd.testing.assert_frame_equal(signal, to_body_frame(dataset.data_ss.iloc[150:800]))
+        pd.testing.assert_frame_equal(signal, dataset.data_ss.iloc[150:800])
 
     @pytest.mark.parametrize("gap", [-0.001, float("inf"), float("nan")])
     def test_invalid_group_gap(self, gap):
         with pytest.raises(ValueError, match="gs_group_max_gap_s"):
-            _minimal_pipeline(gs_group_max_gap_s=gap).run(_sensor_frame_test_dataset())
+            _minimal_pipeline(gs_group_max_gap_s=gap).run(_body_frame_test_dataset())
 
     def test_intersections_preserve_order_ids_and_samples(self, pipeline):
         turns = pd.DataFrame(
@@ -658,7 +676,7 @@ class TestIterPreprocessedGsGroups:
         assert list(pipeline.iter_preprocessed_gs_groups(intersections=turns.iloc[:0])) == []
 
     def test_no_retention(self):
-        pipeline = _minimal_pipeline(retain_intermediate_results=False).run(_sensor_frame_test_dataset())
+        pipeline = _minimal_pipeline(retain_intermediate_results=False).run(_body_frame_test_dataset())
         with pytest.raises(RuntimeError, match="retain_intermediate_results=True"):
             list(pipeline.iter_preprocessed_gs_groups())
 
@@ -690,7 +708,7 @@ class TestIterPreprocessedGsGroups:
             gait_sequence_detection=OverlappingSequences(),
             initial_contact_detection=_EmptyIcDetector(),
             gs_group_max_gap_s=0,
-        ).run(_sensor_frame_test_dataset())
+        ).run(_body_frame_test_dataset())
         assert pipeline.gs_group_list_.values.tolist() == [[5, 40]]
         assert pipeline.gs_list_.index.tolist() == [(0, 8), (0, 2), (0, 4)]
         query = pd.DataFrame({"start": [10], "end": [15]})
@@ -705,7 +723,7 @@ class TestIterPreprocessedGsGroups:
             list(pipeline.iter_preprocessed_gs_groups(intersections=pd.DataFrame({"start": [0], "end": [1]})))
 
     def test_universal(self, pipeline):
-        universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(_sensor_frame_test_dataset())
+        universal = MobilisedPipelineUniversal(pipelines=[("regular", pipeline)]).run(_body_frame_test_dataset())
         [(region, data)] = universal.iter_preprocessed_gs_groups()
         assert region.id == 0
         pd.testing.assert_frame_equal(data, pipeline.preprocessed_data_per_gs_group_[0])
@@ -761,7 +779,7 @@ class TestIntermediateRetention:
 
     @pytest.mark.parametrize("retain", [True, False])
     def test_retention_controls_input_lifetime(self, retain):
-        dataset = _sensor_frame_test_dataset()
+        dataset = _body_frame_test_dataset()
         dataset_ref = weakref.ref(dataset)
         backing = dataset.data_ss.to_numpy()
         while isinstance(backing.base, np.ndarray):
@@ -776,13 +794,13 @@ class TestIntermediateRetention:
         assert not pipeline.per_stride_parameters_.empty
 
     def test_disabling_retention_on_reused_pipeline_releases_previous_run(self):
-        first = _sensor_frame_test_dataset()
+        first = _body_frame_test_dataset()
         first_ref = weakref.ref(first)
         pipeline = _minimal_pipeline().run(first)
         del first
         assert first_ref() is not None
 
-        pipeline.set_params(retain_intermediate_results=False).run(_sensor_frame_test_dataset())
+        pipeline.set_params(retain_intermediate_results=False).run(_body_frame_test_dataset())
         gc.collect()
         assert first_ref() is None
         assert not hasattr(pipeline, "datapoint")
@@ -790,14 +808,14 @@ class TestIntermediateRetention:
         assert not hasattr(pipeline, "preprocessed_data_per_gs_group_")
 
         # Re-enabling retention on the same object restores the normal debugging API.
-        third = _sensor_frame_test_dataset()
+        third = _body_frame_test_dataset()
         pipeline.set_params(retain_intermediate_results=True).run(third)
         assert pipeline.datapoint is third
         assert pipeline.gs_iterator_.raw_results_
 
     def test_failed_run_does_not_leave_intermediate_attributes(self):
         # Missing cohort raises after GSD, per-GS processing and WB assembly have completed.
-        dataset = _sensor_frame_test_dataset()
+        dataset = _body_frame_test_dataset()
         dataset._participant_metadata["test"].pop("cohort")
         dataset_ref = weakref.ref(dataset)
         pipeline = _minimal_pipeline(
@@ -845,7 +863,7 @@ class TestIntermediateRetention:
         assert not result.per_wb_parameters_.empty
 
     def test_all_per_sec_calculators_disabled_produces_bounds_only_empty_schema(self):
-        dataset = _sensor_frame_test_dataset()
+        dataset = _body_frame_test_dataset()
         pipeline = _minimal_pipeline(
             cadence_calculation=None,
             stride_length_calculation=None,

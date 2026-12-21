@@ -9,7 +9,6 @@ from mobgap.data import LabExampleDataset
 from mobgap.orientation_estimation import MadgwickAHRS
 from mobgap.pipeline import GsIterator
 from mobgap.turning import TdElGohary
-from mobgap.utils.conversions import to_body_frame
 
 
 class TestMetaTdElGohary(TestAlgorithmMixin):
@@ -157,7 +156,7 @@ class TestTdElGohary:
 class TestElGoharyRegression:
     @pytest.mark.parametrize("datapoint", LabExampleDataset(reference_system="INDIP", reference_para_level="wb"))
     def test_example_lab_data(self, datapoint, snapshot):
-        data = to_body_frame(datapoint.data_ss)
+        data = datapoint.data_ss
         ref_walk_bouts = datapoint.reference_parameters_.wb_list
         if len(ref_walk_bouts) == 0:
             pytest.skip("No reference parameters available.")

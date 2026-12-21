@@ -9,6 +9,7 @@ from mobgap.data.base import (
     BaseGaitDataset,
     ParticipantMetadata,
     RecordingMetadata,
+    _to_body_frame_if_aligned,
     base_gait_dataset_docfiller,
 )
 
@@ -51,6 +52,7 @@ class GaitDatasetFromData(BaseGaitDataset):
     index_cols
         The name of the index columns.
         If your data keys are tuples, you can pass a list of strings to name the index columns.
+    %(alignment_dataset_args)s
     %(general_dataset_args)s
 
     Attributes
@@ -78,6 +80,7 @@ class GaitDatasetFromData(BaseGaitDataset):
     _participant_metadata: Optional[dict[KEY_DTYPE, dict[str, Any]]]
     single_sensor_name: str
     index_cols: Optional[Union[list[str], str]]
+    assume_single_sensor_aligned_to_body_frame: bool
 
     def __init__(
         self,
@@ -88,6 +91,7 @@ class GaitDatasetFromData(BaseGaitDataset):
         *,
         single_sensor_name: str = "LowerBack",
         index_cols: Optional[Union[list[str], str]] = None,
+        assume_single_sensor_aligned_to_body_frame: bool = False,
         groupby_cols: Optional[Union[list[str], str]] = None,
         subset_index: Optional[pd.DataFrame] = None,
     ) -> None:
@@ -97,6 +101,7 @@ class GaitDatasetFromData(BaseGaitDataset):
         self._recording_metadata = _recording_metadata
         self.single_sensor_name = single_sensor_name
         self.index_cols = index_cols
+        self.assume_single_sensor_aligned_to_body_frame = assume_single_sensor_aligned_to_body_frame
 
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
@@ -110,7 +115,9 @@ class GaitDatasetFromData(BaseGaitDataset):
     def data_ss(self) -> pd.DataFrame:
         self.assert_is_single(None, "data_ss")
 
-        return self.data[self.single_sensor_name]
+        return _to_body_frame_if_aligned(
+            self.data[self.single_sensor_name], aligned=self.assume_single_sensor_aligned_to_body_frame
+        )
 
     @property
     def sampling_rate_hz(self) -> float:

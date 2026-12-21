@@ -263,6 +263,11 @@ class WtdMegaritisSignal(BaseWeartimeDetector):
         self.store_sample_votes = store_sample_votes
         self.memory = memory
 
+    @property
+    def requires_body_frame(self) -> bool:
+        """Requires body-frame channels (``acc_pa``, ``gyr_ml``, ``gyr_is``)."""
+        return True
+
     @base_weartime_docfiller
     def detect(
         self,

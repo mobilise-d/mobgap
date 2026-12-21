@@ -95,14 +95,13 @@ def load_matlab_output(datapoint):
 # Below we apply the algorithm to a lab trial, where we only expect a single gait sequence.
 #
 # Like most algorithms, the GsdIluz requires the data to be in body frame coordinates.
-# As we know the sensor was well aligned, we can just use ``to_body_frame`` to transform the data.
+# ``LabExampleDataset`` exposes ``data_ss`` directly in the body frame.
 from mobgap.gait_sequences import GsdIluz
-from mobgap.utils.conversions import to_body_frame
 
 short_trial = lab_example_data.get_subset(
     cohort="HA", participant_id="001", test="Test5", trial="Trial2"
 )
-short_trial_data = to_body_frame(short_trial.data_ss)
+short_trial_data = short_trial.data_ss
 short_trial_matlab_output = load_matlab_output(short_trial)
 short_trial_reference_parameters = short_trial.reference_parameters_.wb_list
 
@@ -134,7 +133,7 @@ fig.show()
 from mobgap.gait_sequences import GsdIluzAdaptiveGravity
 
 adaptive_output = GsdIluzAdaptiveGravity(expected_pa_axis="z").detect(
-    short_trial.data_ss, sampling_rate_hz=short_trial.sampling_rate_hz
+    short_trial.data["LowerBack"], sampling_rate_hz=short_trial.sampling_rate_hz
 )
 print("Adaptive-gravity output:\n\n", adaptive_output.gs_list_)
 
@@ -146,7 +145,7 @@ print("Adaptive-gravity output:\n\n", adaptive_output.gs_list_)
 long_trial = lab_example_data.get_subset(
     cohort="MS", participant_id="001", test="Test11", trial="Trial1"
 )
-long_trial_data = to_body_frame(long_trial.data_ss)
+long_trial_data = long_trial.data_ss
 long_trial_matlab_output = load_matlab_output(long_trial)
 long_trial_reference_parameters = long_trial.reference_parameters_.wb_list
 

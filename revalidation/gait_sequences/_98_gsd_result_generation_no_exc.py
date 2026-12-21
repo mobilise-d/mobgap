@@ -99,12 +99,10 @@ from mobgap.gait_sequences import (
 
 pipelines["GsdIluz"] = GsdEmulationPipeline(GsdIluz())
 pipelines["GsdIluzAdaptiveGravity_mean"] = GsdEmulationPipeline(
-    GsdIluzAdaptiveGravity(pa_peak_aggregation="mean"),
-    convert_to_body_frame=False,
+    GsdIluzAdaptiveGravity(expected_pa_axis="pa", pa_peak_aggregation="mean"),
 )
 pipelines["GsdIluzAdaptiveGravity_max"] = GsdEmulationPipeline(
-    GsdIluzAdaptiveGravity(pa_peak_aggregation="max"),
-    convert_to_body_frame=False,
+    GsdIluzAdaptiveGravity(expected_pa_axis="pa", pa_peak_aggregation="max"),
 )
 pipelines["GsdIluz_orig_peak"] = GsdEmulationPipeline(
     GsdIluz(**GsdIluz.PredefinedParameters.original)

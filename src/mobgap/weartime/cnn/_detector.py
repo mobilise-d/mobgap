@@ -146,6 +146,11 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         self.model = model
         self.waking_hours = waking_hours
 
+    @property
+    def requires_body_frame(self) -> bool:
+        """Whether the wrapped Keras model requires body-frame IMU channels."""
+        return self.model.model_config.requires_body_frame
+
     @make_action_safe
     @base_weartime_docfiller
     def detect(
@@ -176,6 +181,7 @@ class WtdMegaritisCNN(BaseWeartimeDetector):
         self.sampling_rate_hz = sampling_rate_hz
         data_length = len(data)
         _validate_waking_hours(self.waking_hours)
+        self._validate_input_frame(data)
 
         self.model_ = self.model.reset().run(data, sampling_rate_hz=sampling_rate_hz)
 

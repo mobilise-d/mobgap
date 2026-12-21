@@ -8,13 +8,6 @@ from tpcp import OptimizableParameter, OptimizablePipeline
 from mobgap._utils_internal.misc import invert_list_of_dicts
 from mobgap.data.base import BaseGaitDatasetWithReference
 from mobgap.gait_sequences.base import BaseGsDetector, base_gsd_docfiller
-from mobgap.utils.conversions import to_body_frame
-
-
-def _conditionally_to_bf(data: pd.DataFrame, convert: bool) -> pd.DataFrame:
-    if convert:
-        return to_body_frame(data)
-    return data
 
 
 @base_gsd_docfiller
@@ -31,11 +24,6 @@ class GsdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     ----------
     algo
         The GSD algorithm that should be run/evaluated.
-    convert_to_body_frame
-        If True, the data will be converted to the body frame before running the algorithm.
-        This is the default, as most algorithm expect the data in the body frame.
-        If your data is explictly not aligned and your algorithm supports sensor frame/unaligned input you might want
-        to set this to False.
 
     Attributes
     ----------
@@ -61,13 +49,11 @@ class GsdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
     """
 
     algo: OptimizableParameter[BaseGsDetector]
-    convert_to_body_frame: bool
 
     algo_: BaseGsDetector
 
-    def __init__(self, algo: BaseGsDetector, *, convert_to_body_frame: bool = True) -> None:
+    def __init__(self, algo: BaseGsDetector) -> None:
         self.algo = algo
-        self.convert_to_body_frame = convert_to_body_frame
 
     @property
     def gs_list_(self) -> pd.DataFrame:  # noqa: D102
@@ -90,7 +76,7 @@ class GsdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
             The pipeline instance with the detected gait sequences stored in the ``gs_list_`` attribute.
 
         """
-        single_sensor_imu_data = _conditionally_to_bf(datapoint.data_ss, self.convert_to_body_frame)
+        single_sensor_imu_data = datapoint.data_ss
         sampling_rate_hz = datapoint.sampling_rate_hz
 
         kwargs = {
@@ -128,7 +114,7 @@ class GsdEmulationPipeline(OptimizablePipeline[BaseGaitDatasetWithReference]):
 
         """
         # TODO: This method is not really tested yet, as we don't have any ML based GSD algorithms.
-        all_data = (_conditionally_to_bf(d.data_ss, self.convert_to_body_frame) for d in dataset)
+        all_data = (d.data_ss for d in dataset)
         dp_kwargs = invert_list_of_dicts(
             {**d.recording_metadata, **d.participant_metadata, "dp_group": d.group_label} for d in dataset
         )

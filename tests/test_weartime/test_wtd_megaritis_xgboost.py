@@ -19,7 +19,7 @@ from tpcp.testing import TestAlgorithmMixin
 
 pytest.importorskip("xgboost")
 
-from mobgap.consts import BF_SENSOR_COLS
+from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
 from mobgap.weartime import WearTimeModelConfig
 from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 from mobgap.weartime.xgboost import _detector as xgb_module
@@ -165,6 +165,16 @@ class TestWtdMegaritisXGBoost:
         assert result.window_probabilities_.shape == (2,)
         assert np.all((result.window_probabilities_ >= 0.0) & (result.window_probabilities_ <= 1.0))
         assert set(result.window_predictions_.tolist()).issubset({0, 1})
+
+    def test_requires_body_frame(self) -> None:
+        """Require body-frame input for the XGBoost wear-time detector."""
+        algo = WtdMegaritisXGBoost(**WtdMegaritisXGBoost.PredefinedParameters.sustain_weartime)
+        assert algo.requires_body_frame is True
+        sensor_df = pd.DataFrame(np.zeros((625, len(SF_SENSOR_COLS))), columns=SF_SENSOR_COLS)
+        with pytest.raises(AssertionError, match="body frame"):
+            algo.detect(sensor_df, sampling_rate_hz=algo.model_config.sampling_rate_hz)
+        with pytest.raises(AssertionError, match="body frame"):
+            algo.extract_features(sensor_df, sampling_rate_hz=algo.model_config.sampling_rate_hz)
 
 
 class TestWtdMegaritisXGBoostFeatureExtraction:

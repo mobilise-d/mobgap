@@ -145,6 +145,6 @@ class TestResample:
 
         # Calculate the expected output using scipy.signal.resample
         expected_output = pd.DataFrame(resample(real_data, int(len(real_data) * (target_sampling_rate / 50.0)), axis=0))
-        expected_output.columns = ["acc_x", "acc_y", "acc_z", "gyr_x", "gyr_y", "gyr_z"]
+        expected_output.columns = ["acc_is", "acc_ml", "acc_pa", "gyr_is", "gyr_ml", "gyr_pa"]
         # Check if the transformed data matches the expected output
         pd.testing.assert_frame_equal(transformed_data.transformed_data_, expected_output)

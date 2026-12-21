@@ -101,3 +101,37 @@ class TestDatasetFromData:
         assert dataset.get_subset(level_0="p1", level_1="s1").data_ss is data[("p1", "s1")]["pos1"]
         assert dataset.get_subset(level_0="p2", level_1="s1").data_ss is data[("p2", "s1")]["pos1"]
         assert dataset.get_subset(level_0="p1", level_1="s1").sampling_rate_hz == sampling_rate_hz
+
+    def test_assume_single_sensor_aligned_to_body_frame_contract(self):
+        from mobgap.consts import BF_SENSOR_COLS, SF_SENSOR_COLS
+
+        sensor_df = pd.DataFrame(
+            [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 25.0]],
+            columns=[*SF_SENSOR_COLS, "temperature"],
+        )
+        raw_ds = GaitDatasetFromData({"p1": {"LowerBack": sensor_df}}, 100.0, index_cols="participant_id")
+        assert raw_ds.assume_single_sensor_aligned_to_body_frame is False
+        assert raw_ds[0].data_ss.columns.tolist() == [*SF_SENSOR_COLS, "temperature"]
+        assert raw_ds[0].data["LowerBack"].columns.tolist() == [*SF_SENSOR_COLS, "temperature"]
+
+        aligned_ds = GaitDatasetFromData(
+            {"p1": {"LowerBack": sensor_df}},
+            100.0,
+            index_cols="participant_id",
+            assume_single_sensor_aligned_to_body_frame=True,
+        )
+        subset = aligned_ds.get_subset(participant_id="p1")
+        assert subset.assume_single_sensor_aligned_to_body_frame is True
+        assert subset.data_ss.columns.tolist() == [*BF_SENSOR_COLS, "temperature"]
+        assert subset.data_ss["temperature"].iloc[0] == 25.0
+        # Multi-sensor `data` stays in the raw sensor frame.
+        assert subset.data["LowerBack"].columns.tolist() == [*SF_SENSOR_COLS, "temperature"]
+
+        # Already body-frame input is returned unchanged when aligned=True.
+        body_df = pd.DataFrame([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]], columns=BF_SENSOR_COLS)
+        already_body = GaitDatasetFromData(
+            {"p1": {"LowerBack": body_df}},
+            100.0,
+            assume_single_sensor_aligned_to_body_frame=True,
+        )[0]
+        pd.testing.assert_frame_equal(already_body.data_ss, body_df)
