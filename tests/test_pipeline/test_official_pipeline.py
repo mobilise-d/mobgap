@@ -253,6 +253,10 @@ class TestFullPipelineEdgeCases:
     def test_no_gait_sequences_with_turn_detection(self):
         result = MobilisedPipelineImpaired(gait_sequence_detection=_EmptyGsDetector()).run(LabExampleDataset()[0])
         assert result.raw_turn_list_.empty
+        retained = result.gs_iterator_.results_
+        pd.testing.assert_frame_equal(retained.ic_list, result.raw_ic_list_)
+        pd.testing.assert_frame_equal(retained.turn_list, result.raw_turn_list_)
+        assert retained.cadence_per_sec.index.names == result.raw_per_sec_parameters_.index.names
         assert list(result.iter_preprocessed_gs_groups()) == []
         assert list(result.iter_preprocessed_gs_groups(intersections=result.per_wb_parameters_)) == []
         assert list(result.iter_preprocessed_gs_groups(intersections=result.raw_turn_list_)) == []
@@ -458,6 +462,9 @@ class TestFullPipelineEdgeCases:
 
         assert result.raw_ic_list_.empty
         assert result.raw_per_sec_parameters_.empty
+        retained = result.gs_iterator_.results_
+        for frame in (retained.cadence_per_sec, retained.stride_length_per_sec, retained.walking_speed_per_sec):
+            pd.testing.assert_frame_equal(frame, result.raw_per_sec_parameters_[frame.columns])
         assert list(result.raw_per_sec_parameters_.index.names) == ["gs_group_id", "gs_id", "r_gs_id", "sec_id"]
         assert list(result.raw_per_sec_parameters_.columns) == [
             "sec_start_samples",
@@ -525,7 +532,8 @@ class TestIterPreprocessedGsGroups:
         class NearbySequences(BaseGsDetector):
             def detect(self, data, **kwargs):
                 self.gs_list_ = pd.DataFrame(
-                    {"start": [10, 70, 131], "end": [50, 110, 180]}, index=pd.Index([42, 7, 9], name="gs_id")
+                    {"start": [10, 70, 131], "end": [50, 110, 180], "wb_id": [1, 2, 3]},
+                    index=pd.Index([42, 7, 9], name="gs_id"),
                 )
                 return self
 
@@ -551,6 +559,7 @@ class TestIterPreprocessedGsGroups:
         ).run(_sensor_frame_test_dataset())
         assert calls == [list(range(10, 110)), list(range(131, 180))]
         assert contact_inputs == [(10, list(range(40))), (70, list(range(60, 100))), (131, list(range(49)))]
+        assert pipeline.gs_list_.wb_id.tolist() == [1, 2, 3]
         assert pipeline.gs_list_.orientation.tolist() == [10, 10, 131]
         assert pipeline.gs_iterator_.results_.ic_list.index.tolist() == [(0, 42, 0), (0, 7, 0), (1, 9, 0)]
         assert pipeline.raw_ic_list_.ic.tolist() == [49, 109, 179]
