@@ -183,6 +183,16 @@ class MisorientedDataset(
         """Return reference sampling rate from the wrapped datapoint."""
         return self.wrapped_datapoint.reference_sampling_rate_hz_
 
+    @property
+    def reference_weartime_(self) -> pd.DataFrame:
+        """Return reference wear-time intervals from the wrapped datapoint."""
+        return self.wrapped_datapoint.reference_weartime_
+
+    @property
+    def reference_nonwear_(self) -> pd.DataFrame:
+        """Return reference non-wear intervals from the wrapped datapoint."""
+        return self.wrapped_datapoint.reference_nonwear_
+
 
 def _confusion_matrix_as_df(predictions: pd.DataFrame) -> pd.DataFrame:
     known_labels = list(REORIENTATION_LABELS)

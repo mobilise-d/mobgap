@@ -173,15 +173,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https://github.com/mobilise-d/mobgap/pull/312)
 - Add wear-time detection (`mobgap.weartime`) as a new algorithm category, including `BaseWeartimeDetector`,
   `AssumeAlwaysWornWearTimeDetector` for recordings with known continuous wear, the signal-based
-  `WtdMegaritisSignal` detector, `WtdEmulationPipeline`, `SustainWearTimeDataset`, and
-  wear-time scoring and evaluation helpers (`wtd_score`).
-  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273)
+  `WtdMegaritisSignal` detector (with a shared flip-invariant gyroscope spectral-centroid threshold
+  `gyr_centroid_thresh_hz`), `WtdEmulationPipeline`, `SustainWearTimeDataset`, wear-time scoring and evaluation
+  helpers (`wtd_score`), and orientation-dependency validation across simulated lower-back mounting flips.
+  (https://github.com/mobilise-d/mobgap/pull/253, https://github.com/mobilise-d/mobgap/pull/273, https://github.com/mobilise-d/mobgap/pull/305)
 - Add machine-learning wear-time detectors, trainers, and Optuna hyperparameter search (`WearTimeOptunaSearch`)
   for XGBoost (`mobgap.weartime.xgboost`: `WtdMegaritisXGBoost`, `WtdMegaritisXGBoostTrainer`) and CNN / CNN-LSTM
-  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models.
+  (`mobgap.weartime.cnn`: `WtdMegaritisCNN`, `WtdMegaritisCNNTrainer`), including packaged pretrained SUSTAIN models
+  and an orientation-invariant 74-feature XGBoost variant
+  (`PredefinedParameters.sustain_weartime_orientation_invariant` / `empty_orientation_invariant`) with
+  `is_orientation_invariant` and `orientation_dependent_features` inspection.
   Optional dependencies are split into the `weartime` (XGBoost, Optuna, AX6 reader) and `weartime-nn` (TensorFlow,
   Keras; Python 3.11–3.12) extras.
-  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284)
+  (https://github.com/mobilise-d/mobgap/pull/259, https://github.com/mobilise-d/mobgap/pull/284, https://github.com/mobilise-d/mobgap/pull/305)
 - Direct loading and splitting of raw AX6 files using our custom loader library
   (https://github.com/mobilise-d/cwa_reader_rs). Load AX6 files fully or by interval (for example, per day or test
   segment) without processing the full file. This is orders of magnitude faster than converting and resampling files

@@ -174,3 +174,32 @@ def test_misoriented_dataset_preserves_sensor_frame_data() -> None:
         columns=SF_SENSOR_COLS,
     )
     pd.testing.assert_frame_equal(datapoint.data_ss, expected)
+
+
+def test_misoriented_dataset_forwards_weartime_references() -> None:
+    sensor_frame_data = pd.DataFrame([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]], columns=SF_SENSOR_COLS)
+    wear_df = pd.DataFrame({"start": [0], "end": [1]})
+    nonwear_df = pd.DataFrame({"start": [], "end": []})
+
+    class _WearDataset(ReferenceGaitDatasetFromData):
+        @property
+        def reference_weartime_(self) -> pd.DataFrame:
+            return wear_df
+
+        @property
+        def reference_nonwear_(self) -> pd.DataFrame:
+            return nonwear_df
+
+    wrapped_dataset = _WearDataset(
+        {"p1": {"LowerBack": sensor_frame_data}},
+        100.0,
+        {"p1": {"cohort": "HA", "height_m": 1.7, "sensor_height_m": 1.0}},
+        {"p1": {"measurement_condition": "laboratory"}},
+        index_cols="participant_id",
+        reference_parameters=_minimal_reference(),
+    )
+    wrapped = MisorientedDataset(wrapped_dataset=wrapped_dataset, orientations=["identity", "pa_flipped__rot_pa_180"])
+    assert len(wrapped) == 2
+    for dp in wrapped:
+        pd.testing.assert_frame_equal(dp.reference_weartime_, wear_df)
+        pd.testing.assert_frame_equal(dp.reference_nonwear_, nonwear_df)
