@@ -7,8 +7,8 @@ GSD performance under simulated mounting errors
 Mounting a lower-back sensor sideways or upside down changes how the sensor
 axes line up with the body. We'll compare how well each gait sequence detector
 handles eight simulated orientations on the same free-living recordings.
-We use the results from
-:ref:`Revalidation of gait sequence detection under simulated mounting errors <gsd_misorientation_val_gen>`.
+We use the results from the
+:ref:`simulated mounting error validation <gsd_misorientation_val_gen>`.
 
 The plot shows the per-recording F1 score for each algorithm and orientation,
 and the table reports the total number of detected gait sequences. Each
@@ -36,9 +36,22 @@ from mobgap.utils.misc import get_env_var
 # %%
 # Algorithms
 # ----------
+# :class:`~mobgap.gait_sequences.GsdIluzAdaptiveGravity` estimates the vertical
+# direction from the accelerometer and gyroscope. All eight rotations preserve
+# the posterior-anterior (PA) axis up to a sign change. We compare the mean and
+# maximum of the positive and negative PA peak counts, as in the standard GSD
+# validation. Reversing the PA axis leaves both peak-count measures unchanged.
 algorithms = {
     "GsdIonescu": ("GsdIonescu", "MobGap"),
     "GsdIluz": ("GsdIluz", "MobGap"),
+    "GsdIluzAdaptiveGravity_mean": (
+        "GsdIluzAdaptiveGravity",
+        "MobGap (PA peaks mean)",
+    ),
+    "GsdIluzAdaptiveGravity_max": (
+        "GsdIluzAdaptiveGravity",
+        "MobGap (PA peaks max)",
+    ),
     "GsdIluz_orig_peak": ("GsdIluz", "MobGap (original peak)"),
 }
 
@@ -145,8 +158,14 @@ detected_gs_count_table(free_living_results)
 # %%
 # Conclusion
 # ----------
-# ``GsdIonescu`` produces identical F1 scores and detected-sequence counts across
-# every orientation because it relies on the accelerometer norm.
+# ``GsdIonescu`` uses the accelerometer norm and produces identical F1 scores
+# and detected-sequence counts across all eight orientations.
+#
+# For both ``GsdIluzAdaptiveGravity`` settings, rotating the sensor around the
+# PA axis leaves F1 scores and sequence counts unchanged. Flipping the PA axis
+# causes small differences in some recordings. These simulations do not test
+# mountings where the selected axis no longer aligns with the body's PA axis.
+#
 # ``GsdIluz`` depends directly on the expected vertical axis: whenever gravity
 # lies on another axis, F1 collapses and almost no gait sequences are detected.
 # Flipping the sensor front-to-back (``pa_flipped__rot_pa_0``) causes only a
