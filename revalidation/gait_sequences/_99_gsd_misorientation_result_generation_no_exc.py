@@ -15,9 +15,8 @@ mounting orientation.
 The TVS dataset does not provide recordings with known sensor mounting errors.
 We therefore load each recording normally, convert the lower-back IMU signal to
 body frame, apply the same rough rotations that are used in the reorientation
-validation, convert back to the original frame of the wrapped dataset, and let
-the GSD emulation pipeline perform its normal body-frame conversion before
-running the algorithms.
+validation, and expose the rotated signals with body-frame column names to
+simulate an undetected mounting error.
 
 The standard GSD validation script remains unchanged. This page writes its
 results to a separate ``gsd_misorientation`` result folder.
@@ -46,7 +45,7 @@ import tpcp
 from joblib import Memory
 from mobgap import PROJECT_ROOT
 from mobgap.data import TVSFreeLivingDataset
-from mobgap.gait_sequences import GsdIluz, GsdIonescu
+from mobgap.gait_sequences import GsdIluz, GsdIluzAdaptiveGravity, GsdIonescu
 from mobgap.gait_sequences.evaluation import gsd_score
 from mobgap.gait_sequences.pipeline import GsdEmulationPipeline
 from mobgap.re_orientation.evaluation import MisorientedDataset
@@ -61,6 +60,16 @@ tpcp.set_config(runtime_safety_checks=False)
 
 pipelines = {
     "GsdIluz": GsdEmulationPipeline(GsdIluz()),
+    "GsdIluzAdaptiveGravity_mean": GsdEmulationPipeline(
+        GsdIluzAdaptiveGravity(
+            expected_pa_axis="pa", pa_peak_aggregation="mean"
+        ),
+    ),
+    "GsdIluzAdaptiveGravity_max": GsdEmulationPipeline(
+        GsdIluzAdaptiveGravity(
+            expected_pa_axis="pa", pa_peak_aggregation="max"
+        ),
+    ),
     "GsdIluz_orig_peak": GsdEmulationPipeline(
         GsdIluz(**GsdIluz.PredefinedParameters.original),
     ),
