@@ -166,7 +166,8 @@ changes  # noqa: B018
 colors = sns.color_palette("colorblind", n_colors=len(versions))
 
 
-def pair_plot(outcome: str, data: pd.DataFrame) -> None:
+def pair_plot(outcome: str) -> None:
+    data = comparisons[outcome]
     grid = sns.PairGrid(data, height=2.1, diag_sharey=False)
     grid.map_lower(sns.scatterplot, color="#286c83", s=18, alpha=0.7)
     limits = (data.min().min(), data.max().max())
@@ -218,8 +219,23 @@ def pair_plot(outcome: str, data: pd.DataFrame) -> None:
     plt.show()
 
 
-for outcome, data in comparisons.items():
-    pair_plot(outcome, data)
+# %%
+# Stride length
+# ^^^^^^^^^^^^^
+
+pair_plot("Stride length (m)")
+
+# %%
+# Stride duration
+# ^^^^^^^^^^^^^^^
+
+pair_plot("Stride duration (s)")
+
+# %%
+# Walking speed
+# ^^^^^^^^^^^^^
+
+pair_plot("Walking speed (m/s)")
 
 # %%
 # Absolute errors against the reference
