@@ -4,6 +4,9 @@
 Wear-time orientation-dependency check under simulated mounting flips
 =====================================================================
 
+Generate the in-sample orientation-dependency results for all five packaged
+wear-time detectors across eight simulated lower-back mounting flips.
+
 .. note::
     This is the code to create the results. To inspect the resulting plots and
     tables, see
@@ -26,9 +29,9 @@ Wear-time orientation-dependency check under simulated mounting flips
 
 This script selects four representative SUSTAIN human days (from four distinct
 participants, each containing both wear and non-wear intervals) and wraps them
-in :class:`~mobgap.re_orientation.evaluation.MisorientedDataset` using the exact
+in ``MisorientedDataset`` using the exact
 same eight rough lower-back mounting rotations
-(:data:`~mobgap.re_orientation.pipeline.REORIENTATION_ROTATIONS`) used in the
+(``REORIENTATION_ROTATIONS``) used in the
 GSD and full-pipeline misorientation validations.
 
 Results are written to a separate ``weartime_misorientation`` result folder.

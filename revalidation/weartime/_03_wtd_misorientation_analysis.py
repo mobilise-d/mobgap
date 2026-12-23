@@ -4,6 +4,9 @@
 Wear-time detector orientation dependency under simulated mounting flips
 ========================================================================
 
+Compare how all five packaged wear-time detectors respond to eight simulated
+lower-back mounting flips on four SUSTAIN human days.
+
 .. warning::
     **Do NOT use the numbers on this page as benchmark or deployment
     performance estimates.**
@@ -22,7 +25,7 @@ Wear-time detector orientation dependency under simulated mounting flips
 
 We compare all five packaged wear-time detectors on the same four SUSTAIN human
 days rotated into all eight rough lower-back mounting orientations from
-:data:`~mobgap.re_orientation.pipeline.REORIENTATION_ROTATIONS` (the exact same
+``REORIENTATION_ROTATIONS`` (the exact same
 flips used in the :ref:`GSD <gsd_misorientation_val_results>` and
 :ref:`full-pipeline <pipeline_val_misorientation_results>` misorientation
 evaluations):
@@ -195,7 +198,7 @@ _orientation_variance_table("mean_abs_weartime_error_min").style.format(
 # Classification performance by simulated orientation
 # ---------------------------------------------------
 # Each boxplot summarizes the sampled days in one simulated mounting orientation
-# (with white diamonds marking the mean). Vertical spread across colors within
+# (with green triangles marking the mean). Vertical spread across colors within
 # an algorithm shows sensitivity to how the sensor is flipped or rotated.
 sns.set_context("talk")
 
@@ -247,7 +250,7 @@ plt.show()
 # %%
 # Daily wear-time error by simulated orientation
 # ----------------------------------------------
-fig_err, ax_err = plt.subplots(figsize=(16, 6.5), constrained_layout=True)
+fig_err, ax_err = plt.subplots(figsize=(16, 7.5), constrained_layout=True)
 sns.boxplot(
     data=results,
     x="algorithm",
@@ -262,7 +265,7 @@ ax_err.set_title(
     "Absolute daily wear-time error across eight simulated orientations (in-sample)"
 )
 ax_err.set_xlabel("Algorithm")
-ax_err.set_ylabel("Absolute wear-time error [min]")
+ax_err.set_ylabel("Absolute wear-time\nerror [min]")
 ax_err.tick_params(axis="x", rotation=18)
 ax_err.grid(True, axis="y", alpha=0.3)
 move_legend_outside(fig_err, ax_err, ncol=4)

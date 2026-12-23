@@ -47,7 +47,7 @@ algorithms = {
     "Signal": "WtdMegaritisSignal__default",
     "Signal (tuned)": "WtdMegaritisSignal__threshold_optimized",
     "XGBoost": "WtdMegaritisXGBoost__optimized_and_retrained",
-    "XGBoost\n(invariant)": (
+    "XGBoost (invariant)": (
         "WtdMegaritisXGBoost__orientation_invariant_optimized_and_retrained"
     ),
     "CNN": "WtdMegaritisCNN__retrained",
@@ -246,15 +246,19 @@ def plot_f1(scores: pd.DataFrame, label: str) -> None:
     )
     ax.set_ylim(human["f1_score"].min() - 0.02, 1.01)
     ax.yaxis.set_major_locator(mticker.MultipleLocator(0.05))
-    sns.swarmplot(
+    sns.stripplot(
         data=scores,
         x="Detector",
         y="f1_score",
         order=list(algorithms),
         color="#222222",
-        size=2.7,
+        alpha=0.65,
+        jitter=0.18,
+        size=3,
         ax=ax,
     )
+    ax.set_xticks(range(len(algorithms)))
+    ax.set_xticklabels([name.replace(" (", "\n(") for name in algorithms])
     ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1, decimals=0))
     ax.set(xlabel="", ylabel=label)
     ax.grid(axis="y", alpha=0.25)

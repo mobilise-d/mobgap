@@ -44,7 +44,7 @@ from mobgap.weartime.xgboost import WtdMegaritisXGBoost
 # Setup: multi-day dataset and pipelines
 # --------------------------------------
 # Assume ``dataset`` is a daily-split ``BaseGaitDataset`` (for example, an AX6
-# dataset split with :func:`~mobgap.data.ax6.split_by_local_days`) whose index
+# dataset split with :func:`~mobgap.data.split_by_local_days`) whose index
 # identifies ``(participant_id, recording_day)`` and whose ``data_ss`` carries a
 # localized ``DatetimeIndex`` so waking hours can be evaluated in local time.
 #
