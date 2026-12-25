@@ -413,8 +413,12 @@ def f1_score(matches_df: pd.DataFrame, *, zero_division: Literal["warn", 0, 1] =
     f1_score: float
         Value between 0 and 1.
     """
-    recall = recall_score(matches_df.copy())
-    precision = precision_score(matches_df.copy())
+    recall = recall_score(matches_df.copy(), zero_division=zero_division)
+    precision = precision_score(matches_df.copy(), zero_division=zero_division)
+    # With zero_division=1, both scores are only 0 if nothing was correct, but something was detected or missed.
+    # F1 = 2 tp / (2 tp + fp + fn) is then defined and 0.
+    if zero_division == 1 and precision + recall == 0:
+        return 0.0
     output = _calculate_score(
         2 * (precision * recall),
         precision + recall,

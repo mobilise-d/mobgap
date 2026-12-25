@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+
+- `f1_score` and `precision_recall_f1_score` with `zero_division=1` now return an F1 score of 0 instead of 1 when
+  there are no true positives, but there are false positives or false negatives. `f1_score` now passes
+  `zero_division` on to the precision and recall it is computed from.
+
 ## [2.0.0a1] - 2026-12-22
 
 First alpha for MobGap 2.0. Changes are relative to 1.2.0.
