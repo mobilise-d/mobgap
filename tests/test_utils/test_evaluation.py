@@ -302,6 +302,12 @@ class TestDivisionByZeroReturn:
             )
 
 
+@pytest.mark.parametrize("make_df", [_create_dummy_gsd_matches_df, _create_dummy_icd_matches_df])
+@pytest.mark.parametrize("counts", [(0, 0, 5), (0, 5, 0), (0, 5, 5)])
+def test_f1_score_without_true_positives(make_df, counts):
+    assert f1_score(make_df(*counts), zero_division=1) == 0
+
+
 class TestDivisionByZeroWarnings:
     @pytest.fixture(
         autouse=True,
