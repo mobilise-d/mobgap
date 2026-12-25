@@ -10,6 +10,7 @@ from pandas._testing import assert_series_equal
 from mobgap.pipeline._error_metrics import (
     abs_error,
     abs_rel_error,
+    conf_intervals,
     error,
     get_default_error_aggregations,
     get_default_error_transformations,
@@ -167,6 +168,12 @@ class TestTransformationAggregationFunctions:
         icc_clean, ci_clean = icc(df.dropna(), nan_policy="raise")
         assert icc_omit == pytest.approx(icc_clean, abs=1e-12)
         assert_array_equal(ci_omit, ci_clean)
+
+
+def test_conf_intervals_ignores_missing_values():
+    values = pd.Series([0.1, np.nan, 0.2, np.nan, 0.1, np.nan])
+
+    assert conf_intervals(values) == pytest.approx(conf_intervals(values.dropna()))
 
 
 class TestCustomOperation:

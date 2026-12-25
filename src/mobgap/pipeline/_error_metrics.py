@@ -405,7 +405,7 @@ def conf_intervals(series: pd.Series, z_score: float = 1.96) -> tuple[float, flo
     """
     mean = series.mean()
     std = series.std()
-    se = std / np.sqrt(len(series))
+    se = std / np.sqrt(series.count())
     return float(mean - se * z_score), float(mean + se * z_score)
 
 
