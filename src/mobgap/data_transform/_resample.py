@@ -2,11 +2,21 @@ import warnings
 from typing import Any, Optional, Self, Unpack
 
 import pandas as pd
-from pandas.core.dtypes.common import is_datetime64_any_dtype, is_numeric_dtype
+from pandas.core.dtypes.common import is_bool_dtype, is_datetime64_any_dtype, is_numeric_dtype
 from scipy import signal
 
 from mobgap.data_transform.base import BaseTransformer
 from mobgap.utils.dtypes import DfLike, dflike_as_2d_array
+
+
+def _get_unresampleable_index_reason(index: pd.Index) -> Optional[str]:
+    if not ((is_numeric_dtype(index) and not is_bool_dtype(index)) or is_datetime64_any_dtype(index)):
+        return "the index is not Numeric or a Datetime object."
+    if not (index.is_monotonic_increasing and index.is_unique):
+        return "the index is not monotonically increasing and unique."
+    if len(index) == 1:
+        return "the index has fewer than two samples."
+    return None
 
 
 class Resample(BaseTransformer):
@@ -20,11 +30,12 @@ class Resample(BaseTransformer):
         An independent copy is returned with the input values, dtype, and index unchanged.
     attempt_index_resample
         Whether to attempt to resample the index of the input data.
-        This is only used if the input data is a DataFrame or Series with a numeric index.
+        This is only used if the input data is a DataFrame or Series with a numeric (non-boolean) or datetime index
+        that is monotonically increasing and unique and has at least two samples.
         In this case we assume that the index represents the time or the samples, and we try to resample it.
-        If the index is neither numeric nor a datetime objects, we can not resample it and this parameter is ignored.
-        In case you index does not represent the time (either in actual time or samples), you should set this parameter
-        to False.
+        If the index does not meet these requirements, a warning is emitted and the index is ignored during resampling.
+        In case your index does not represent the time (either in actual time or samples), you should set this
+        parameter to False.
         This parameter has no effect when the input and target sampling rates are equal.
 
     Attributes
@@ -87,16 +98,19 @@ class Resample(BaseTransformer):
         if self.attempt_index_resample is False:
             index = None
 
-        if index is not None and not (is_numeric_dtype(index) or is_datetime64_any_dtype(index)):
-            warnings.warn(
-                "You passed an object with an index. "
-                "However, the index is not Numeric or a Datetime object. "
-                "Hence, we can not resample it."
-                "The index will be ignored during resampling.\n\n"
-                "You can silence this warning by setting `attempt_index_resample=False`.",
-                stacklevel=2,
-            )
-            index = None
+        if index is not None:
+            reason = _get_unresampleable_index_reason(index)
+            if reason is not None:
+                warnings.warn(
+                    "You passed an object with an index. "
+                    f"However, {reason} "
+                    "Hence, we can not resample it. "
+                    "The index will be ignored during resampling.\n\n"
+                    "You can silence this warning by setting `attempt_index_resample=False`.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                index = None
 
         resampling_factor = self.target_sampling_rate_hz / sampling_rate_hz
         new_n_samples = round(len(data_as_array) * resampling_factor)
