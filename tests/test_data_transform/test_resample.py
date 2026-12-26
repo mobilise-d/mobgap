@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -118,6 +120,70 @@ class TestResample:
             resampler.transform(input_data, sampling_rate_hz=50.0)
 
         assert resampler.transformed_data_.index.tolist() == [0, 1, 2, 3, 4, 5]
+
+    @pytest.mark.parametrize(
+        "index",
+        [
+            pd.Index([3.0, 2.0, 1.0], name="sample"),
+            pd.Index([0, 2, 1], name="sample"),
+            pd.Index([0, 0, 1], name="sample"),
+            pd.Index([0, 1, 1], name="sample"),
+            pd.Index([0.0, 1.0, np.nan], name="sample"),
+            pd.Index([False, True], name="flag"),
+            pd.Index([0], name="single"),
+            pd.date_range("2026-01-01", periods=3, freq="10ms", name="time")[::-1],
+            pd.to_datetime(["2026-01-01", "2026-01-01", "2026-01-02"]).rename("time"),
+            pd.to_datetime(["2026-01-01", "2026-01-02", "NaT"]).rename("time"),
+        ],
+    )
+    def test_warn_and_ignore_unresampleable_index(self, index):
+        input_data = pd.DataFrame({"column1": np.arange(len(index), dtype=float)}, index=index)
+
+        with pytest.warns(UserWarning, match="ignored during resampling"):
+            output = (
+                Resample(target_sampling_rate_hz=100.0).transform(input_data, sampling_rate_hz=50.0).transformed_data_
+            )
+
+        expected_len = len(index) * 2
+        assert output.index.tolist() == list(range(expected_len))
+
+    @pytest.mark.parametrize(
+        "index",
+        [
+            pd.Index([3, 2, 1]),
+            pd.Index([0, 0, 1]),
+            pd.to_datetime(["2026-01-01", "2026-01-01", "2026-01-02"]),
+        ],
+    )
+    def test_invalid_index_no_warning_when_disabled_or_same_rate(self, index):
+        input_data = pd.DataFrame({"column1": [1.0, 2.0, 3.0]}, index=index)
+
+        with warnings.catch_warnings(record=True) as recorded:
+            warnings.simplefilter("always")
+            resampled = (
+                Resample(target_sampling_rate_hz=100.0, attempt_index_resample=False)
+                .transform(input_data, sampling_rate_hz=50.0)
+                .transformed_data_
+            )
+            unchanged = (
+                Resample(target_sampling_rate_hz=50.0, attempt_index_resample=True)
+                .transform(input_data, sampling_rate_hz=50.0)
+                .transformed_data_
+            )
+
+        assert recorded == []
+        assert resampled.index.tolist() == [0, 1, 2, 3, 4, 5]
+        pd.testing.assert_frame_equal(unchanged, input_data, check_exact=True)
+
+    @pytest.mark.parametrize("tz", [None, "Europe/Berlin"])
+    def test_datetime_index_resampled(self, tz):
+        index = pd.date_range("2026-01-01", periods=4, freq="20ms", tz=tz, name="time")
+        input_data = pd.DataFrame({"acc_x": [1.0, 2.0, 3.0, 4.0]}, index=index)
+
+        output = Resample(target_sampling_rate_hz=100.0).transform(input_data, sampling_rate_hz=50.0).transformed_data_
+
+        expected_index = pd.date_range("2026-01-01", periods=8, freq="10ms", tz=tz, name="time")
+        pd.testing.assert_index_equal(output.index, expected_index)
 
     def test_error_if_no_sampling_rate(self):
         input_data = pd.DataFrame({"column1": [1, 2, 3], "column2": [4, 5, 6]})
